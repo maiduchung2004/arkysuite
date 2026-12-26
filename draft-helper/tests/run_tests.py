@@ -1642,15 +1642,25 @@ class Interface(unittest.TestCase):
         a.edit(('pick', 'opp', 0))
         grid = a.picker.grid_
         everyone = len(grid.shown)
-        self.assertTrue(grid.filters.tag_bind('ffire', '<Button-1>'))
+        grid.toggle_filter_popup()
+        self.assertTrue(grid._popup and grid._popup.winfo_exists())
+        self.assertTrue(grid._popup_canvas.tag_bind('ffire', '<Button-1>'))
+        self.assertEqual(self.words(grid._popup_canvas), ['Element', 'All', 'Class', 'All', 'Grade', 'All', '5', '★', '4', '★', '3', '★'])
         grid.toggle('element', 'fire')
-        self.assertEqual(grid.picked['element'], {'fire'})
+        self.assertEqual((grid.picked['element'], grid.filter_count()), ({'fire'}, 1))
+        self.assertTrue(grid._popup and grid._popup.winfo_exists())
         self.assertTrue(0 < len(grid.shown) < everyone)
         self.assertEqual({a.info[c]['element'] for c in grid.shown}, {'fire'})
         grid.toggle('element', 'ice')
         grid.toggle('role', 'mage')
+        self.assertEqual(grid.filter_count(), 3)
+        self.assertEqual(self.words(grid.filter_btn), ['3'])
         self.assertEqual({(a.info[c]['element'], a.info[c]['role']) for c in grid.shown}, {('fire', 'mage'), ('ice', 'mage')})
         self.assertEqual(grid.found['text'], f'{len(grid.shown)} found')
+        grid.clear_group('element')
+        self.assertEqual((grid.picked['element'], grid.filter_count()), (set(), 1))
+        grid.toggle_filter_popup()
+        self.assertIsNone(grid._popup)
         grid._hover(types.SimpleNamespace(x=a.skin.px(grid.CELL_W) * 1.5, y=a.skin.px(10)))
         self.assertEqual((grid.hot, len(grid.canvas.find_withtag('hover'))), (grid.shown[1], 1))
         grid._hover(None)
@@ -1659,13 +1669,57 @@ class Interface(unittest.TestCase):
         self.assertEqual([grid.canvas.itemcget(i, 'text') for i in grid.canvas.find_all()], ['No hero matches.'])
         a.picker.destroy()
         a.tabs.select(a.tab_heroes)
+        a.hero_grid.open_filter_popup()
+        a.hero_grid.toggle('stars', '5')
+        self.assertTrue(0 < len(a.hero_grid.shown) < len(a.heroes()))
+        self.assertEqual({a.info[c].get('stars') for c in a.hero_grid.shown}, {5})
         a.hero_grid.toggle('role', 'knight')
+        self.assertEqual({(a.info[c].get('stars'), a.info[c]['role']) for c in a.hero_grid.shown}, {(5, 'knight')})
         a.own_all(True)
-        self.assertEqual({a.info[c]['role'] for c in a.owned}, {'knight'})
+        self.assertEqual({(a.info[c].get('stars'), a.info[c]['role']) for c in a.owned}, {(5, 'knight')})
+        a.set_language('vi')
+        self.assertEqual(self.words(a.hero_grid._popup_canvas)[:6], ['Element', 'All', 'Class', 'All', 'Grade', 'All'])
+        a.set_language('en')
         a.toggle_theme()
         self.assertIn(('badge', 'knight', a.skin.px(app.HeroGrid.BADGE), True, False), a.pictures.cache)
+        a.hero_grid.close_filter_popup()
         a.close()
         self.assertEqual(self.errors, [])
+
+    def test_hero_info_fills_missing_stars(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data_file = os.path.join(tmp, 'data', 'heroes.json')
+            shipped_dir = os.path.join(tmp, 'code')
+            shipped_file = os.path.join(shipped_dir, 'assets', 'heroes.json')
+            os.makedirs(os.path.dirname(data_file))
+            os.makedirs(os.path.dirname(shipped_file))
+            old_data = {
+                'c1001': {'name': 'Ras', 'element': 'fire', 'role': 'knight'},
+                'c1002': {'name': 'Cecilia', 'element': 'fire', 'role': 'knight', 'stars': 5},
+                'c9999': {'name': 'Unknown', 'element': 'dark', 'role': 'mage'},
+            }
+            shipped_data = {
+                'c1001': {'name': 'Ras', 'element': 'fire', 'role': 'knight', 'stars': 3},
+                'c1002': {'name': 'Cecilia', 'element': 'fire', 'role': 'knight', 'stars': 4},
+            }
+            with open(data_file, 'w', encoding='utf-8') as f:
+                json.dump(old_data, f)
+            with open(shipped_file, 'w', encoding='utf-8') as f:
+                json.dump(shipped_data, f)
+            with mock.patch.object(art, 'HEROES', data_file), mock.patch.object(stove, 'HERE', shipped_dir):
+                got = art.hero_info()
+            self.assertEqual((got['c1001']['stars'], got['c1002']['stars']), (3, 5))
+            self.assertNotIn('stars', got['c9999'])
+            os.remove(shipped_file)
+            with mock.patch.object(art, 'HEROES', data_file), mock.patch.object(stove, 'HERE', shipped_dir):
+                got = art.hero_info()
+            self.assertNotIn('stars', got['c1001'])
+            with open(shipped_file, 'w', encoding='utf-8') as f:
+                json.dump(old_data, f)
+            with (mock.patch.object(art, 'HEROES', shipped_file), mock.patch.object(stove, 'HERE', shipped_dir),
+                  mock.patch('builtins.open', wraps=open) as spy):
+                art.hero_info()
+            self.assertEqual(spy.call_count, 1)
 
     def test_rank_and_warfare_rule(self):
         a = self.open(start=False)

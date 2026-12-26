@@ -1724,7 +1724,9 @@ class FlatMenuTest(unittest.TestCase):
             sub.add_command(label='Child')
             menu.add_cascade(label='Parent', menu=sub)
             anchor_x, anchor_y = 120, 400
-            with mock.patch.object(flat_menu, 'work_area', return_value=(0, 0, 1920, 1080)):
+            # not the real mouse and foreground window: what the person at the PC does must not close the menu
+            with mock.patch.object(flat_menu, 'work_area', return_value=(0, 0, 1920, 1080)), \
+                    mock.patch.object(flat_menu, '_watch'):
                 menu.tk_popup(anchor_x, anchor_y, above=True)
                 pop = flat_menu._ACTIVE
                 root.update()
@@ -1745,6 +1747,62 @@ class FlatMenuTest(unittest.TestCase):
         finally:
             flat_menu._close_active()
             root.destroy()
+
+
+class FlatMenuCloseTest(unittest.TestCase):
+    def setUp(self):
+        import flat_menu
+        self.flat_menu, self.down, self.other = flat_menu, False, None
+        self.root = tk.Tk()
+        self.addCleanup(self.root.destroy)
+        self.addCleanup(flat_menu._close_active)
+        self.root.attributes('-alpha', 0.01)
+        self.root.geometry('300x200+100+100')
+        self.root.update()
+        real = flat_menu._window_state
+        for name, fake in (('_buttons_down', lambda: self.down),
+                           ('_window_state', lambda owner: (*real(owner)[:2], self.other))):
+            patch = mock.patch.object(flat_menu, name, fake)
+            patch.start()
+            self.addCleanup(patch.stop)
+        self.menu = flat_menu.FlatMenu(self.root, tearoff=0, bg='#1e1b4b', fg='#ffffff')
+        self.menu.add_command(label='Item')
+        self.menu.tk_popup(150, 150)
+        self.pop = flat_menu._ACTIVE
+
+    def run_for(self, ms=120):
+        done = tk.BooleanVar(self.root)
+        self.root.after(ms, done.set, True)
+        self.root.wait_variable(done)
+
+    def closed(self):
+        self.run_for()
+        return self.flat_menu._ACTIVE is None
+
+    def test_stays_open_while_nothing_happens(self):
+        self.assertFalse(self.closed())
+
+    def test_click_outside_closes(self):
+        self.down = True
+        with mock.patch.object(self.pop, 'winfo_containing', return_value=None):
+            self.assertTrue(self.closed())
+
+    def test_click_inside_keeps_it(self):
+        self.down = True
+        with mock.patch.object(self.pop, 'winfo_containing', return_value=self.pop):
+            self.assertFalse(self.closed())
+
+    def test_hiding_the_window_closes(self):
+        self.root.withdraw()
+        self.assertTrue(self.closed())
+
+    def test_moving_the_window_closes(self):
+        self.root.geometry('300x200+180+140')
+        self.assertTrue(self.closed())
+
+    def test_another_program_in_front_closes(self):
+        self.other = 12345
+        self.assertTrue(self.closed())
 
 
 class FrozenTest(unittest.TestCase):

@@ -42,6 +42,7 @@ class ShopBot(
     private val numberErrorsLogged = mutableSetOf<Pair<Int, NumberError>>()
     private var listEnd: ListPos? = null
     private var lastGrabMs = 0L
+    private var popupSeenAt = 0L
     private var pictureMs = 0L
     private val trace = RunTrace(io)
     private var lastTouchSeen: Long? = null
@@ -467,17 +468,18 @@ class ShopBot(
     }
 
     private fun waitSettled(point: Pair<Int, Int>, timeout: Long = SETTLE_WAIT, interval: Long = SETTLE_POLL_MS,
-                            firstFrame: Img? = null): Img? {
+                            firstFrame: Img? = null, notBefore: Long = 0): Img? {
         var prev: Img? = null
         var first = firstFrame
         var calm = 0
         val deadline = now() + timeout
         while (now() < deadline) {
+            val at = now()
             val cur = first ?: grab()
             first = null
             if (prev != null && vision.settleDiff(prev, cur, point) < ShopLayout.SETTLE_CALM) {
                 calm++
-                if (calm >= 2) return cur
+                if (calm >= 2 && at >= notBefore) return cur
             } else {
                 calm = 0
             }
@@ -775,13 +777,16 @@ class ShopBot(
             connectionLost = true
             null
         }
-        if (img != null) return img.also { trace.screen(if (b == Button.BUY_ROW) "popup_buy" else "popup_refresh") }
+        if (img != null) return img.also {
+            popupSeenAt = now()
+            trace.screen(if (b == Button.BUY_ROW) "popup_buy" else "popup_refresh")
+        }
         leaveIfAsked()
         throw notAnswered(stuck, connectionLost, grab(), tag)
     }
 
-    private fun buttonSeen(settled: Img?, point: Pair<Int, Int>) = { im: Img ->
-        (settled == null || vision.settleDiff(settled, im, point) <= BUTTON_DIFF) && !vision.isConnectionError(im)
+    private fun buttonSeen(settled: Img?, point: Pair<Int, Int>, onDiff: (Double) -> Unit = {}) = { im: Img ->
+        (settled == null || vision.settleDiff(settled, im, point).also(onDiff) <= BUTTON_DIFF) && !vision.isConnectionError(im)
     }
 
     private fun isClosed(img: Img, isPopup: (Img) -> Boolean): Boolean = !isPopup(img) && !vision.isConnectionError(img)
@@ -814,7 +819,8 @@ class ShopBot(
     private fun tapConfirm(b: Button, kind: Kind, isPopup: (Img) -> Boolean, check: (Img) -> Boolean,
                            beforeTap: () -> Boolean, name: String?, count: () -> Unit, popup: Img,
                            prove: (Img, Away, (Img) -> Boolean) -> Result): Result? {
-        val settled = waitSettled(plan.point(b), firstFrame = popup)
+        // A popup still opening can give a reference picture that no later one matches: then no Confirm is ever repeated.
+        val settled = waitSettled(plan.point(b), firstFrame = popup, notBefore = popupSeenAt + CONFIRM_AFTER_SEEN)
         fun heldBack(): Result? = null.also { trace.heldBack(b.name, RunTrace.STOPPED) }
         if (!beforeTap()) return heldBack()
         when (click(b, check = check, beforeTap = beforeTap, attempt = "1/$TAPS") ?: return heldBack()) {
@@ -829,19 +835,31 @@ class ShopBot(
         val unpaid = { im: Img ->
             mayGoOn() && settled != null && check(im) && vision.balanceDiff(settled, im) <= BALANCE_DIFF
         }
-        val offered = buttonSeen(settled, plan.point(b))
+        var diff = 0.0
+        var matchedAt: Long? = null
+        val offered = buttonSeen(settled, plan.point(b)) { diff = it }
         val away = Away(afterConfirm = true)
         val taps = Taps(now())
+        val stillOffered = { im: Img -> offered(im).also { if (it) matchedAt = now() } }
         var openAgain: Img? = null
         try {
             while (true) {
-                val after = waitAnswer(b, Step.CONFIRM, away, { isClosed(it, isPopup) }, offered, unpaid, taps, openAgain) { again, attempt ->
+                val after = waitAnswer(b, Step.CONFIRM, away, { isClosed(it, isPopup) }, stillOffered, unpaid, taps, openAgain) { again, attempt ->
                     val r = click(b, check = null, again = again, attempt = attempt)
                     if (r == TapResult.CANCELLED) throw uncertainTap(kind, name)
                     r != null
                 }
                 trace.screen(if (after != null) "popup_closed" else "popup_still_open")
-                if (after == null) return Result(Status.POPUP_OPEN, null, null)
+                if (after == null) {
+                    if (settled != null && diff > BUTTON_DIFF) {
+                        save(settled, "confirm_reference")
+                        trace {
+                            val last = matchedAt?.let { "last matched ${RunTrace.seconds(it - taps.first)} s after the first tap" } ?: "never matched"
+                            "tap ${b.name} held back: button differs from the reference by ${"%.1f".format(Locale.ROOT, diff)} (limit $BUTTON_DIFF), $last"
+                        }
+                    }
+                    return Result(Status.POPUP_OPEN, null, null)
+                }
                 val res = prove(after, away) { offered(it) && isPopup(it) }
                 if (res.status != Status.POPUP_OPEN) return res
                 trace.screen("popup_open_again")
@@ -1216,6 +1234,7 @@ class ShopBot(
         const val CONNECTION_WAIT = 60_000L
         const val CONNECTION_TAP_EVERY = 5_000L
         const val SERVER_TIMEOUT = COVERED_WAIT
+        const val CONFIRM_AFTER_SEEN = 300L
         const val OPEN_SHOP_WAIT = 10_000L
         const val LIST_WAIT = 4_000L
         const val READ_WAIT = 4_000L

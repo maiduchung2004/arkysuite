@@ -39,6 +39,12 @@ def android_colors(dark):
     return {k: resolve(v) for k, v in raw.items()}
 
 
+def android_corners():
+    """{'control': 8, ...} from dimens.xml."""
+    with open(os.path.join(RES, 'values', 'dimens.xml'), encoding='utf-8') as f:
+        return {k: int(v) for k, v in re.findall(r'<dimen name="corner_(\w+)">(\d+)dp</dimen>', f.read())}
+
+
 def contrast(a, b):
     def lum(c):
         ch = [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)]
@@ -94,6 +100,27 @@ class ThemeTest(unittest.TestCase):
                 r = contrast(fg, bg)
                 if r < need:
                     bad.append(f'{name}: {what} {fg} trên {bg} = {r:.2f} < {need}')
+        self.assertEqual(bad, [])
+
+    def test_pc_corners_are_no_larger_than_android(self):
+        android = android_corners()
+        self.assertEqual(theme.CORNERS, {'check': 2, 'control': 4, 'card': 8, 'action': 8})
+        self.assertEqual([k for k, v in theme.CORNERS.items() if v > android[k]], [])
+
+    def test_android_takes_every_corner_from_dimens(self):
+        kotlin, drawable, bad = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'kotlin'), os.path.join(RES, 'drawable'), []
+        for folder, ending, pattern in ((kotlin, '.kt', r'cornerRadius\s*=(?!\s*(?:Ui\.PILL|(?:Ui\.)?corner\())(.+)'),
+                                        (drawable, '.xml', r'[rR]adius="(?!@dimen/corner_)([^"]+)"')):
+            for path, _, names in os.walk(folder):
+                for name in names:
+                    if name.endswith(ending):
+                        with open(os.path.join(path, name), encoding='utf-8') as f:
+                            text = f.read()
+                        bad += [f'{name}: {found}' for found in re.findall(pattern, text)]
+                        for corners in re.findall(r'cornerRadii\s*=\s*floatArrayOf\(([^)]*)\)', text):
+                            for value in {v.strip() for v in corners.split(',')} - {'0f'}:
+                                if not re.search(rf'val {re.escape(value)} = (?:Ui\.)?corner\(', text):
+                                    bad.append(f'{name}: cornerRadii {value}')
         self.assertEqual(bad, [])
 
 

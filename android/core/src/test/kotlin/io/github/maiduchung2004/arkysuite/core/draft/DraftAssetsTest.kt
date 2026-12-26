@@ -99,6 +99,9 @@ class DraftAssetsTest {
             HeroRole.entries.map { role -> "${element.key}.${role.key}" to heroes.listed(element, role).map { it.code } }
         }.toMap()
         assertEquals(pc["groups"].obj(), groups)
+        val stars = HeroFilter.STARS.associate { star -> star.toString() to heroes.listed.filter { it.stars == star }.map { it.code } }
+        assertEquals(pc["stars"].obj(), stars)
+        assertEquals(heroes.listed.size, stars.values.sumOf { it.size }, "every hero has its base stars")
         val outsideEveryPair = heroes.listed.filter { it.element == null || it.role == null }
         assertEquals(heroes.listed.size, groups.values.sumOf { it.size } + outsideEveryPair.size)
         assertEquals(heroes.listed.toSet(), HeroRole.entries.flatMap { heroes.listed(null, it) }.toSet(), "every hero is found by role alone")

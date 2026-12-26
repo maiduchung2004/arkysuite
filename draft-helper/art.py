@@ -63,9 +63,16 @@ def get_all(jobs, get, progress):
     return out
 
 
+def _hero_entry(h):
+    entry = {'name': h['name'], 'element': h['attribute_cd'], 'role': h['job_cd']}
+    grade = h.get('grade')
+    if type(grade) is not bool and str(grade) in ('3', '4', '5'):
+        entry['stars'] = int(grade)
+    return entry
+
+
 def update(log=print, progress=lambda part: None):
-    heroes = {h['code']: {'name': h['name'], 'element': h['attribute_cd'], 'role': h['job_cd']}
-              for h in json.loads(fetch(HERO_URL))['en']}
+    heroes = {h['code']: _hero_entry(h) for h in json.loads(fetch(HERO_URL))['en']}
     os.makedirs(os.path.dirname(HEROES), exist_ok=True)
     with open(HEROES, 'w', encoding='utf-8') as f:
         json.dump(heroes, f, ensure_ascii=False, indent=1, sort_keys=True)
@@ -122,9 +129,21 @@ def item_names():
 
 
 def hero_info():
-    """{code: {name, element, role}}"""
+    """{code: {name, element, role, stars?}}"""
     with open(HEROES, encoding='utf-8') as f:
-        return json.load(f)
+        heroes = json.load(f)
+    if any('stars' not in h for h in heroes.values()):
+        shipped = os.path.join(stove.HERE, 'assets', 'heroes.json')
+        if os.path.normcase(os.path.abspath(shipped)) != os.path.normcase(os.path.abspath(HEROES)):
+            try:
+                with open(shipped, encoding='utf-8') as f:
+                    fallback = json.load(f)
+            except (OSError, ValueError):
+                fallback = {}
+            for code, h in heroes.items():
+                if 'stars' not in h and (stars := fallback.get(code, {}).get('stars')) is not None:
+                    h['stars'] = stars
+    return heroes
 
 
 def hero_names():

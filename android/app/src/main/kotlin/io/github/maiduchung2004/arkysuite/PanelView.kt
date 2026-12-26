@@ -129,8 +129,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private fun panelFill() = ColorUtils.setAlphaComponent(color(R.color.panel_bg), 0xEB)
     private fun panelLine() = ColorUtils.setAlphaComponent(color(R.color.panel_stroke), 0x66)
 
-    private fun panelBg(radius: Float) = GradientDrawable().apply {
-        cornerRadius = radius
+    private fun panelBg() = GradientDrawable().apply {
+        cornerRadius = Ui.corner(context, R.dimen.corner_card)
         setColor(panelFill())
         setStroke(dp(1f), panelLine())
     }
@@ -149,7 +149,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
         gravity = Gravity.CENTER
-        val shape = ripple(GradientDrawable().apply { cornerRadius = dp(8f).toFloat(); setColor(bg) })
+        val shape = ripple(GradientDrawable().apply { cornerRadius = Ui.PILL; setColor(bg) })
         val inset = if (touchInset) dp(6f) else 0
         background = if (touchInset) InsetDrawable(shape, 0, inset, 0, inset) else shape
         minHeight = dp(36f) + 2 * inset
@@ -165,7 +165,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
 
     private fun buildFull(ctx: Context) {
         full.orientation = LinearLayout.VERTICAL
-        full.background = panelBg(dp(14f).toFloat())
+        full.background = panelBg()
         full.setPadding(dp(10f), dp(8f), dp(10f), dp(10f))
         full.layoutParams = LayoutParams(dp(228f), ViewGroup.LayoutParams.WRAP_CONTENT)
 
@@ -230,7 +230,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
-                background = GradientDrawable().apply { cornerRadius = dp(7f).toFloat(); setColor(bg) }
+                background = GradientDrawable().apply { cornerRadius = Ui.corner(ctx, R.dimen.corner_control); setColor(bg) }
                 addView(ic)
                 addView(tv)
             }
@@ -273,7 +273,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 setPadding(dp(6f), dp(4f), dp(6f), dp(4f))
-                background = GradientDrawable().apply { cornerRadius = dp(7f).toFloat(); setColor(color(R.color.panel_tile)) }
+                background = GradientDrawable().apply { cornerRadius = Ui.corner(ctx, R.dimen.corner_control); setColor(color(R.color.panel_tile)) }
                 addView(tv)
             }
         }
@@ -348,7 +348,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
     private fun buildCompact(ctx: Context) {
         compact.orientation = LinearLayout.HORIZONTAL
         compact.gravity = Gravity.CENTER_VERTICAL
-        compact.background = panelBg(dp(11f).toFloat())
+        compact.background = panelBg()
         compact.setPadding(dp(8f), dp(5f), dp(6f), dp(5f))
         compact.layoutParams = LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
 

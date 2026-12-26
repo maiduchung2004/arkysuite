@@ -14,7 +14,7 @@ import numpy as np
 import support
 from flat_menu import round_popup
 from numfmt import NO_DATA
-from theme import PALETTES, PRESSED
+from theme import CORNERS, PALETTES, PRESSED
 
 SS = 4
 THEME_ICON = {'light': 'moon', 'dark': 'sun'}
@@ -36,7 +36,10 @@ BAR_GAP = 4
 TITLE_GAP = 8
 TILE_PAD = (12, 8, 12, 8)
 INSET = 12
-PANE_PAD = 3
+PANE_PAD = 4
+SEG_PAD = 3
+BUTTON_PAD, MAIN_PAD, BIG_PAD, ICON_PAD = (7, 1), (15, 1), (5, 4), (5, 4)
+BAR_ICON, INFO_ICON, INFO_PAD, PICTURE_ICON = 18, 14, 4, 28
 ICON_TINT = 0.18
 ICON_TINT_HOVER = 0.28
 ICON_TINT_PRESSED = 0.38
@@ -125,15 +128,21 @@ def apply_base_styles(style, c, font=FONT):
     for key in Skin.PILLS:
         s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
                     font=fnt((font + ' Semibold', -12)))
-    s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=(7, 1), width=0)
+    s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=BUTTON_PAD, width=0)
+    s.configure('Big.TButton', padding=BIG_PAD)
+    for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
+        s.configure(f'{kind}.TButton', foreground=c[color], padding=MAIN_PAD, font=fnt(FONT_STRONG))
+        s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
+        s.configure(f'Big.{kind}.TButton', padding=BIG_PAD)
     s.map('TButton', foreground=[('disabled', c['disabled'])])
-    s.configure('Card.TButton', background=c['card'])
+    for name in ('Card.TButton', 'Card.Picture.TButton'):
+        s.configure(name, background=c['card'])
     s.configure('Log.TButton', background=c['panel'])
-    s.configure('Icon.TButton', padding=(5, 4))
-    s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Round.focus', {
+    s.configure('Icon.TButton', padding=ICON_PAD)
+    s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Info.focus', {
         'sticky': 'nswe', 'children': [('Button.padding', {'sticky': 'nswe', 'children': [
             ('Button.label', {'sticky': 'nswe'})]})]})]})])
-    s.configure('Info.TButton', background=c['card'], padding=max(1, round(4 * scale)))
+    s.configure('Info.TButton', background=c['card'], padding=max(1, round(INFO_PAD * scale)))
     s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
     s.configure('Card.TCombobox', background=c['card'])
     s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2, 0, 1))
@@ -295,8 +304,8 @@ def rounded_rect(w, h, r, fill, border=None, bw=1.0):
     return _compose(w, h, [(outer, border), (_rounded_mask(w, h, r, bw), fill)])
 
 
-def rounded_ring(size, r, color):
-    return _compose(size, size, [(cv2.subtract(_rounded_mask(size, size, r), _rounded_mask(size, size, r, 1.0)), color)])
+def rounded_ring(w, h, r, color):
+    return _compose(w, h, [(cv2.subtract(_rounded_mask(w, h, r), _rounded_mask(w, h, r, 1.0)), color)])
 
 
 def stretch(img, bx, by, W=None, H=None):
@@ -325,7 +334,7 @@ def switch(w, h, pos, track, knob, border=None, gap=0):
 
 
 def checkbox(size, on, fill, border, mark, gap=0):
-    r = size * 0.22
+    r = size * CORNERS['check'] / 16
     if on:
         layers = [(_rounded_mask(size, size, r), fill)]
         m = np.zeros((size * SS, size * SS), np.uint8)
@@ -464,6 +473,9 @@ def _bar_mask(kind, size):
         stroke([(0.24, 0.35), (0.30, 0.89), (0.70, 0.89), (0.76, 0.35)])
         for top, bottom in (((0.43, 0.45), (0.44, 0.77)), ((0.57, 0.45), (0.56, 0.77))):
             stroke([top, bottom], max(1, int(round(0.08 * S))))
+    elif kind == 'filter':
+        stroke([(0.13, 0.21), (0.87, 0.21), (0.58, 0.54), (0.58, 0.79), (0.42, 0.87), (0.42, 0.54), (0.13, 0.21)],
+               max(1, int(round(0.085 * S))))
     res = cv2.resize(m, (size, size), interpolation=cv2.INTER_AREA)
     _BAR_MASK_CACHE[key] = res
     return res
@@ -506,7 +518,7 @@ def png_data(rgba):
 
 
 class Skin:
-    BUTTONS = ('', 'Accent.', 'Danger.')
+    BUTTONS = ('', 'Accent.', 'Danger.', 'Big.', 'Big.Accent.', 'Big.Danger.', 'Picture.')
     PILLS = ('muted', 'accent', 'ok', 'warn', 'bad')
     SWITCH_FRAMES = 4
     ITEM_ICON_SIZES = (16, 20, 24, 32, 40, 48)
@@ -516,7 +528,7 @@ class Skin:
         self.scale = root.winfo_fpixels('1i') / 96
         self.images = {}
         self.colors = None
-        self.created = False
+        self.created, self.radii = False, None
         self._drawn = {}
         self._item_icons = {}
         track_keyboard_focus(root)
@@ -530,6 +542,10 @@ class Skin:
     def pane(self, parent, style='Pane.TFrame'):
         return ttk.Frame(parent, style=style, padding=self.px(PANE_PAD))
 
+    def segments(self, parent):
+        """Track of a joined choice (Seg.TRadiobutton). A smaller padding lets the halves cover its round corners."""
+        return ttk.Frame(parent, style='SegTrack.TFrame', padding=self.px(SEG_PAD))
+
     def font(self, spec):
         return font_px(spec, self.scale)
 
@@ -540,6 +556,11 @@ class Skin:
                 'Accent.': (c['gold'], c['gold_hover'], mix(c['gold_hover'], c['gold_fg'], PRESSED)),
                 'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25)),
                 'IconOn.': tuple(mix(c['bg'], c['accent'], tint) for tint in (ICON_TINT, ICON_TINT_HOVER, ICON_TINT_PRESSED))}
+
+    def button_radii(self):
+        """Corner of each button style. An image smaller than its two borders makes Tk loop forever."""
+        return {name: self.px(CORNERS['action' if name.startswith('Big.') else 'control'])
+                for name in (*self.BUTTONS, 'Icon.')}
 
     def bar_image(self, kind):
         return self.images[f'icon_{kind}'], 'disabled', self.images[f'icon_{kind}_dis']
@@ -584,26 +605,39 @@ class Skin:
                 self.images[name].configure(data=data)
             return
         self._drawing = {}
-        r = px(4)
-        size = 2 * r + px(8)
-        borders = {'': mix(c['panel'], c['border'], 0.8)}
-        hover_borders = {**borders, 'IconOn.': c['accent']}
-        b = r + px(2)
+        radii = self.radii = self.radii or self.button_radii()
+        edge = mix(c['panel'], c['border'], 0.8)
 
-        def button(fill, border):
-            return stretch(rounded_rect(size, size, r, fill, border), b, b, px(320), px(64))
-        disabled_data = png_data(button(mix(c['bg'], c['panel'], 0.5), mix(c['bg'], c['border'], 0.5)))
-        for kind, (normal, hover, pressed) in self.button_fills(c).items():
-            self._put(f'{kind}btn', button(normal, borders.get(kind)))
-            border = hover_borders.get(kind)
-            self._put(f'{kind}btn_hover', button(hover, border))
-            self._put(f'{kind}btn_pressed', button(pressed, border))
-            self._put_data(f'{kind}btn_disabled', disabled_data)
-        for kind, color in (('', c['accent']), ('Accent.', c['gold_fg']), ('Danger.', c['accent_fg'])):
-            self._put(f'{kind}ring', stretch(rounded_ring(size, r - px(2), color), b, b, px(320), px(64)))
-        self._put('ring_none', np.zeros((size, size, 4), np.float32))
-        self._put('icon_btn', np.zeros((size, size, 4), np.float32))
-        cr = px(8)
+        def button(r, fill, border=None):
+            size = 2 * r + px(8)
+            return stretch(rounded_rect(size, size, r, fill, border), r + px(2), 0, px(320))
+
+        def ring(r, color):
+            size = 2 * r + px(8)
+            return stretch(rounded_ring(size, size, r, color), r + px(2), 0, px(320))
+        fills = self.button_fills(c)
+        rings = {'': c['accent'], 'Accent.': c['gold_fg'], 'Danger.': c['accent_fg']}
+        disabled = {}
+        for name in self.BUTTONS:
+            kind, r = name.removeprefix('Big.').removeprefix('Picture.'), radii[name]
+            border = None if kind else edge
+            for state, fill in zip(('', '_hover', '_pressed'), fills[kind]):
+                self._put(f'{name}btn{state}', button(r, fill, border))
+            if r not in disabled:
+                disabled[r] = png_data(button(r, mix(c['bg'], c['panel'], 0.5), mix(c['bg'], c['border'], 0.5)))
+            self._put_data(f'{name}btn_disabled', disabled[r])
+            self._put(f'{name}ring', ring(r - px(2), rings[kind]))
+        r = radii['Icon.']
+        for state, fill in zip(('_hover', '_pressed'), fills[''][1:]):
+            self._put(f'Icon.btn{state}', button(r, fill, edge))
+        for state, fill, border in zip(('', '_hover', '_pressed'), fills['IconOn.'], (None, c['accent'], c['accent'])):
+            self._put(f'IconOn.btn{state}', button(r, fill, border))
+        lr = px(CORNERS['check'])
+        self._put('label_ring', ring(lr, c['accent']))
+        ir = px(INFO_ICON) // 2 + px(INFO_PAD)
+        self._put('info_ring', ring(ir, c['accent']))
+        self._put('none', np.zeros((px(64), px(64), 4), np.float32))
+        cr = px(CORNERS['card'])
         csize = 2 * cr + px(8)
         cb_ = cr + px(2)
         self._put('card', stretch(rounded_rect(csize, csize, cr, c['card'], c['card_line']),
@@ -631,9 +665,9 @@ class Skin:
         self._put('cb_off_hover', checkbox(cb, False, c['hover'], c['fg'], None, gap))
         self._put('cb_on_disabled', checkbox(cb, True, c['disabled'], c['disabled'], c['card'], gap))
         self._put('cb_off_disabled', checkbox(cb, False, c['card'], c['disabled'], None, gap))
-        fr = px(4)
-        fsize = 2 * fr + px(8)
+        fr = px(CORNERS['control'])
         fb = fr + px(2)
+        fsize = 2 * fr + px(8)
 
         def field(fill, border, bw=1.0):
             return stretch(rounded_rect(fsize, fsize, fr, fill, border, bw), fb, fb, px(240), px(48))
@@ -643,25 +677,25 @@ class Skin:
         self._put('field_disabled', field(mix(c['bg'], c['card'], 0.5), mix(c['card'], c['border'], 0.4)))
         self._put('field_bad', field(c['panel'], c['bad'], 1.6))
         self._put('chevron', chevron(px(10), px(6), c['muted'], gap=px(7)))
-        sr = r
-        ssize, sb = 2 * sr + px(8), sr + px(2)
+        sr = fr - px(SEG_PAD)
+        ssize = 2 * fr + px(8)
         track = mix(c['card'], c['bg'], 0.6)
 
-        def seg(fill, border=None):
-            return stretch(rounded_rect(ssize, ssize, sr, fill, border), sb, sb, px(240), px(48))
-        self._put('seg_track', seg(track, c['card_line']))
+        def seg(fill, border=None, r=sr):
+            return stretch(rounded_rect(ssize, ssize, r, fill, border), fb, fb, px(240), px(48))
+        self._put('seg_track', seg(track, c['card_line'], fr))
         self._put('seg_on', seg(c['panel'], c['accent']))
         self._put('seg_off', seg(track))
         self._put('seg_off_hover', seg(mix(track, c['panel'], 0.45)))
         self._put('seg_on_disabled', seg(mix(track, c['panel'], 0.4), mix(track, c['accent'], 0.5)))
         self._put('chevron_disabled', chevron(px(10), px(6), c['disabled'], gap=px(7)))
-        self._put('info', info_icon(px(14), c['muted']))
-        self._put('info_hover', info_icon(px(14), c['accent']))
+        self._put('info', info_icon(px(INFO_ICON), c['muted']))
+        self._put('info_hover', info_icon(px(INFO_ICON), c['accent']))
         tones = {'': mix(c['fg'], c['muted'], 0.3), '_on': c['accent'], '_off': c['muted'], '_dis': c['disabled']}
         for kind in BAR_ICONS:
             for suffix, color in tones.items():
-                self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(18), color))
-        self._put('icon_github', bar_icon('github', px(18), c['fg']))
+                self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(BAR_ICON), color))
+        self._put('icon_github', bar_icon('github', px(BAR_ICON), c['fg']))
         for name, color in (('', mix(c['fg'], c['muted'], 0.3)), ('_dis', c['disabled'])):
             self._put(f'btn_trash{name}', np.pad(bar_icon('trash', px(14), color), ((0, 0), (0, px(5)), (0, 0))))
         self._put('arrow_right', arrow_icon(px(12), c['muted'], False))
@@ -684,13 +718,13 @@ class Skin:
                                              ph // 2, 0, px(240)))
         self._drawn[palette] = self._drawing
         if not self.created:
-            self._create(r, cr, fr, ph)
+            self._create(radii, lr, ir, cr, fr, sr, ph)
             self.created = True
 
     def _styles(self, c):
         px = self.px
         self.style.configure('Seg.TRadiobutton', foreground=c['muted'], background=mix(c['card'], c['bg'], 0.6),
-                             font=self.font(FONT_BODY), anchor='center', padding=(px(11), px(1)))
+                             font=self.font(FONT_BODY), anchor='center', padding=(px(11), 0))
         self.style.configure('SegTrack.TFrame', background=c['card'])
         self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
                                                        ('active', c['fg'])])
@@ -700,13 +734,12 @@ class Skin:
                              font=self.font(FONT_BODY), borderwidth=0, padding=0)
         self.style.configure('Link.TLabel', background=c['card'], foreground=c['muted'], font=self.font(FONT_BODY))
 
-    def _create(self, r, cr, fr, ph):
+    def _create(self, radii, lr, ir, cr, fr, sr, ph):
         s, im, px = self.style, self.images, self.px
-        fb = fr + px(2)
         for prefix, normal, focus in (('', 'field', 'field_focus'), ('Bad.', 'field_bad', 'field_bad')):
             s.element_create(f'{prefix}Round.field', 'image', im[normal], ('disabled', im['field_disabled']),
                              ('focus', im[focus]), ('hover', im['field_hover'] if not prefix else im[normal]),
-                             border=fb, padding=px(2), width=0, height=0, sticky='nsew')
+                             border=fr, padding=px(2), width=0, height=0, sticky='nsew')
             s.layout(f'{prefix}TEntry', [(f'{prefix}Round.field', {'sticky': 'nswe', 'children': [
                 ('Entry.padding', {'sticky': 'nswe', 'children': [('Entry.textarea', {'sticky': 'nswe'})]})]})])
         s.element_create('Chevron.arrow', 'image', im['chevron'], ('disabled', im['chevron_disabled']), sticky='')
@@ -734,37 +767,39 @@ class Skin:
                              padding=(px(10), px(2)), width=0, sticky='nsew')
             s.layout(f'{key}.Pill.TLabel', [(f'{key}.pill', {'sticky': 'nswe', 'children': [
                 ('Label.padding', {'sticky': 'nswe', 'children': [('Label.label', {'sticky': 'nswe'})]})]})])
-        border = r + self.px(2)
+
+        def ring(name, image, border, states=('focus', 'user1')):
+            s.element_create(name, 'image', im['none'], (*states, '!disabled', im[image]), border=border, padding=1,
+                             width=0, height=0, sticky='nsew')
+        ring('Round.focus', 'label_ring', lr)
+        ring('Info.focus', 'info_ring', ir)
 
         def label(focus=''):
             node = ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})
             return [(focus, {'sticky': 'nsew', 'children': [node]})] if focus else [node]
-        for kind in self.BUTTONS:
-            for prefix, states in (('', ('focus', 'user1')), ('Dlg.', ('focus',))):
-                s.element_create(f'{prefix}{kind}Round.focus', 'image', im['ring_none'], (*states, '!disabled', im[f'{kind}ring']),
-                                 border=border, padding=1, width=0, height=0, sticky='nsew')
-            s.element_create(f'{kind}Round.button', 'image', im[f'{kind}btn'],
-                             ('disabled', im[f'{kind}btn_disabled']), ('pressed', im[f'{kind}btn_pressed']),
-                             ('active', im[f'{kind}btn_hover']), border=border, padding=self.px(2), width=0,
+        for name in self.BUTTONS:
+            s.element_create(f'{name}Pill.button', 'image', im[f'{name}btn'],
+                             ('disabled', im[f'{name}btn_disabled']), ('pressed', im[f'{name}btn_pressed']),
+                             ('active', im[f'{name}btn_hover']), border=radii[name], padding=px(2), width=0,
                              height=0, sticky='nsew')
-            for prefix in ('', 'Dlg.'):
-                s.layout(f'{prefix}{kind}TButton', [(f'{kind}Round.button', {
-                    'sticky': 'nsew', 'children': label(f'{prefix}{kind}Round.focus')})])
-        s.element_create('Icon.button', 'image', im['icon_btn'], ('disabled', im['icon_btn']), ('pressed', im['btn_pressed']),
-                         ('active', im['btn_hover']), border=border, padding=self.px(2), width=0, height=0,
+            for prefix, states in (('', ('focus', 'user1')), ('Dlg.', ('focus',))):
+                ring(f'{prefix}{name}Pill.focus', f'{name}ring', radii[name] - px(2), states)
+                s.layout(f'{prefix}{name}TButton', [(f'{name}Pill.button', {
+                    'sticky': 'nsew', 'children': label(f'{prefix}{name}Pill.focus')})])
+        s.element_create('Icon.button', 'image', im['none'], ('disabled', im['none']), ('pressed', im['Icon.btn_pressed']),
+                         ('active', im['Icon.btn_hover']), border=radii['Icon.'], padding=px(2), width=0, height=0,
                          sticky='nsew')
         s.layout('Icon.TButton', [('Icon.button', {'sticky': 'nsew', 'children': label()})])
-        s.element_create('IconOn.button', 'image', im['IconOn.btn'], ('disabled', im['icon_btn']),
-                         ('pressed', im['IconOn.btn_pressed']), ('active', im['IconOn.btn_hover']), border=border,
-                         padding=self.px(2), width=0, height=0, sticky='nsew')
+        s.element_create('IconOn.button', 'image', im['IconOn.btn'], ('disabled', im['none']),
+                         ('pressed', im['IconOn.btn_pressed']), ('active', im['IconOn.btn_hover']), border=radii['Icon.'],
+                         padding=px(2), width=0, height=0, sticky='nsew')
         s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': label()})])
-        sb = border
-        s.element_create('Seg.track', 'image', im['seg_track'], border=sb, padding=self.px(2), width=0, height=0,
+        s.element_create('Seg.track', 'image', im['seg_track'], border=fr, padding=px(2), width=0, height=0,
                          sticky='nsew')
         s.layout('SegTrack.TFrame', [('Seg.track', {'sticky': 'nsew'})])
         s.element_create('Seg.button', 'image', im['seg_off'], ('disabled', 'selected', im['seg_on_disabled']),
                          ('disabled', im['seg_off']), ('selected', im['seg_on']), ('active', im['seg_off_hover']),
-                         border=sb, padding=0, width=0, height=0, sticky='nsew')
+                         border=sr, padding=0, width=0, height=0, sticky='nsew')
         s.layout('Seg.TRadiobutton', [('Seg.button', {'sticky': 'nsew', 'children': [
             ('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Round.focus', {'sticky': '', 'children': [
                 ('Radiobutton.label', {'sticky': ''})]})]})]})])
@@ -1092,10 +1127,10 @@ class Placeholder:
     """Call refresh() after disabling / enabling the field (the text background follows it).
     `off`: returns True when the field is disabled by its own option, so the hint is hidden; a field locked only
     during a run keeps the hint."""
-    EDGE = 2
 
     def __init__(self, entry, var, text='', off=None):
         self.entry, self.var, self.off = entry, var, off
+        self.edge = round(2 * entry.winfo_fpixels('1i') / 96)
         self.hint = ttk.Label(entry, text=text, style='Hint.TLabel', cursor='xterm')
         self.hint.bind('<Button-1>', lambda e: entry.instate(['disabled']) or entry.focus_set())
         var.trace_add('write', lambda *a: self.refresh())
@@ -1112,4 +1147,4 @@ class Placeholder:
             self.hint.place_forget()
             return
         self.hint.configure(style='HintOff.TLabel' if self.entry.instate(['disabled']) else 'Hint.TLabel')
-        self.hint.place(relx=1.0, x=-6, y=self.EDGE, relheight=1.0, height=-2 * self.EDGE, anchor='ne')
+        self.hint.place(relx=1.0, x=-4 - self.edge, y=self.edge, relheight=1.0, height=-2 * self.edge, anchor='ne')

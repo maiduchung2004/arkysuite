@@ -96,7 +96,9 @@ def write_heroes(folder):
     info = art.hero_info()
     groups = {f'{element}.{role}': [code for code, _ in listed if (info[code]['element'], info[code]['role']) == (element, role)]
               for element in advisor.ELEMENTS for role in advisor.ROLES}
-    folder.write_json('tests/heroes.json', {'listed': listed, 'groups': groups, 'elements': advisor.ELEMENTS, 'roles': advisor.ROLES}, indent=1)
+    stars = {s: [code for code, _ in listed if info[code].get('stars') == int(s)] for s in advisor.STARS}
+    folder.write_json('tests/heroes.json', {'listed': listed, 'groups': groups, 'stars': stars,
+                                            'elements': advisor.ELEMENTS, 'roles': advisor.ROLES}, indent=1)
     return f'{len(names)} heroes, {len(listed)} listed, largest group {max(map(len, groups.values()))}'
 
 

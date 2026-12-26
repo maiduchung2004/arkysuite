@@ -4,6 +4,7 @@ import sys
 import tkinter as tk
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'shared'))
@@ -103,6 +104,15 @@ class RoundButtonTest(RoundedCase):
         self.button.configure(state='disabled')
         self.button.event_generate('<ButtonPress-1>', x=5, y=5)
         self.assertEqual(button_fill(self.button), LOOK['off'][0])
+
+    def test_senseless_font_height_does_not_stop_the_tool(self):
+        """Tk returns millions of pixels for a font once the window that holds the tool is gone."""
+        drawn = []
+        with mock.patch.object(rounded, 'rounded_image', lambda _master, w, h, radius, *_look, **_more: drawn.append((w, radius))):
+            self.button._letters = mock.Mock(measure=lambda _text: 32, metrics=lambda _key: 4_800_000)
+            self.button._area = None
+            self.button._paint()
+        self.assertLess(drawn[0][1], drawn[0][0])
 
     def test_stretched_button_is_drawn_at_its_new_size(self):
         self.button.pack(fill='x')

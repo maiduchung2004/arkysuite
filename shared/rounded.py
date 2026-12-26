@@ -4,9 +4,9 @@ import tkinter as tk
 from tkinter import font as tkfont
 
 from report import mix, rgb
-from theme import PRESSED
+from theme import CORNERS, PRESSED
 
-BUTTON_RADIUS, FIELD_RADIUS, BOX_RADIUS = 4, 4, 8
+CONTROL_RADIUS, BOX_RADIUS = CORNERS['control'], CORNERS['card']
 BUTTON_PAD = 16, 8
 HOVER = 0.12
 
@@ -90,13 +90,15 @@ def rounded_picture(picture, radius, behind, edge):
 
 class RoundButton(tk.Label):
     """A Label, not tk.Button: the Windows button adds a dotted focus box and hatches its image when disabled.
+    The radius never passes half the shorter side: a small window must not cut its corners.
     `chars`: minimum width. `look`: behind, fill, fore, edge, hot, ring, off = (fill, edge, text)."""
 
     def __init__(self, parent, text, font, command, px, chars=0, **look):
         super().__init__(parent, text=text, font=font, bd=0, highlightthickness=0, padx=0, pady=0, compound='center')
         self._command, self._off = command, False
-        self._letters, self._radius, self._ring = tkfont.Font(root=parent, font=font), px(BUTTON_RADIUS), (px(2), px(1))
+        self._letters, self._ring = tkfont.Font(root=parent, font=font), (px(2), px(1))
         self._pad, self._chars, self._look = tuple(map(px, BUTTON_PAD)), chars, look
+        self._corner = px(CONTROL_RADIUS)
         self._area, self._faces, self._hot, self._focused, self._pressed = None, {}, False, False, False
         for event, change in (('<Enter>', {'_hot': True}), ('<Leave>', {'_hot': False}),
                               ('<FocusIn>', {'_focused': True}), ('<FocusOut>', {'_focused': False})):
@@ -153,7 +155,7 @@ class RoundButton(tk.Label):
         ring = (look.get('ring') or fore, *self._ring) if self._focused and not off else None
         face = self._area or size, fill, edge, ring
         if face not in self._faces:
-            self._faces[face] = rounded_image(self, *face[0], self._radius, look['behind'], fill, edge, ring=ring)
+            self._faces[face] = rounded_image(self, *face[0], min(self._corner, (min(face[0]) - 1) // 2), look['behind'], fill, edge, ring=ring)
         super().configure(image=self._faces[face], width=size[0], height=size[1], bg=look['behind'], fg=fore,
                           cursor='arrow' if off else 'hand2', takefocus=not off)
 

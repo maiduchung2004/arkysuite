@@ -10,10 +10,13 @@ import numpy as np
 
 import advisor
 import art
+from flat_menu import EDGE, clamp, round_popup, work_area
 from i18n import t
 from numfmt import NO_DATA, percent
+from theme import CORNERS
 from tracker import GUARD, SIDES
-from ui_style import PALETTES, Tip, _rounded_mask, animations_enabled, hex_rgb, mix, png_data, rounded_rect, stretch
+from ui_style import (ICON_TINT, ICON_TINT_HOVER, PALETTES, Tip, _rounded_mask, animations_enabled, bar_icon, hex_rgb, mix,
+                      png_data, rounded_rect, stretch)
 
 FONT = 'Segoe UI'
 TEXT, STRONG, LARGE = 12, 14, 20
@@ -31,7 +34,8 @@ FULL_H, COMPACT_H = 500, 432
 COLUMN_GAP, TIP_W = 12, 340
 FRAME_MS, GLOW_MS, LOCK_MS, SLIDE_MS = 16, 180, 150, 200
 ICONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets', 'icons')
-FILTERS = (('element', tuple(advisor.ELEMENTS)), ('role', tuple(advisor.ROLES)))
+FILTERS = (('element', 'Element', tuple(advisor.ELEMENTS)), ('role', 'Class', tuple(advisor.ROLES)),
+           ('stars', 'Grade', tuple(reversed(advisor.STARS))))
 
 
 def face(px, size=TEXT, bold=False):
@@ -80,7 +84,7 @@ class Glow:
         if self.drawn.get(kind) == look:
             return
         self.drawn[kind] = look
-        r, plain = px(8), mix(c['card'], c['border'], 0.55)
+        r, plain = px(CORNERS['card']), mix(c['card'], c['border'], 0.55)
         size, edge = 2 * r + px(8), r + px(2)
         for level in range(1, self.LEVELS + 1):
             k, name = level / self.LEVELS, f'{kind}{level}.Glow'
@@ -205,6 +209,9 @@ class Pictures:
             return np.dstack([rgb, a * (110 if dim else 255)])
         return self._keep(('badge', name, size, light, dim), make)
 
+    def funnel(self, size, color):
+        return self._keep(('funnel', size, color), lambda: bar_icon('filter', size, color))
+
     def tile(self, w, h, r, fill, border=None):
         return self._keep(('tile', w, h, r, fill, border), lambda: rounded_rect(w, h, r, fill, border, 1.5))
 
@@ -317,7 +324,7 @@ class Board(DraftCanvas):
                 banned = d.banned[side] == i
                 border = c['accent' if mine else 'opp'] if active == (side, i) else None
                 tag = f'pick{side}{i}'
-                look = (hero or held, side, w, h, px(6), c['card'], border,
+                look = (hero or held, side, w, h, px(CORNERS['control']), c['card'], border,
                         'banned' if banned else 'held' if held else '', c['accent' if mine else 'opp'], c['banned_bg'])
                 card = self.create_image(x, y, image=self.pictures.card(*look), anchor='nw', tags=tag)
                 looks[side, i] = hero, look
@@ -340,7 +347,7 @@ class Board(DraftCanvas):
                     bx = x + px(44) if mine else x + w - px(44)
                     word = self.create_text(bx, y + h / 2, text=t('banned'), fill=c['banned'], font=face(px, bold=True), tags=tag)
                     x0, _, x1, _ = self.bbox(word)
-                    plate = self.pictures.tile(x1 - x0 + px(12), px(20), px(5), c['banned_bg'])
+                    plate = self.pictures.tile(x1 - x0 + px(12), px(20), px(CORNERS['control']), c['banned_bg'])
                     self.tag_lower(self.create_image(bx, y + h / 2, image=plate, tags=(tag, 'plate')), word)
                 elif not mine and (first or {}).get(hero) is not None:
                     rate = first[hero]
@@ -406,7 +413,7 @@ class Strip(DraftCanvas):
         w, h, gap = px(34), px(26), px(6)
         left = px(BOARD_W) - STRIP_UNREAD * w - (STRIP_UNREAD - 1) * gap
         self.create_text(left, px(8), text=t('unread'), anchor='w', fill=c['warn'], font=face(px))
-        chip = self.pictures.tile(w, h, px(6), mix(c['card'], c['warn'], 0.16), c['warn'])
+        chip = self.pictures.tile(w, h, px(CORNERS['control']), mix(c['card'], c['warn'], 0.16), c['warn'])
         for n, (_, _, no) in enumerate(unread[:STRIP_UNREAD]):
             more = len(unread) - STRIP_UNREAD + 1
             text = f'+{more}' if n == STRIP_UNREAD - 1 and more > 1 else f'#{no}'
@@ -622,7 +629,7 @@ class Suggestions(HeroCanvas):
     def _best(self, row, y, c):
         px, width, hero = self.px, int(self['width']), row['hero']
         h, mid = px(BEST_H), y + px(BEST_H) / 2
-        looks = [self.pictures.tile(width, h, px(8), mix(c['card'], c['accent'], k), c['accent']) for k in (0.10, 0.18)]
+        looks = [self.pictures.tile(width, h, px(CORNERS['control']), mix(c['card'], c['accent'], k), c['accent']) for k in (0.10, 0.18)]
         bg = self.create_image(0, y, image=looks[0], anchor='nw')
         self.looks[bg] = {'image': looks[0]}, {'image': looks[1]}
         self.areas.append((0, y, width, y + h, bg, (hero,), hero))
@@ -936,10 +943,11 @@ class HeroDetails(HeroCanvas):
 
 
 class HeroGrid(ttk.Frame):
-    """info: {code: {'element', 'role'}} from art.hero_info. lazy: draw only once its hidden tab is opened.
+    """info: {code: {'element', 'role', 'stars'}} from art.hero_info. lazy: draw only once its hidden tab is opened.
     guesses: leading `heroes` that are near-match guesses. searching: a search or filter is active."""
     CELL_W, CELL_H, ICON = 92, 104, 48
-    BADGE, CHIP, CHIP_STEP, CHIP_GAP = 22, 30, 34, 17
+    BADGE, CHIP, CHIP_STEP = 22, 30, 34
+    STAR_CHIP, STAR_STEP, FUNNEL = 40, 44, 15
 
     def __init__(self, parent, pictures, px, heroes, on_click, on_info, is_on=lambda code: True, rows=5, columns=7,
                  lazy=False, info=None, guesses=(), on_filter=lambda: None):
@@ -947,29 +955,27 @@ class HeroGrid(ttk.Frame):
         self.guesses, self.on_filter, self.searching = guesses, on_filter, False
         self.pictures, self.px, self.on_click, self.is_on, self.columns = pictures, px, on_click, is_on, columns
         self.heroes, self.shown, self.colors = heroes, [], None
-        self.info, self.picked = info if info is not None else {}, {kind: set() for kind, _ in FILTERS}
+        self.info, self.picked = info if info is not None else {}, {kind: set() for kind, _, _ in FILTERS}
         self.lazy, self.late = lazy, False
         self.query = tk.StringVar(self)
         self.bar = ttk.Frame(self, style='CardInner.TFrame')
-        self.bar.pack(fill='x', pady=(0, px(6)))
+        self.bar.pack(fill='x', pady=(0, px(8)))
         self.search_label = ttk.Label(self.bar, text=t('search'), style='Card.TLabel')
         self.search_label.pack(side='left', padx=(0, px(6)))
         self.entry = ttk.Entry(self.bar, textvariable=self.query, width=24)
         self.entry.pack(side='left')
-        row = ttk.Frame(self, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(0, px(8)))
-        self.filters = tk.Canvas(row, height=px(self.CHIP), highlightthickness=0,
-                                 width=px(self.CHIP_STEP) * sum(len(keys) for _, keys in FILTERS) + px(self.CHIP_GAP))
-        self.filters.pack(side='left')
-        self.found = ttk.Label(row, style='CardMuted.TLabel')
-        self.found.pack(side='right', padx=(0, px(4)))
-        for kind, keys in FILTERS:
-            for key in keys:
-                self.filters.tag_bind('f' + key, '<Button-1>', lambda e, kind=kind, key=key: self.toggle(kind, key))
-                Tip(self.filters, (advisor.ELEMENTS if kind == 'element' else advisor.ROLES)[key], tag='f' + key)
-                for event, on in (('<Enter>', True), ('<Leave>', False)):
-                    self.filters.tag_bind('f' + key, event, lambda e, key=key, on=on: self._chip_hover(key, on), add='+')
-        self.chips = {}
+        self.filter_btn = tk.Canvas(self.bar, highlightthickness=0, cursor='hand2')
+        self.filter_btn.pack(side='left', padx=(px(6), 0))
+        self.filter_btn.bind('<Button-1>', lambda e: self.toggle_filter_popup())
+        self.filter_btn.bind('<Enter>', lambda e: self._filter_btn_hover(True))
+        self.filter_btn.bind('<Leave>', lambda e: self._filter_btn_hover(False))
+        self.filter_tip = Tip(self.filter_btn, t('filter'))
+        self.found = ttk.Label(self.bar, style='CardMuted.TLabel')
+        self.found.pack(side='left', padx=(px(10), 0))
+        self._btn_looks, self._btn_hot, self._fonts = None, False, {}
+        self._popup = self._popup_box = self._popup_canvas = None
+        self._popup_tips, self._popup_star_tips, self.chips = [], {}, {}
+        self.bind('<Destroy>', lambda e: e.widget is self and self.close_filter_popup(), add='+')
         body = ttk.Frame(self, style='CardInner.TFrame')
         body.pack(fill='both', expand=True)
         self.canvas = tk.Canvas(body, width=px(self.CELL_W) * columns, height=px(self.CELL_H) * rows, highlightthickness=0)
@@ -992,43 +998,231 @@ class HeroGrid(ttk.Frame):
         self.heroes = heroes
         self.draw()
 
+    def filter_count(self):
+        return sum(len(v) for v in self.picked.values())
+
     def toggle(self, kind, key):
         self.picked[kind] ^= {key}
-        self._draw_filters(self.colors)
+        self._update_filter_ui()
+        self.draw()
+
+    def clear_group(self, kind):
+        if not self.picked[kind]:
+            return
+        self.picked[kind].clear()
+        self._update_filter_ui()
+        self.draw()
+
+    def _update_filter_ui(self):
+        if self.colors:
+            self._draw_filter_btn(self.colors)
+            if self._popup and self._popup.winfo_exists():
+                self._draw_filter_popup(self.colors)
+
+    def retranslate(self):
+        self.search_label.configure(text=t('search'))
+        self.filter_tip.text = t('filter')
+        for key, tip in self._popup_star_tips.items():
+            tip.text = t('tip_stars', n=key)
+        if self.colors and self._popup and self._popup.winfo_exists():
+            self._draw_filter_popup(self.colors)
+            self._popup.update_idletasks()
+            self._place_filter_popup()
         self.draw()
 
     def matches(self):
         words = self.query.get().lower().split()
         return [c for c, name in self.heroes if all(w in name.lower() for w in words)
-                and all(not on or self.info.get(c, {}).get(kind) in on for kind, on in self.picked.items())]
+                and all(not on or (v := self.info.get(c, {}).get(kind)) is not None and str(v) in on
+                        for kind, on in self.picked.items())]
 
-    def _draw_filters(self, c):
-        px, f = self.px, self.filters
+    def _measure(self, text, bold=False):
+        if bold not in self._fonts:
+            self._fonts[bold] = tkfont.Font(root=self, font=face(self.px, bold=bold))
+        return self._fonts[bold].measure(text)
+
+    def _draw_filter_btn(self, c):
+        px, b = self.px, self.filter_btn
+        count = self.filter_count()
+        h = max(self.entry.winfo_reqheight(), px(24))
+        icon_size, pad_x = px(self.FUNNEL), px(10)
+        if count:
+            text, gap = str(count), px(4)
+            tw = self._measure(text, bold=True)
+            w = max(h, pad_x + icon_size + gap + tw + pad_x)
+            fill, hover = mix(c['card'], c['accent'], ICON_TINT), mix(c['card'], c['accent'], ICON_TINT_HOVER)
+            edge = ink = c['accent']
+        else:
+            w = max(h + px(8), icon_size + 2 * pad_x)
+            fill, hover = c['panel'], c['hover']
+            edge, ink = mix(c['panel'], c['border'], 0.8), mix(c['fg'], c['muted'], 0.3)
+        r = h / 2
+        self._btn_looks = (self.pictures.tile(w, h, r, fill, edge), self.pictures.tile(w, h, r, hover, edge))
+        b.delete('all')
+        b.configure(width=w, height=h, bg=c['card'])
+        b.create_image(0, 0, anchor='nw', image=self._btn_looks[self._btn_hot], tags='bg')
+        cy = h / 2
+        if count:
+            left = (w - (icon_size + gap + tw)) / 2
+            b.create_image(left + icon_size / 2, cy, image=self.pictures.funnel(icon_size, ink))
+            b.create_text(left + icon_size + gap, cy, anchor='w', text=text, fill=ink, font=face(px, bold=True))
+        else:
+            b.create_image(w / 2, cy, image=self.pictures.funnel(icon_size, ink))
+
+    def _filter_btn_hover(self, on):
+        self._btn_hot = on
+        if self._btn_looks:
+            self.filter_btn.itemconfigure('bg', image=self._btn_looks[on])
+
+    def toggle_filter_popup(self):
+        if self._popup and self._popup.winfo_exists():
+            self.close_filter_popup()
+        else:
+            self.open_filter_popup()
+
+    def close_filter_popup(self, _e=None):
+        pop = self._popup
+        self._popup = self._popup_box = self._popup_canvas = None
+        self._popup_tips, self._popup_star_tips, self.chips = [], {}, {}
+        if pop is not None:
+            try:
+                pop.destroy()
+            except tk.TclError:
+                pass
+
+    def open_filter_popup(self):
+        if not self.colors:
+            return
+        self.close_filter_popup()
+        c = self.colors
+        owner = self.winfo_toplevel()
+        pop = tk.Toplevel(owner)
+        pop.withdraw()
+        pop.overrideredirect(True)
+        pop.attributes('-topmost', True)
+        box = tk.Frame(pop, bg=c['card'], bd=0, highlightthickness=1, highlightbackground=c['border'], highlightcolor=c['border'])
+        box.pack(fill='both', expand=True)
+        canvas = tk.Canvas(box, bg=c['card'], highlightthickness=0)
+        canvas.pack()
+        self._popup, self._popup_box, self._popup_canvas = pop, box, canvas
+        for kind, _, keys in FILTERS:
+            all_key = f'all_{kind}'
+            canvas.tag_bind(all_key, '<Button-1>', lambda e, kind=kind: self.clear_group(kind))
+            for event, on in (('<Enter>', True), ('<Leave>', False)):
+                canvas.tag_bind(all_key, event, lambda e, k=all_key, on=on: self._chip_hover(k, on), add='+')
+            for key in keys:
+                canvas.tag_bind('f' + key, '<Button-1>', lambda e, kind=kind, key=key: self.toggle(kind, key))
+                tip_text = t('tip_stars', n=key) if kind == 'stars' else (advisor.ELEMENTS if kind == 'element' else advisor.ROLES)[key]
+                tip = Tip(canvas, tip_text, tag='f' + key)
+                self._popup_tips.append(tip)
+                if kind == 'stars':
+                    self._popup_star_tips[key] = tip
+                for event, on in (('<Enter>', True), ('<Leave>', False)):
+                    canvas.tag_bind('f' + key, event, lambda e, key=key, on=on: self._chip_hover(key, on), add='+')
+        self._draw_filter_popup(c)
+        pop.update_idletasks()
+        if round_popup(pop.winfo_id(), c['border']):
+            box.configure(highlightbackground=c['card'], highlightcolor=c['card'])
+        self._place_filter_popup()
+        pop.deiconify()
+        pop.focus_set()
+
+        def check_focus():
+            if self._popup is not pop:
+                return
+            try:
+                foc = pop.focus_get()
+            except tk.TclError:
+                foc = None
+            if foc is None or foc.winfo_toplevel() is not pop:
+                self.close_filter_popup()
+
+        pop.bind('<Escape>', self.close_filter_popup)
+        pop.bind('<FocusOut>', lambda e: pop.after(60, check_focus))
+
+    def _place_filter_popup(self):
+        pop, px = self._popup, self.px
+        if not (pop and pop.winfo_exists()):
+            return
+        owner = self.winfo_toplevel()
+        pw, ph = pop.winfo_reqwidth(), pop.winfo_reqheight()
+        bx = self.filter_btn.winfo_rootx() + self.filter_btn.winfo_width()
+        by = self.filter_btn.winfo_rooty() + self.filter_btn.winfo_height()
+        left, top, right, bottom = work_area(bx, by, pop)
+        w_left, w_top = owner.winfo_rootx(), owner.winfo_rooty()
+        w_right, w_bottom = w_left + owner.winfo_width(), w_top + owner.winfo_height()
+        x_low = max(left + EDGE, w_left + px(4))
+        x_high = min(right - pw - EDGE, w_right - pw - px(4))
+        x = max(x_low, min(bx - pw, x_high)) if x_low <= x_high else clamp(bx - pw, pw, left, right)
+        y = by + px(4)
+        y_low = max(top + EDGE, w_top + px(4))
+        y_high = min(bottom - ph - EDGE, w_bottom - ph - px(4))
+        if y > y_high:
+            above = self.filter_btn.winfo_rooty() - ph - px(4)
+            y = above if above >= y_low else max(y_low, min(y, y_high)) if y_low <= y_high else clamp(y, ph, top, bottom)
+        pop.geometry(f'+{int(x)}+{int(y)}')
+
+    def _draw_filter_popup(self, c, theme_changed=False):
+        px, f = self.px, self._popup_canvas
+        if not f:
+            return
         f.delete('all')
         f.configure(bg=c['card'])
-        light, size, chip, x = sum(hex_rgb(c['card'])) > 384, px(self.BADGE), px(self.CHIP), px(self.CHIP_STEP) / 2
-        y = chip / 2
-        rest, chosen = (self.pictures.tile(chip, chip, px(7), mix(c['card'], c['border'], 0.22)),
-                        self.pictures.tile(chip, chip, px(7), mix(c['card'], c['accent'], 0.28), c['accent']))
-        hover = {rest: self.pictures.tile(chip, chip, px(7), mix(c['card'], c['border'], 0.45)),
-                 chosen: self.pictures.tile(chip, chip, px(7), mix(c['card'], c['accent'], 0.40), c['accent'])}
-        for n, (kind, keys) in enumerate(FILTERS):
+        self.chips = {}
+        if theme_changed and self._popup and self._popup.winfo_exists():
+            self._popup_box.configure(bg=c['card'])
+            edge = c['card'] if round_popup(self._popup.winfo_id(), c['border']) else c['border']
+            self._popup_box.configure(highlightbackground=edge, highlightcolor=edge)
+        light, size, chip = sum(hex_rgb(c['card'])) > 384, px(self.BADGE), px(self.CHIP)
+        pad, gap, head_h, group_gap, r = px(12), px(4), px(20), px(10), px(CORNERS['control'])
+        all_label = t('filter_all')
+        all_w = max(px(40), self._measure(all_label, bold=True) + px(16))
+        y, max_x = pad, 0
+        for n, (kind, heading, keys) in enumerate(FILTERS):
             if n:
-                line = x - px(self.CHIP_STEP) / 2 + px(self.CHIP_GAP) / 2
-                f.create_line(line, px(6), line, chip - px(6), fill=c['border'])
-                x += px(self.CHIP_GAP)
+                y += group_gap
+            f.create_text(pad, y, text=heading, anchor='nw', fill=c['muted'], font=face(px, bold=True))
+            y += head_h
+            cy, x = y + chip / 2, pad
+            all_rest = self.pictures.tile(all_w, chip, r, mix(c['card'], c['border'], 0.22))
+            all_chosen = self.pictures.tile(all_w, chip, r, mix(c['card'], c['accent'], 0.28), c['accent'])
+            all_hover = {all_rest: self.pictures.tile(all_w, chip, r, mix(c['card'], c['border'], 0.45)),
+                         all_chosen: self.pictures.tile(all_w, chip, r, mix(c['card'], c['accent'], 0.40), c['accent'])}
+            all_on = not self.picked[kind]
+            all_key = f'all_{kind}'
+            all_back = all_chosen if all_on else all_rest
+            self.chips[all_key] = all_back, all_hover[all_back]
+            f.create_image(x + all_w / 2, cy, image=all_back, tags=(all_key, 'b' + all_key))
+            f.create_text(x + all_w / 2, cy, text=all_label, fill=c['fg'] if all_on else c['muted'],
+                          font=face(px, bold=all_on), tags=all_key)
+            x += all_w + gap
+            w = px(self.STAR_CHIP if kind == 'stars' else self.CHIP)
+            step = px(self.STAR_STEP if kind == 'stars' else self.CHIP_STEP)
+            rest, chosen = (self.pictures.tile(w, chip, r, mix(c['card'], c['border'], 0.22)),
+                            self.pictures.tile(w, chip, r, mix(c['card'], c['accent'], 0.28), c['accent']))
+            hover = {rest: self.pictures.tile(w, chip, r, mix(c['card'], c['border'], 0.45)),
+                     chosen: self.pictures.tile(w, chip, r, mix(c['card'], c['accent'], 0.40), c['accent'])}
             for key in keys:
-                on = key in self.picked[kind]
+                cx, on = x + w / 2, key in self.picked[kind]
+                dim = bool(self.picked[kind]) and not on
                 back = chosen if on else rest
                 self.chips[key] = back, hover[back]
-                f.create_image(x, y, image=back, tags=('f' + key, 'b' + key))
-                f.create_image(x, y, image=self.pictures.badge(key, size, light, bool(self.picked[kind]) and not on), tags='f' + key)
-                x += px(self.CHIP_STEP)
+                f.create_image(cx, cy, image=back, tags=('f' + key, 'b' + key))
+                if kind == 'stars':
+                    f.create_text(cx - px(9), cy, text=key, fill=c['muted'] if dim else c['fg'], font=face(px, bold=True), tags='f' + key)
+                    f.create_text(cx + px(6), cy, text='★', fill=mix(c['card'], c['warn'], 0.55) if dim else c['warn'],
+                                  font=('Segoe UI Symbol', -px(STRONG)), tags='f' + key)
+                else:
+                    f.create_image(cx, cy, image=self.pictures.badge(key, size, light, dim), tags='f' + key)
+                x += step
+            max_x = max(max_x, x - gap + pad)
+            y += chip
+        f.configure(width=max_x, height=y + pad)
 
     def _chip_hover(self, key, on):
-        if key in self.chips:
-            self.filters.itemconfigure('b' + key, image=self.chips[key][on])
-        self.filters.configure(cursor='hand2' if on else '')
+        if self._popup_canvas and key in self.chips:
+            self._popup_canvas.itemconfigure('b' + key, image=self.chips[key][on])
+            self._popup_canvas.configure(cursor='hand2' if on else '')
 
     def _hover(self, e):
         code, c = e and self._at(e), self.colors
@@ -1045,7 +1239,7 @@ class HeroGrid(ttk.Frame):
 
     def _hover_tile(self):
         px = self.px
-        return self.pictures.tile(px(self.CELL_W) - px(4), px(self.CELL_H) - px(2), px(8), self.colors['hover'])
+        return self.pictures.tile(px(self.CELL_W) - px(4), px(self.CELL_H) - px(2), px(CORNERS['control']), self.colors['hover'])
 
     def draw(self, colors=None):
         self.colors = colors or self.colors
@@ -1053,7 +1247,9 @@ class HeroGrid(ttk.Frame):
             return
         c, px, names = self.colors, self.px, dict(self.heroes)
         if colors:
-            self._draw_filters(c)
+            self._draw_filter_btn(c)
+            if self._popup and self._popup.winfo_exists():
+                self._draw_filter_popup(c, theme_changed=True)
             self._hover_tile()
         self.canvas.delete('all')
         self.hot = None
@@ -1068,7 +1264,7 @@ class HeroGrid(ttk.Frame):
             return
         for n in range(min(1, len(self.shown)) if self.query.get().strip() else 0 if self.searching else len(self.guesses)):
             self.canvas.create_image(n * px(self.CELL_W) + px(2), 0, anchor='nw', image=self.pictures.tile(
-                px(self.CELL_W) - px(4), px(self.CELL_H) - px(2), px(8), mix(c['card'], c['accent'], 0.18), c['accent']))
+                px(self.CELL_W) - px(4), px(self.CELL_H) - px(2), px(CORNERS['control']), mix(c['card'], c['accent'], 0.18), c['accent']))
         for n, code in enumerate(self.shown):
             x = (n % self.columns + 0.5) * px(self.CELL_W)
             y = n // self.columns * px(self.CELL_H)

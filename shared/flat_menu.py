@@ -1,6 +1,10 @@
 import ctypes
+import math
+import os
 import tkinter as tk
 from ctypes import wintypes
+
+from theme import CORNERS as RADIUS
 
 _ORIG_TK_POPUP = tk.Menu.tk_popup
 _ACTIVE = None
@@ -9,7 +13,9 @@ MONITOR_DEFAULTTONEAREST = 2
 EDGE = 4
 CORNERS, BORDER_COLOR = 33, 34
 ROUND, ROUND_SMALL = 2, 3
-ROW_RADIUS = 4
+GA_ROOT = 2
+MOUSE_KEYS = (1, 2, 4)
+WATCH_MS = 30
 
 
 def work_area(x, y, widget):
@@ -45,9 +51,59 @@ def _close_active():
     _ACTIVE_OWNER = None
     if win is not None:
         try:
+            if win.timer:
+                win._root().after_cancel(win.timer)
             win.destroy()
         except tk.TclError:
             pass
+
+
+def _buttons_down():
+    return any(ctypes.windll.user32.GetAsyncKeyState(key) & 0x8000 for key in MOUSE_KEYS)
+
+
+def _window_state(owner):
+    """(shown, rect, other) of the window that holds `owner`: the hub window when the tool is embedded in it.
+    `other` is the foreground window when it is another program's, else None."""
+    user32 = ctypes.WinDLL('user32')
+    user32.GetAncestor.restype = user32.GetForegroundWindow.restype = wintypes.HWND
+    hwnd = wintypes.HWND(owner.winfo_id())
+    root = wintypes.HWND(user32.GetAncestor(hwnd, GA_ROOT))
+    rect, pid = wintypes.RECT(), wintypes.DWORD()
+    user32.GetWindowRect(root, ctypes.byref(rect))
+    front = user32.GetForegroundWindow()
+    if front:
+        user32.GetWindowThreadProcessId(wintypes.HWND(front), ctypes.byref(pid))
+    shown = bool(user32.IsWindowVisible(hwnd)) and not user32.IsIconic(root)
+    ours = not front or front == root.value or pid.value == os.getpid()
+    return shown, (rect.left, rect.top, rect.right, rect.bottom), None if ours else front
+
+
+def _watch(pop, owner, sub_win):
+    """Close the menu on a click outside it, or when its window hides, moves or gives way to another program.
+    FocusOut misses these: a click on a plain part of the window moves no focus, and an embedded tool's menu
+    gets no event from the hub around it."""
+    start, was_down = _window_state(owner), _buttons_down()
+    root = pop._root()  # an `after` of the popup itself would be left calling a deleted command
+
+    def tick():
+        nonlocal was_down
+        if _ACTIVE is not pop:
+            return
+        try:
+            down = _buttons_down()
+            under = pop.winfo_containing(*pop.winfo_pointerxy()) if down and not was_down else pop
+            shown, rect, other = _window_state(owner)
+            if (under is None or under.winfo_toplevel() not in (pop, sub_win[0]) or (shown, rect) != start[:2]
+                    or other not in (None, start[2])):
+                _close_active()
+                return
+            was_down = down
+            pop.timer = root.after(WATCH_MS, tick)
+        except (tk.TclError, KeyError):
+            _close_active()
+
+    pop.timer = root.after(WATCH_MS, tick)
 
 
 def round_popup(window_id, border, small=False):
@@ -128,6 +184,7 @@ class FlatMenu(tk.Menu):
         _ACTIVE = pop
         _ACTIVE_OWNER = owner_key
         pop.focus_set()
+        _watch(pop, self.master.winfo_toplevel(), pop.sub_win)
 
     def _build_popup(self, x, y, parent_win, area=None, above=False):
         from rounded import rounded_image
@@ -149,7 +206,8 @@ class FlatMenu(tk.Menu):
 
         has_mark = any(k in ('checkbutton', 'radiobutton') for k, _ in self._items)
         has_sub = any(k == 'cascade' for k, _ in self._items)
-        sub_win = [None]
+        sub_win = pop.sub_win = [None]
+        pop.timer = None
         sub_owner = [None]
         active_row = [None]
         active_paint = [None]
@@ -168,7 +226,10 @@ class FlatMenu(tk.Menu):
             _close_active()
 
         font = ('Segoe UI', 9)
-        radius = max(1, round(ROW_RADIUS * pop.winfo_fpixels('1i') / 96))
+        radius = max(1, round(RADIUS['control'] * pop.winfo_fpixels('1i') / 96))
+        # The words have square backgrounds: closer to the row's edge than this they cover its round corners.
+        inset = max(2, math.ceil(radius * 0.293 - 0.5))
+        pad = max(0, 4 - inset)
         rows = []
         for idx, (kind, opts) in enumerate(self._items):
             if kind == 'separator':
@@ -185,18 +246,18 @@ class FlatMenu(tk.Menu):
             if has_mark:
                 mark_txt = ('\u2713' if kind == 'checkbutton' else '\u2022') if self._item_active(kind, opts) else ''
                 mark = tk.Label(row, text=mark_txt, width=2, anchor='center', bg=bg, fg=text_fg, font=font, bd=0)
-                mark.pack(side='left', padx=(4, 0), pady=2)
+                mark.pack(side='left', padx=(max(4, inset), 0), pady=inset)
                 widgets.append(mark)
 
             lbl = tk.Label(row, text=opts.get('label', ''), anchor='w', bg=bg, fg=text_fg, font=font, bd=0,
-                           padx=4 if has_mark else 8, pady=2)
-            lbl.pack(side='left', fill='x', expand=True, padx=2, pady=2)
+                           padx=max(0, (6 if has_mark else 10) - inset), pady=pad)
+            lbl.pack(side='left', fill='x', expand=True, padx=inset, pady=inset)
             widgets.append(lbl)
 
             if has_sub:
                 arr = tk.Label(row, text='\u25b8' if kind == 'cascade' else '', width=2, anchor='center',
                                bg=bg, fg=text_fg, font=font, bd=0)
-                arr.pack(side='right', padx=(4, 2), pady=2)
+                arr.pack(side='right', padx=(4, inset), pady=inset)
                 widgets.append(arr)
 
             rows.append((row, widgets, disabled))

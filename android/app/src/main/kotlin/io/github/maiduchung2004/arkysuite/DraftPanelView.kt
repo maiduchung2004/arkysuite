@@ -200,7 +200,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
     private fun canListScroll() = scroll.canScrollVertically(1) || scroll.canScrollVertically(-1)
 
     private fun buildBubble() {
-        bubble.background = ripple(shape(GradientDrawable.OVAL, 0f))
+        bubble.background = ripple(shape(GradientDrawable.OVAL))
         val icon = ImageView(context).apply {
             setImageResource(R.drawable.ic_tool_draft)
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -232,7 +232,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
     private fun buildLine() {
         line.orientation = LinearLayout.HORIZONTAL
         line.gravity = Gravity.CENTER_VERTICAL
-        line.background = ripple(shape(GradientDrawable.RECTANGLE, LINE_CORNER))
+        line.background = ripple(shape(GradientDrawable.RECTANGLE))
         line.clipToOutline = true
         line.addView(lineStrip, LinearLayout.LayoutParams(dp(LINE_STRIP), MATCH))
         line.addView(lineFace, LinearLayout.LayoutParams(WRAP, WRAP).apply { marginStart = dp(LINE_GAP) })
@@ -275,7 +275,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
 
     private fun buildCard() {
         card.orientation = LinearLayout.VERTICAL
-        card.background = shape(GradientDrawable.RECTANGLE, CARD_CORNER)
+        card.background = shape(GradientDrawable.RECTANGLE)
         card.clipToOutline = true
         card.setPadding(dp(1f), dp(1f), dp(1f), dp(1f))
         header.gravity = Gravity.CENTER_VERTICAL
@@ -517,7 +517,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         gravity = Gravity.CENTER
         minHeight = dp(TOUCH)
         val rounded = GradientDrawable().apply {
-            cornerRadius = dp(8f).toFloat()
+            cornerRadius = Ui.PILL
             setColor(color(fill))
         }
         background = InsetDrawable(ripple(rounded), dp(EDGE), dp(6f), dp(EDGE), dp(6f))
@@ -563,15 +563,15 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
 
     private fun sp(value: Float): Float = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
 
-    private fun shape(kind: Int, corner: Float) = GradientDrawable().apply {
+    private fun shape(kind: Int) = GradientDrawable().apply {
         shape = kind
-        cornerRadius = dp(corner).toFloat()
+        cornerRadius = Ui.corner(context, R.dimen.corner_card)
         setColor(color(R.color.panel_bg))
         setStroke(dp(1f), ColorUtils.blendARGB(color(R.color.panel_bg), color(R.color.panel_stroke), EDGE_LINE))
     }
 
     private fun chosenFrame() = GradientDrawable().apply {
-        cornerRadius = dp(8f).toFloat()
+        cornerRadius = Ui.corner(context, R.dimen.corner_control)
         setColor(color(R.color.panel_tile))
         setStroke(dp(1f), color(R.color.panel_stroke))
     }
@@ -610,8 +610,6 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         const val LINE_GAP = 6f
         const val LINE_STRIP = 4f
         const val LINE_TOP = 14f
-        const val LINE_CORNER = 10f
-        const val CARD_CORNER = 14f
         const val EDGE_LINE = 0.4f
         const val RIPPLE_ALPHA = 0x40
     }

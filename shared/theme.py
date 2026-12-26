@@ -22,6 +22,9 @@ CARD_LINE = 0.55
 OPPONENT = '#d0483e'
 OPPONENT_SHIFT = {'light': 0.10, 'dark': 0.25}
 BANNED_FG = 0.6
+# Corner radius per element kind on PC, px at 100 %. Smaller than Android's and iPhone's on purpose: PC controls
+# are about half as tall, so their numbers read as pills here. Every button but the main row takes 'control'.
+CORNERS = {'check': 2, 'control': 4, 'card': 8, 'action': 8}
 
 
 def _mix(a, b, t):
