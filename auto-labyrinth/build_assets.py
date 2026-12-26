@@ -19,7 +19,9 @@ ALL_NATIVE_SIZES = (
     '2160x1080', '2340x1080', '2400x1080', '2520x1080',
 )
 GAME_COMMON_CALIB = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', NATIVE)
-COMMON_STATES = ('battle_auto_on', 'battle_auto_off', 'battle_auto_locked', 'story_dialog_skip', 'skip_popup_story')
+COMMON_STATES = ('battle_auto_on', 'battle_auto_off', 'battle_auto_locked', 'story_dialog_skip', 'skip_popup_story',
+                 'skip_tutorial_battle_auto_speed', 'skip_tutorial_ready_supporter_auto',
+                 'skip_tutorial_labyrinth_large_map', 'skip_tutorial_labyrinth_clear_portal')
 N = NATIVE + '/'
 G = GAME_COMMON_CALIB + os.sep
 
@@ -34,7 +36,7 @@ CROPS = {
     'team_start': (N + 'team_setup_tirel_960x540.png', (800, 485, 840, 505)),
     'team_title': (N + 'team_setup_tirel_960x540.png', (0, 55, 104, 97)),
     'auto_assign_title': (N + 'popup_auto_assign_960x540.png', (415, 150, 545, 180)),
-    'skip_tutorial': (N + 'tutorial_clear_portal_tirel_960x540.png', (822, 12, 920, 38)),
+    'skip_tutorial': (G + 'skip_tutorial_labyrinth_clear_portal_960x540.png', (822, 12, 920, 38)),
     'cmp_n': (N + 'junction_nesw_npc_tirel_960x540.png', (75, 168, 119, 212)),
     'cmp_e': (N + 'junction_nesw_npc_tirel_960x540.png', (843, 168, 887, 212)),
     'cmp_w': (N + 'junction_nesw_npc_tirel_960x540.png', (75, 358, 119, 402)),
@@ -42,7 +44,7 @@ CROPS = {
     'hud_potion': (N + 'junction_nesw_npc_tirel_960x540.png', (30, 486, 76, 530)),
     'topbar': (G + 'battle_auto_off_960x540.png', (738, 8, 815, 42)),
     'npc_bubble': (N + 'deadend_s_npc_aither_tirel_960x540.png', (420, 203, 450, 227)),
-    'lbl_portal': (N + 'tutorial_clear_portal_tirel_960x540.png', (445, 168, 512, 228)),
+    'lbl_portal': (G + 'skip_tutorial_labyrinth_clear_portal_960x540.png', (445, 168, 512, 228)),
     'pop_camping': (N + 'popup_camping_tirel_960x540.png', (427, 149, 532, 179)),
     'pop_portal': (N + 'popup_clear_portal_tirel_960x540.png', (412, 149, 547, 179)),
     'pop_waypoint': (N + 'popup_waypoint_portal_tirel_960x540.png', (422, 149, 537, 179)),

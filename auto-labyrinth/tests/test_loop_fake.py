@@ -1007,8 +1007,8 @@ CROPS = {name: (GC if os.path.isabs(src) else AL, os.path.basename(src)[:-len('_
 SCREENS = {
     (AL, 'area_select_tirel'): 'area_select', (AL, 'area_select_tirel_area2_unlocked'): 'area_select',
     (AL, 'team_setup_tirel'): 'team', (AL, 'popup_auto_assign'): 'auto_assign',
-    (AL, 'tutorial_explore_help'): 'tutorial', (AL, 'tutorial_clear_portal_tirel'): 'tutorial',
-    (AL, 'tutorial_large_map'): 'tutorial',
+    (GC, 'skip_tutorial_labyrinth_clear_portal'): 'tutorial', (GC, 'skip_tutorial_labyrinth_large_map'): 'tutorial',
+    (GC, 'skip_tutorial_battle_auto_speed'): 'tutorial', (GC, 'skip_tutorial_ready_supporter_auto'): 'tutorial',
     (AL, 'junction_nesw_npc_tirel'): 'explore', (AL, 'junction_nw_npc_tutorial_tirel'): 'explore',
     (AL, 'junction_new_hall_corner_tirel'): 'explore', (AL, 'deadend_s_npc_aither_tirel'): 'explore',
     (AL, 'deadend_e_chest_open_tirel'): 'explore',
@@ -1025,10 +1025,11 @@ SCREENS = {
     (GC, 'skip_popup_story'): 'story_skip', (GC, 'story_dialog_skip'): 'skip',
 }
 COMPASS_SETS = {
-    'junction_nesw_npc_tirel': 'NEWS', 'junction_nw_npc_tutorial_tirel': 'NW', 'deadend_s_npc_aither_tirel': 'S',
-    'deadend_e_chest_open_tirel': 'E', 'junction_new_hall_corner_tirel': 'NEW', 'tutorial_clear_portal_tirel': 'NS',
-    'popup_camping_tirel': '-',
-    'map_junction_nw_tirel': '-',
+    (AL, 'junction_nesw_npc_tirel'): 'NEWS', (AL, 'junction_nw_npc_tutorial_tirel'): 'NW',
+    (AL, 'deadend_s_npc_aither_tirel'): 'S', (AL, 'deadend_e_chest_open_tirel'): 'E',
+    (AL, 'junction_new_hall_corner_tirel'): 'NEW', (GC, 'skip_tutorial_labyrinth_clear_portal'): 'NS',
+    (AL, 'popup_camping_tirel'): '-',
+    (AL, 'map_junction_nw_tirel'): '-',
 }
 
 
@@ -1079,8 +1080,8 @@ class FrameLayoutTests(unittest.TestCase):
                     self.assertEqual(self.v.waypoint_confirm(img), want)
 
     def test_compass_sets(self):
-        for stem, want in COMPASS_SETS.items():
-            for size, img in self.frames(AL, stem):
+        for (src, stem), want in COMPASS_SETS.items():
+            for size, img in self.frames(src, stem):
                 with self.subTest(frame=stem, size=size):
                     self.assertEqual(routes.dirs_text(self.v.compass(img)), want)
 
@@ -1209,23 +1210,26 @@ class FrameLayoutTests(unittest.TestCase):
                     self.assertEqual(got is not None, bubble)
                     if bubble:
                         self.assertLessEqual(abs(got[0] - 435 - layout(img)[1]), 3)
-        for stem, portal in (('tutorial_clear_portal_tirel', True), ('junction_nesw_npc_tirel', False),
-                             ('deadend_s_npc_aither_tirel', False)):
-            for size, img in self.frames(AL, stem):
+        for src, stem, portal in ((GC, 'skip_tutorial_labyrinth_clear_portal', True),
+                                  (AL, 'junction_nesw_npc_tirel', False),
+                                  (AL, 'deadend_s_npc_aither_tirel', False)):
+            for size, img in self.frames(src, stem):
                 with self.subTest(frame=stem, size=size):
                     self.assertEqual(self.v.portal_label(img) is not None, portal)
-        for stem, ok in (('junction_nesw_npc_tirel', True), ('deadend_s_npc_aither_tirel', True),
-                         ('failed_retry_free', False), ('popup_camping_tirel', False), ('map_junction_nw_tirel', False),
-                         ('tutorial_explore_help', False)):
-            for size, img in self.frames(AL, stem):
+        for src, stem, ok in ((AL, 'junction_nesw_npc_tirel', True), (AL, 'deadend_s_npc_aither_tirel', True),
+                              (AL, 'failed_retry_free', False), (AL, 'popup_camping_tirel', False),
+                              (AL, 'map_junction_nw_tirel', False),
+                              (GC, 'skip_tutorial_labyrinth_large_map', False)):
+            for size, img in self.frames(src, stem):
                 with self.subTest(frame=stem, size=size):
                     self.assertEqual(self.v.topbar_ok(img), ok)
 
     def test_morale_at_all_sizes(self):
-        for stem, want in (('junction_nesw_npc_tirel', 38), ('deadend_s_npc_aither_tirel', 29),
-                           ('junction_nw_npc_tutorial_tirel', 47),
-                           ('tutorial_clear_portal_tirel', 20), ('deadend_e_chest_open_tirel', 8)):
-            for size, img in self.frames(AL, stem):
+        for src, stem, want in ((AL, 'junction_nesw_npc_tirel', 38), (AL, 'deadend_s_npc_aither_tirel', 29),
+                                (AL, 'junction_nw_npc_tutorial_tirel', 47),
+                                (GC, 'skip_tutorial_labyrinth_clear_portal', 20),
+                                (AL, 'deadend_e_chest_open_tirel', 8)):
+            for size, img in self.frames(src, stem):
                 with self.subTest(frame=stem, size=size):
                     self.assertEqual(self.v.morale(img), want)
 
@@ -1299,8 +1303,9 @@ class FrameLayoutTests(unittest.TestCase):
                 self.assertIsNone(self.v.start_pin(covered))
 
     def test_skip_button_ignores_skip_tutorial(self):
-        for stem in ('tutorial_explore_help', 'tutorial_clear_portal_tirel', 'tutorial_large_map'):
-            for size, img in self.frames(AL, stem):
+        for stem in ('skip_tutorial_labyrinth_clear_portal', 'skip_tutorial_labyrinth_large_map',
+                     'skip_tutorial_battle_auto_speed', 'skip_tutorial_ready_supporter_auto'):
+            for size, img in self.frames(GC, stem):
                 with self.subTest(frame=stem, size=size):
                     self.assertIsNone(self.v.skip_point(img))
                     self.assertIsNotNone(self.v.skip_tutorial_point(img))
