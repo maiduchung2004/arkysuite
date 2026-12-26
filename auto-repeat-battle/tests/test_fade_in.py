@@ -327,9 +327,9 @@ def stage_checks(emulator):
     check('game tự sang bàn mới, màn còn mờ', two, 1, moves_on=True, shows={1: [(0.1, 'dim')]})
     check('rời màn ở lần đọc thứ hai: quay lại vẫn đánh bàn mới', two, 2, moves_on=True, shows={1: [(0.1, 'dim'), (1.5, 'gone')]})
     check('bàn đầu còn mờ khi bắt đầu', two, 2, moves_on=True, shows={0: [(0.05, 'dim')]})
-    check('bàn mới còn mờ sau khi chuyển', three, 2, runs=3, stages=3, moves_on=True, shows={2: [(0.4, 'dim')]})
+    check('bàn mới còn mờ sau khi chuyển', three, 2, runs=3, stages=3, moves_on=True, shows={2: [(0.2, 'dim')]})
     check('rời màn khi đang chờ tên bàn rõ: chưa bấm Ready, quay lại mới bấm', two, 2, moves_on=True,
-          shows={0: [(0.05, 'dim'), (0.1, 'bright'), (1.5, 'gone')]})
+          shows={0: [(0.05, 'dim'), (0.15, 'bright'), (1.5, 'gone')]})
     check('game bỏ qua cú Ready đầu: bấm lại như cũ dù màn mờ', ['Ready 0', *two], 1, moves_on=True, dead_ready_taps=1,
           shows={0: [(1.0, 'bright'), (4.0, 'dim')]})
     check('hết chương, bàn cuối còn mờ sau trận: dừng, không đánh lại', ['Ready 0'], 1, stages=1,

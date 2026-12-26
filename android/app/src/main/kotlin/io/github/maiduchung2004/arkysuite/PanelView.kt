@@ -149,7 +149,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         typeface = Typeface.DEFAULT_BOLD
         includeFontPadding = false
         gravity = Gravity.CENTER
-        val shape = ripple(GradientDrawable().apply { cornerRadius = Ui.PILL; setColor(bg) })
+        val shape = ripple(GradientDrawable().apply { cornerRadius = Ui.corner(context, R.dimen.corner_control); setColor(bg) })
         val inset = if (touchInset) dp(6f) else 0
         background = if (touchInset) InsetDrawable(shape, 0, inset, 0, inset) else shape
         minHeight = dp(36f) + 2 * inset

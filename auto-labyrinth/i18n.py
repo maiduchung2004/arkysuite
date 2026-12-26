@@ -334,15 +334,17 @@ STRINGS = {
     'msg_options_help': {
         'en': '• Compact tracker while running: when you press Start, the window shrinks to a small bar with the numbers, '
               'a pause button and the Stop button. It opens again when the run ends.\n\n'
-              '• Random tap delay: before each tap the tool waits a random 0.1-0.2 s and holds the mouse 0.1-0.2 s.\n\n'
-              '• Random tap offset: each tap lands at a random spot inside the button instead of always the same '
-              'pixel.\n\n'
+              '• Random tap delay: before each tap the tool waits an extra 150–450 ms (typically ~250 ms) and holds '
+              'the mouse 60–130 ms (off: no extra wait, holds 100 ms on Steam / 50 ms on emulator).\n\n'
+              '• Random tap offset: each tap lands at a random spot concentrated near the button centre instead of '
+              'always the same pixel.\n\n'
               'The two random options make the taps look less mechanical. They do not guarantee anything about the game\'s rules.',
         'vi': '• Thanh theo dõi nhỏ khi chạy: khi bấm Bắt đầu, cửa sổ thu lại thành một thanh nhỏ có số liệu, nút tạm dừng và '
               'nút Dừng. Chạy xong, cửa sổ mở lại.\n\n'
-              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên 0.1-0.2 giây và giữ chuột 0.1-0.2 giây.\n\n'
-              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
-              'điểm.\n\n'
+              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ thêm 150–450 ms (tập trung quanh ~250 ms) và giữ chuột '
+              '60–130 ms (khi tắt: không nghỉ thêm, giữ Steam 100 ms / giả lập 50 ms).\n\n'
+              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên tập trung gần tâm nút thay vì luôn đúng '
+              'một điểm.\n\n'
               'Hai tuỳ chọn ngẫu nhiên giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},

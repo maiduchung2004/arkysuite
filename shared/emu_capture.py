@@ -281,25 +281,47 @@ def fits_screen(w, h, size):
     return w >= WINDOW_MIN and h > 0 and abs(w / h - want) <= WINDOW_ASPECT * want
 
 
+def content_rect(w, h, size):
+    """Returns (x0, y0, cw, ch) for the centered `size` aspect inside (w, h), or None if invalid/too small."""
+    if w <= 0 or h <= 0 or min(size) <= 0:
+        return None
+    if fits_screen(w, h, size):
+        return 0, 0, w, h
+    want = size[0] / size[1]
+    if w / h > want:
+        cw = round(h * want)
+        x0, y0, ch = (w - cw) // 2, 0, h
+    else:
+        ch = round(w / want)
+        x0, y0, cw = 0, (h - ch) // 2, w
+    return (x0, y0, cw, ch) if cw >= WINDOW_MIN and ch > 0 else None
+
+
 def render_window(top, size):
     """Among visible descendants with the screen's aspect and at least half the largest such area, take the deepest
     (then larger): frames with title bar / toolbar differ in aspect or sit shallower. On MEmu 9.5.9 the
-    innermost 'subWin' is the OpenGL surface."""
-    found = []
+    innermost 'subWin' is the OpenGL surface. Falls back to pillarboxed/letterboxed descendants if no exact match."""
+    exact, padded = [], []
 
     def each(hwnd, _):
         try:
             if user32.IsWindowVisible(hwnd):
                 w, h = client_size(hwnd)
-                if fits_screen(w, h, size):
+                rect = content_rect(w, h, size)
+                if rect is not None:
                     depth, parent = 0, user32.GetParent(hwnd)
                     while parent and parent != top and depth < 32:
                         depth, parent = depth + 1, user32.GetParent(parent)
-                    found.append((w * h, depth, hwnd))
+                    entry = (rect[2] * rect[3], depth, hwnd)
+                    if fits_screen(w, h, size):
+                        exact.append(entry)
+                    else:
+                        padded.append(entry)
         except Exception:
             pass
         return True
     user32.EnumChildWindows(top, WNDENUMPROC(each), 0)
+    found = exact or padded
     if not found:
         return 0
     largest = max(area for area, _, _ in found)
@@ -524,6 +546,7 @@ class WindowCapture(_Capture):
         self.needs_window = needs_window
         self._dc = self._bmp = self._old = self._bits = None
         self._dib = (0, 0)
+        self._child_size = (0, 0)
         super().__init__(window_pid(top), size, timeout)
 
     def _open(self):
@@ -536,24 +559,29 @@ class WindowCapture(_Capture):
         self.child = render_window(self.top, self.size)
         if not self.child:
             raise CaptureError('PrintWindow: no screen area in the emulator window')
+        self._child_size = client_size(self.child)
 
     def _capture(self):
         self._check_alive()
         if not user32.IsWindow(self.top) or user32.IsIconic(self.top):
             raise CaptureError('PrintWindow: emulator window closed or minimized')
         w, h = client_size(self.child) if user32.IsWindow(self.child) else (0, 0)
-        if not user32.IsWindowVisible(self.child) or not fits_screen(w, h, self.size):
+        if not user32.IsWindowVisible(self.child) or (w, h) != self._child_size or content_rect(w, h, self.size) is None:
             self._find()
             w, h = client_size(self.child)
-            if not fits_screen(w, h, self.size):
-                raise CaptureError('PrintWindow: screen area changed')
+        rect = content_rect(w, h, self.size)
+        if rect is None:
+            raise CaptureError('PrintWindow: screen area changed')
         self._surface(w, h)
         ctypes.memset(self._bits, 0, w * h * 4)
         if not user32.PrintWindow(self.child, self._dc, PW_CLIENT_FULL):
             raise CaptureError('PrintWindow: failed')
         gdi32.GdiFlush()
         bgra = np.frombuffer((ctypes.c_ubyte * (w * h * 4)).from_address(self._bits), np.uint8).reshape(h, w, 4)
-        self.native = (w, h)
+        x0, y0, cw, ch = rect
+        if (x0, y0, cw, ch) != (0, 0, w, h):
+            bgra = bgra[y0:y0 + ch, x0:x0 + cw]
+        self.native = (cw, ch)
         return cv2.cvtColor(bgra, cv2.COLOR_BGRA2BGR)
 
     def _surface(self, w, h):

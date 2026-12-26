@@ -36,7 +36,7 @@ Tab *Lịch sử* liệt kê mọi lần chạy.
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
 | *Giới hạn:* Một trận tối đa (phút) | Trận nào lâu hơn thì tool dừng |
 | *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
-| *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 0.1–0.2 giây trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Việc này **không** bảo vệ tài khoản của bạn |
+| *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Chờ thêm 150–450 ms trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên gần tâm nút. Việc này **không** bảo vệ tài khoản của bạn |
 
 Để báo lỗi hoặc góp ý, dùng nút hình con bọ ở góc trên bên phải. Báo lỗi cho bạn xem trước những gì được thêm vào (cỡ cửa sổ game,
 cài đặt chạy, lý do lần chạy trước dừng lại) và có thể kèm log của ba lần chạy gần nhất; chưa có gì được gửi cho tới khi bạn bấm **Gửi**.

@@ -572,6 +572,7 @@ def window_capture(game, ref):
     try:
         sys.modules['emu_capture'].render_window = lambda top, size: 7
         sys.modules['emu_capture'].client_size = lambda hwnd: (240, 135)
+        sys.modules['emu_capture'].content_rect = lambda w, h, size: (0, 0, w, h)
         g.capture_raw()
         win.fail = True
         for _ in range(adb_game.FAST_FAILS):
@@ -687,9 +688,9 @@ def touch_and_shell():
         fast_touch.fail = 'swipe'
         g.wheel(640, 300, 6)
         g.drag(640, 480, 150)
-        results.append(('LDPlayer: vuốt hết danh sách 240 ms qua MaaTouch hoặc input, kéo dự phòng 600 ms',
-                        [swipe[-1] for swipe in fast_touch.swipes] == [240]
-                        and [command.split()[-1] for command in g.sent] == ['240', '600'],
+        results.append(('LDPlayer: vuốt hết danh sách 250 ms qua MaaTouch hoặc input, kéo dự phòng 600 ms',
+                        [swipe[-1] for swipe in fast_touch.swipes] == [250]
+                        and [command.split()[-1] for command in g.sent] == ['250', '600'],
                         f'{fast_touch.swipes} {g.sent}'))
         for emulator in ('MuMu', 'BlueStacks', 'MEmu'):
             g = touch_game()
@@ -699,8 +700,8 @@ def touch_and_shell():
             g.wheel(640, 300, 3)
             fast_touch.fail = 'swipe'
             g.wheel(640, 300, 6)
-            results.append((f'{emulator}: vuốt dài 240 ms với MaaTouch, vuốt ngắn và ADB giữ 600 ms',
-                            [swipe[-1] for swipe in fast_touch.swipes] == [240, 600]
+            results.append((f'{emulator}: vuốt dài 250 ms với MaaTouch, vuốt ngắn và ADB giữ 600 ms',
+                            [swipe[-1] for swipe in fast_touch.swipes] == [250, 600]
                             and [command.split()[-1] for command in g.sent] == ['600'],
                             f'{fast_touch.swipes} {g.sent}'))
         FakeTouch.refuse = True

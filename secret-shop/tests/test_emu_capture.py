@@ -642,6 +642,24 @@ root.mainloop()
 '''
 
 
+FAKE_PILLARBOX_EMULATOR = r'''
+import ctypes, os, tkinter as tk
+ctypes.windll.shcore.SetProcessDpiAwareness(2)
+root = tk.Tk()
+root.title('Arkysuite test: fake pillarbox emulator window')
+root.geometry('+40+40')
+canvas = tk.Canvas(root, width=800, height=360, bg='#000000', highlightthickness=0, bd=0)
+canvas.pack()
+canvas.create_rectangle(80, 0, 720, 360, fill='#1e3c5a', outline='')
+canvas.create_rectangle(100, 20, 300, 120, fill='#c82828', outline='')
+canvas.create_rectangle(480, 220, 700, 340, fill='#28c8f0', outline='')
+root.update()
+print(int(root.wm_frame(), 16), canvas.winfo_id(), os.getpid(), flush=True)
+root.after(30000, root.destroy)
+root.mainloop()
+'''
+
+
 def window_capture(results, python):
     import adb_game
     user32 = ctypes.windll.user32
@@ -680,6 +698,30 @@ def window_capture(results, python):
                         type(bs_cap).__name__ == 'WindowCapture' and bs_cap.needs_window is False,
                         repr(bs_caps)))
         close_all(bs_caps)
+        p_child = subprocess.Popen([python, '-I', '-c', FAKE_PILLARBOX_EMULATOR], stdout=subprocess.PIPE, text=True)
+        p_caps = []
+        try:
+            p_top, p_canvas, p_pid = map(int, p_child.stdout.readline().split())
+            time.sleep(0.3)
+            p_info = {'name': 'BlueStacks', 'pid': p_pid, 'pids': [p_pid], 'folder': '', 'adb': None}
+            p_found = emu_capture.render_window(p_top, size)
+            p_caps = emu_capture.open_all(p_info, 'emulator-5554', size, hwnd=p_top)
+            p_cap = p_caps[0] if p_caps else None
+            p_img = p_cap.grab() if p_cap is not None else None
+            p_colors = ((p_img[70, 120].tolist(), p_img[280, 510].tolist(), p_img[60, 300].tolist())
+                        if p_img is not None else None)
+            results.append(('BlueStacks pillarbox: render_window và PrintWindow cắt đúng vùng 16:9 giữa khung',
+                            p_found == p_canvas and type(p_cap).__name__ == 'WindowCapture'
+                            and p_cap.needs_window is False and p_img is not None
+                            and p_img.shape == (360, 640, 3) and p_cap.native == (640, 360)
+                            and p_img.flags['C_CONTIGUOUS']
+                            and p_colors == ([40, 40, 200], [240, 200, 40], [90, 60, 30]),
+                            f'{p_found:#x} vs {p_canvas:#x}, {None if p_img is None else p_img.shape} {p_colors}'))
+        finally:
+            close_all(p_caps)
+            if p_child.poll() is None:
+                p_child.kill()
+            p_child.wait(5)
         user32.ShowWindow(top, 6)
         wait_until(lambda: user32.IsIconic(top), 2)
         mini, _ = grab_error(cap)

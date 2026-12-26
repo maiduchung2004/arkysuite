@@ -266,7 +266,7 @@ def run_cycles(win, mouse=(), scan=None):
     events, cuts = win.events, []
     bot.sleep = lambda secs: events.append(('sleep', secs))
 
-    def scan_and_buy(img, list_end):
+    def scan_and_buy(img, list_end, bought_in_round=None):
         events.append(('arrive', win.pos))
         if scan is not None and scan(win):
             img = win.capture()
@@ -393,11 +393,23 @@ def steam_cycles():
     cycles, bot = run_cycles(recording(CountingWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')))
     x, y = e7bot.LIST_POINT
     s = ('sleep', e7bot.SCROLL_SETTLE)
-    old = [('arrive', 'top'), ('wheel', x, y, 3), s, ('wheel', x, y, -6), s,
-           ('arrive', 'bottom'), ('wheel', x, y, -3), s]
+    first = [('arrive', 'top'), ('wheel', x, y, 3), s, ('wheel', x, y, -6), s,
+             ('arrive', 'bottom'), ('wheel', x, y, -3), s]
+    after = [('arrive', 'top'), ('wheel', x, y, -6), s,
+             ('arrive', 'bottom'), ('wheel', x, y, -3), s]
     frames = [call.args[1] for call in bot.baseline.call_args_list if len(call.args) == 2 and call.args[0] == 1]
     reused = len(frames) == 2 and all(img is not None and bot.vision.list_position(img) == 'bottom' for img in frames)
-    return cycles == [old, old] and not bot.failed and reused, f'các vòng quét: {cycles}; dùng lại ảnh: {reused}'
+    return cycles == [first, after] and not bot.failed and reused, f'các vòng quét: {cycles}; dùng lại ảnh: {reused}'
+
+
+def bought_in_round_skips_recheck():
+    win = CountingWindow(delay=0.005)
+    bot = make_bot(win)
+    bot.vision.find_item = Mock(return_value=[(0.98, 286, False)])
+    frame = win.frames['top']
+    rows, _ = bot.available_rows(frame, 'friendship', bought_rows=(), bought_in_round={'friendship'})
+    skipped = rows == [] and win.captures == 0
+    return skipped, f'rows={rows}, captures={win.captures}'
 
 
 def scan_once_swipes():
@@ -407,6 +419,24 @@ def scan_once_swipes():
     shots = [os.path.exists(os.path.join(logs, f'scan_{half}.png')) for half in ('top', 'bottom')]
     got = moves(win.events)
     return got == [('swipe', 'top'), ('swipe', 'bottom')] and all(shots), f'{got}, ảnh hai nửa: {shots}'
+
+
+def slow_capture_settle():
+    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
+    win = FakeAdbWindow(delay=0.2)
+    bot = make_bot(win)
+    bot.wait_stable()
+    stable_grabs = win.captures
+
+    win2 = FakeAdbWindow('epic_seven_1.0.1053/popup_refresh_960x540.png', 'epic_seven_1.0.1053/popup_refresh_960x540.png', delay=0.2)
+    bot2 = make_bot(win2)
+    t0 = time.time()
+    not_before = t0 + 0.3
+    bot2.wait_settled(e7bot.REFRESH_CONFIRM, first_frame=popup, not_before=not_before)
+    elapsed = time.time() - t0
+    settle_grabs = win2.captures
+    ok = stable_grabs == 2 and settle_grabs == 2 and elapsed >= 0.3
+    return ok, f'wait_stable={stable_grabs} grabs, wait_settled={settle_grabs} grabs in {elapsed:.2f}s'
 
 
 def main():
@@ -432,8 +462,10 @@ def main():
         check('giả lập: danh sách bị cuộn đi trong lúc mua -> vuốt lại về đích, quét lại', moved_while_buying),
         check('giả lập: chuột thật chốc chốc di chuyển -> tin lần vuốt của bot, không vuốt mãi rồi báo lỗi',
               mouse_while_swiping),
-        check('cửa sổ Steam: cuộn xác nhận rồi dùng lại ảnh nửa dưới để đọc Skystone', steam_cycles),
+        check('cửa sổ Steam: cuộn xác nhận ở đầu lượt, sau refresh bỏ cuộn xác nhận thừa ở đỉnh trên, dùng lại ảnh nửa dưới đọc Skystone', steam_cycles),
+        check('món đã mua trong vòng: bỏ chờ SOLD_RECHECK khi thấy xám ở nửa kia', bought_in_round_skips_recheck),
         check('quét thử trên giả lập: vuốt lên một lần, xuống một lần, đủ ảnh hai nửa', scan_once_swipes),
+        check('giả lập chụp chậm: wait_stable và wait_settled kết thúc theo thời gian đứng yên thực tế', slow_capture_settle),
     ])
 
 

@@ -2,6 +2,7 @@ package io.github.maiduchung2004.arkysuite.core.labyrinth
 
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
+import io.github.maiduchung2004.arkysuite.core.bot.TapPlan
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.stats.UsageStatsCore
@@ -86,7 +87,7 @@ class LabyrinthBotTest {
                 f.logs.filter { it.key == "log_laby_route_step" }.map { it.args },
             )
             assertEquals(LabyrinthStats(1, 30, f.elapsed / 60_000.0), r.stats.last())
-            assertTrue(f.taps.all { it.holdMs in if (random) 50L..100L else 45L..45L })
+            assertTrue(f.taps.all { it.holdMs in if (random) TapPlan.TOOL_HOLD_MS else TapPlan.FIXED_HOLD_MS..TapPlan.FIXED_HOLD_MS })
             assertEquals(emptyList<String>(), f.diagTags)
             assertEquals(Level.DONE, f.logs.last().level)
         }

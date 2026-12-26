@@ -153,22 +153,15 @@ class BattleBot(
         }
     }
 
-    private fun uniform(a: Double, b: Double): Double = if (b <= a) a else a + random.nextDouble() * (b - a)
-
     private fun pauseBefore(baseMs: Long) {
-        val ms = if (settings.tapDelay) {
-            val lo = max(baseMs, TapPlan.TAP_DELAY_MS.first)
-            uniform(lo.toDouble(), (lo + TapPlan.TAP_DELAY_MS.last - TapPlan.TAP_DELAY_MS.first).toDouble()).toLong()
-        } else baseMs
-        nap(ms)
+        val ms = TapPlan.toolDelayMs(random, settings.tapDelay, baseMs)
+        if (ms > 0L) nap(ms)
     }
 
     private fun settle(state: BattleScreen) =
         pauseBefore(max(SETTLE_DEFAULT, (SETTLE_MS[state] ?: SETTLE_SEEN) - (now() - screenAt)))
 
-    private fun holdMs(): Long =
-        if (settings.tapDelay) uniform(TapPlan.TAP_HOLD_MS.first.toDouble(), TapPlan.TAP_HOLD_MS.last.toDouble()).toLong()
-        else TapPlan.FIXED_HOLD_MS
+    private fun holdMs(): Long = TapPlan.toolHoldMs(random, settings.tapDelay)
 
     private fun fail(reason: StopReason, tag: String, img: Img?, seen: String = ""): BotError {
         stopCause = "cause=$tag $seen"
@@ -316,8 +309,8 @@ class BattleBot(
             var bx = at.first.toDouble()
             var by = at.second.toDouble()
             if (settings.tapOffset) {
-                bx += uniform(-spread.first.toDouble(), spread.first.toDouble())
-                by += uniform(-spread.second.toDouble(), spread.second.toDouble())
+                bx += TapPlan.offset(random, spread.first.toDouble(), true)
+                by += TapPlan.offset(random, spread.second.toDouble(), true)
             }
             checkStop()
             if (stopBeforeTap && gracefulFlag) throw StopRequested()
@@ -388,6 +381,7 @@ class BattleBot(
         val isState = { im: Img -> isScreen(im, state) && allowed(im) }
         settle(state)
         for (tap in 1..TAPS) {
+            if (tap > 1) pauseBefore(0L)
             val startsRun = state in BETWEEN_BATTLE_SCREENS || state == BattleScreen.STORY_TEAM
             if (!click(point, isState, what, stopBeforeTap = startsRun, spread = spread, attempt = "$tap/$TAPS")) {
                 return
@@ -464,6 +458,7 @@ class BattleBot(
 
     private fun clickInPopup(point: Pair<Int, Int>, check: (Img) -> Boolean, what: String, done: (Img) -> Boolean): Boolean {
         for (tap in 1..TAPS) {
+            pauseBefore(0L)
             if (!click(point, check, what, attempt = "$tap/$TAPS")) {
                 if (lastImg?.let(done) == true) return true
                 if (tap == 1 || lastPopupState() != BattleScreen.COVERED) throw popupClickRefused()
@@ -480,6 +475,7 @@ class BattleBot(
     private fun reconnect(img: Img): Boolean {
         if (reconnectedAt?.let { now() - it < CONNECTION_TAP_EVERY } == true) return true
         val point = BattleLayout.forWidth(img.width).ptC(BattleLayout.CONNECTION_TAP)
+        pauseBefore(0L)
         if (!click(point, vision::isConnectionError, "Reconnect")) return false
         reconnectedAt = now()
         return true
@@ -514,6 +510,7 @@ class BattleBot(
     }
 
     private fun buyUntilProven(point: Pair<Int, Int>, isOffered: (Img) -> Boolean): Boolean {
+        pauseBefore(0L)
         if (!click(point, isOffered, "Buy", stopBeforeTap = true, attempt = "1/$TAPS")) throw popupClickRefused()
         purchaseUnproven = true
         for (next in 2..TAPS + 1) {
@@ -522,6 +519,7 @@ class BattleBot(
             if (answer != BuyAnswer.STILL_OFFERED) return !purchaseUnproven
             trace.noAnswer("Buy", ANSWER_WAIT, "${next - 1}/$TAPS")
             if (next > TAPS || gracefulFlag || timeUp()) return false
+            pauseBefore(0L)
             click(point, { im -> !gracefulFlag && !timeUp() && isOffered(im) }, "Buy", attempt = "$next/$TAPS",
                 refusal = { if (gracefulFlag || timeUp()) RunTrace.STOPPED else RunTrace.NOT_ALLOWED })
         }
@@ -627,7 +625,9 @@ class BattleBot(
     private fun tapBattleAuto(point: Pair<Int, Int>): Boolean {
         waitPointer()
         val touchedAt = io.touch.lastUserTouchMs()
-        return battleAutoStaysOff() && click(
+        if (!battleAutoStaysOff()) return false
+        pauseBefore(0L)
+        return click(
             point,
             { im -> io.touch.lastUserTouchMs() == touchedAt && vision.battleAutoOffPoint(im) != null },
             "AUTO",
@@ -1009,7 +1009,7 @@ class BattleBot(
     }
 
     companion object {
-        const val SETTLE_DEFAULT = 80L
+        const val SETTLE_DEFAULT = 100L
         const val SETTLE_SEEN = 300L
         const val SETTLE_POPUP = 600L
         const val SETTLE_BUY = 300L

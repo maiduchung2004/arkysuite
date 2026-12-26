@@ -97,7 +97,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | *Advanced:* Game window size | Steam only, no setting: **Start** and **Test scan** resize the game window by themselves when it is not 16:9 or narrower than 960 px (a narrower window becomes 960 x 540) |
 | *Advanced:* Restore the game when minimized | Steam and MEmu. Restores the game in the background without taking focus; writes a log line each time |
 | *Advanced:* ADB address | Emulator only. Empty: the tool finds the emulator |
-| *Options:* Random tap delay / offset | 0.1–0.2 s wait before each click / a random point inside the button. Off by default. They do **not** protect your account |
+| *Options:* Random tap delay / offset | 80–260 ms wait before each click / a random point near the button centre. Off by default. They do **not** protect your account |
 | *Advanced:* Stop hotkey | Click the box, then press Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
 
 ## Safety checks

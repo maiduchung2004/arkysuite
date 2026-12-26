@@ -25,7 +25,7 @@ import run_records
 import usage_stats
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
-from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD, TAP_JITTER,
+from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD,
                    ForgeBot, GameWindow, Settings, jobs_text, read_history, screen_text)
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
@@ -209,8 +209,8 @@ class App:
             self._tips.append((Tip(w, t('tip_stop_after'), wrap=self.skin.px(TIP_WRAP), left=True), 'tip_stop_after'))
 
         head, sec = self.section(left, 'sec_options')
-        tap_kw = dict(lo=f'{TAP_DELAY[0]:g}', hi=f'{TAP_DELAY[0] + TAP_JITTER:g}',
-                      hold_lo=f'{TAP_HOLD[0]:g}', hold_hi=f'{TAP_HOLD[1]:g}')
+        tap_kw = dict(lo=f'{round(TAP_DELAY[0] * 1000)}', hi=f'{round(TAP_DELAY[1] * 1000)}',
+                      hold_lo=f'{round(TAP_HOLD[0] * 1000)}', hold_hi=f'{round(TAP_HOLD[1] * 1000)}')
         self.options_help_btn = info_button(head, self.skin, lambda: show_help(
             self.root, self.skin.colors, t('sec_options'), t('msg_options_help', **tap_kw), i18n.get_language()),
             i18n.get_language)

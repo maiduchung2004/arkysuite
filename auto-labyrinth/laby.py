@@ -47,6 +47,7 @@ from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa
 from bot_base import DiagBuffer, WhiteIcon, prepare_emulator              # noqa: E402
 from run_log import RunLog                                                # noqa: E402
 from steam_window import CONNECTION_TAP, connection_error                 # noqa: E402
+import tap_random                                                         # noqa: E402
 from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY                  # noqa: E402
 
 from i18n import t                                                        # noqa: E402
@@ -209,17 +210,16 @@ JUNCTION_STABLE = 0.6
 JUNCTION_STABLE_SINGLE = 1.8
 JUNCTION_WAIT = 4.0
 MOVE_HOLD = 0.4
-CLICK_MOVE_DELAY = 0.04
-CLICK_HOLD = 0.12
+CLICK_MOVE_DELAY = 0.05
+CLICK_HOLD = 0.10
 MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
 LONG_WAIT = 2.0
 MIN_SHARP_W = 960
-TAP_DELAY = (0.10, 0.20)
-TAP_JITTER = 0.15
-TAP_HOLD = (0.10, 0.20)
-TAP_OFFSET = (40, 10)
+TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
+TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
+TAP_OFFSET = tap_random.TAP_OFFSET
 HISTORY = os.path.join(LOGS, 'history.csv')
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG = os.path.join(LOGS, 'diag')
@@ -1311,6 +1311,7 @@ class LabyrinthBot(RunLog):
         if not loss or now - loss.tapped_at >= CONNECTION_TAP_EVERY:
             if loss and self.message_since <= loss.tapped_at:
                 self.no_answer('reconnect', now - loss.tapped_at)
+            self.pause(0)
             if not self.click((CONNECTION_TAP, 'C'), self.vision.is_connection_error, 'reconnect', strict=False,
                               look=self.picture):
                 self.message_since = None
@@ -1409,20 +1410,20 @@ class LabyrinthBot(RunLog):
             raise self.failure('err_screen_changed', img, 'screen_changed', what=shown_name(what))
         bx, by = point(img, at) if isinstance(at[1], str) else at
         if self.cfg.tap_offset:
-            bx += random.uniform(-spread[0], spread[0])
-            by += random.uniform(-spread[1], spread[1])
+            bx, by = tap_random.jitter(bx, by, spread)
         age = time.time() - self._pictured_at
-        if self.cfg.tap_delay:
-            self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
+        hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
+        if hold is not None:
+            self.win.click(bx, by, hold=hold)
         else:
             self.win.click(bx, by)
         self._tapped(name, bx, by, age, nth, most)
         return True
 
     def pause(self, base):
-        if self.cfg.tap_delay:
-            base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
-        self._stop.wait(base)
+        wait = tap_random.delay_s(self.cfg.tap_delay, shop=False, base=base)
+        if wait > 0:
+            self._stop.wait(wait)
 
     def wait_for(self, cond, timeout, interval=0.1):
         deadline = self._game_time() + timeout
@@ -1499,6 +1500,8 @@ class LabyrinthBot(RunLog):
         self.pause(settle)
         taps, tapped_at = 0, 0.0
         while taps < TAPS:
+            if taps:
+                self.pause(0)
             if self.click(at, click_check, what, strict=False, spread=spread, nth=taps + 1):
                 if not taps and on_tap:
                     on_tap()
@@ -1697,6 +1700,7 @@ class LabyrinthBot(RunLog):
     def tap_tent(self):
         """One camp button tap per junction; with no popup, try again at a later junction, at most TAPS taps per run."""
         in_maze = self.on_screen('explore')
+        self.pause(0)
         self.click(TENT, in_maze, 'camp', strict=False, spread=(8, 8), nth=self.tent_fails + 1)
         img = self.wait_answer(in_maze, self.on_other_screen('explore'))
         if img is not None and self.see(img) == 'popup':
@@ -2008,6 +2012,7 @@ class LabyrinthBot(RunLog):
         if not self.battle_auto_stays_off():
             self._held_back('battle Auto', lambda: 'the off icon was not seen in every picture')
             return False
+        self.pause(0)
         return self.click(
             at, lambda im: self._cursor_moved == pointer_moved and self.vision.battle_auto_off_point(im) is not None,
             'battle Auto', strict=False, spread=BATTLE_AUTO_SPREAD, nth=self.battle_auto_taps + 1, most=BATTLE_AUTO_TAPS,
@@ -2041,6 +2046,7 @@ class LabyrinthBot(RunLog):
         ok = lambda im: self.see(im) == 'explore' and self.vision.topbar_ok(im)
         if not ok(self.grab()) or self.auto_spinning() == on or not ok(self.grab()):
             return False
+        self.pause(0)
         tapped = self.click(AUTO_BTN, ok, 'Auto', strict=False, spread=(3, 3))
         if tapped:
             self._open_tap = None
@@ -2218,6 +2224,7 @@ class LabyrinthBot(RunLog):
                 return
             self.no_answer('Start', waited, start.taps)
             if start.taps < TAPS:
+                self.pause(0)
                 if self.click(TEAM_START, self._start_offered, 'Start', strict=False, nth=start.taps + 1):
                     start.taps, start.tapped_at, start.offered = start.taps + 1, self._game_time(), Shown()
                 return

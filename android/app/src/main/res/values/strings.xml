@@ -280,7 +280,8 @@
     <string name="opt_random_offset">Random tap offset</string>
     <string name="cd_info">Details</string>
     <string name="title_tap_help">Random tap delay / offset</string>
-    <string name="msg_tap_help" formatted="false">• Random tap delay: waits 50–150 ms before each tap and holds for 50–100 ms. When off, taps immediately (0 ms delay, 45 ms hold) for maximum speed.\n\n• Random tap offset: taps a random point within the inner 80% of each button (±25 px when swiping). When off, taps the exact button center.\n\nBoth are off by default. Turning them on adds human-like variation.</string>
+    <string name="msg_tap_help" formatted="false">• Random tap delay: waits 80–260 ms (typically ~140 ms) before each tap/swipe and holds for 50–110 ms. When off, taps immediately (0 ms delay, 50 ms hold) for maximum speed.\n\n• Random tap offset: taps a random point concentrated near the centre inside the inner 80% of each button (±25 px on X and Y when swiping). When off, taps the exact button center.\n\nBoth are off by default. Turning them on adds human-like variation.</string>
+    <string name="msg_tool_tap_help" formatted="false">• Random tap delay: waits an extra 150–450 ms (typically ~250 ms) before each tap and holds for 60–130 ms. When off, no extra delay and always holds 50 ms.\n\n• Random tap offset: each tap lands at a random spot concentrated near the button centre instead of always the same point.\n\nBoth are off by default. They make the taps look less mechanical; they do not guarantee anything about the game\'s rules.</string>
     <string name="log_empty">No logs yet. Start a run to see live activity here.</string>
     <string name="btn_copy_log">Copy log</string>
     <string name="log_copied">Log copied.</string>
@@ -338,7 +339,7 @@
     <string name="lbl_check_every">Check every (seconds)</string>
     <string name="lbl_max_minutes">Stop after (minutes)</string>
     <string name="msg_forge_limits_help">• Check every (seconds): when there is nothing to do, the tool waits this long, then checks the screen again. Default 5. Smallest 3. A lower value reacts sooner but uses more battery.\n\n• Stop after (minutes): the tool stops by itself after this many minutes. Leave it blank to run until you tap Stop.</string>
-    <string name="msg_forge_tap_help">• Random tap delay: waits at least 50–150 ms before each tap and holds for 50–100 ms. When off, taps right away (0 ms delay, 45 ms hold).\n\n• Random tap offset: each tap lands at a random spot inside the button instead of always the same point. The tool checks the final spot against its no-tap areas before every tap.\n\nBoth are off by default. They make the taps look less mechanical; they do not guarantee anything about the game\'s rules.</string>
+    <string name="msg_forge_tap_help">• Random tap delay: waits an extra 150–450 ms (typically ~250 ms) before each tap and holds for 60–130 ms. When off, no extra delay and always holds 50 ms.\n\n• Random tap offset: each tap lands at a random spot concentrated near the button centre instead of always the same point. The tool checks the final spot against its no-tap areas before every tap.\n\nBoth are off by default. They make the taps look less mechanical; they do not guarantee anything about the game\'s rules.</string>
     <string name="hist_forge_screen_changed">Screen changed before a tap</string>
     <string name="hist_forge_forbidden_tap">Stopped before a no-tap area</string>
     <string name="hist_forge_unexpected">Unexpected screen after a tap</string>

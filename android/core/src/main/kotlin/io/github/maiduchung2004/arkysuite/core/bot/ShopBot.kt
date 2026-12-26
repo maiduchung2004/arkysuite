@@ -430,19 +430,22 @@ class ShopBot(
     }
 
     private fun wheel(notches: Int, durationMs: Long) {
+        sleep(plan.delayMs())
         ready(vision::isShop)
         val lx = plan.listPoint.first.toDouble()
         val x = plan.scrollJitter(lx)
-        val y0 = plan.scrollJitter(plan.listPoint.second.toDouble())
+        val y0 = plan.scrollJitter(plan.listPoint.second.toDouble()).coerceIn(0.0, (vision.layout.baseH - 1).toDouble())
         val step = 60.0 * abs(notches).coerceIn(1, MAX_NOTCHES)
         val y1 = (if (notches > 0) y0 + step else y0 - step).coerceIn(0.0, (vision.layout.baseH - 1).toDouble())
         swipe(x, y0, y1, durationMs)
     }
 
     private fun drag(by0: Int, by1: Int) {
+        sleep(plan.delayMs())
         ready(vision::isShop)
         val lx = plan.listPoint.first.toDouble()
-        swipe(plan.scrollJitter(lx), by0.toDouble(), by1.toDouble(), TapPlan.SWIPE_RETRY_MS)
+        val (y0, y1) = TapPlan.shiftDragY(by0.toDouble(), by1.toDouble(), plan.scrollShift(), (vision.layout.baseH - 1).toDouble())
+        swipe(plan.scrollJitter(lx), y0, y1, TapPlan.SWIPE_RETRY_MS)
     }
 
     private fun waitStable(timeout: Long = LIST_WAIT, interval: Long = STABLE_POLL_MS): Img {
@@ -1248,7 +1251,7 @@ class ShopBot(
         const val BUTTON_DIFF = 8.0
         const val BALANCE_DIFF = 16
         const val POLL_MS = 25L
-        const val SETTLE_POLL_MS = 40L
+        const val SETTLE_POLL_MS = 50L
         const val STABLE_POLL_MS = 50L
         const val OPEN_SHOP_POLL_MS = 250L
         const val POST_BUY_SETTLE = 2_000L

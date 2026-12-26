@@ -22,7 +22,6 @@ import itertools
 import json
 import math
 import os
-import random
 import sys
 import threading
 import time
@@ -34,6 +33,7 @@ import numpy as np
 
 from i18n import t
 import steam_window
+import tap_random
 from adb_game import restore_emulator
 from bot_base import DiagBuffer, VisionMixin, prepare_emulator
 from checklist import SERVERS, period
@@ -221,9 +221,8 @@ CHALLENGE_SLEEP = 0.8
 MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
-TAP_DELAY = (0.10, 0.20)
-TAP_JITTER = 0.15
-TAP_HOLD = (0.10, 0.20)
+TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
+TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG_KEEP_RUNS = 5
 HISTORY_FIELDS = ['started', 'minutes', 'sold', 'upgrades', 'fevers', 'challenges', 'outcome', 'result', 'missions',
@@ -1248,6 +1247,16 @@ class ForgeBot(RunLog):
             if self._frame_at - since > CONNECTION_WAIT:
                 raise self.fail('err_connection', 'connection', img)
             if due and message_shows:
+                if self.cfg.tap_delay:
+                    self.pause(0)
+                    if self.stopping:
+                        raise StopRequested()
+                    if self.time_up():
+                        raise self.time_is_up()
+                    img = self.grab()
+                    message_shows = self.vision.is_connection_error(img)
+                    if not message_shows:
+                        continue
                 if not sent:
                     self.log(t('log_connection_lost'), 'warn')
                 tries += 1
@@ -1295,9 +1304,8 @@ class ForgeBot(RunLog):
             self.trace(f'waited {time.time() - since:.1f} s for the mouse to rest')
 
     def pause(self, base):
-        if self.cfg.tap_delay:
-            base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
-        self.rest(max(base, self._sale_seen_at + SALE_SETTLE - self.game_time()))
+        wait = tap_random.delay_s(self.cfg.tap_delay, shop=False, base=base)
+        self.rest(max(wait, self._sale_seen_at + SALE_SETTLE - self.game_time()))
 
     def rest(self, secs):
         while secs > LOSS_REST and self.loss_open:
@@ -1337,6 +1345,7 @@ class ForgeBot(RunLog):
             return took(im) or self.stopping or self.see(im) not in (None, 'covered', screen)
         self.no_answer(label, tries, still)
         if tries < TAPS:
+            self.pause(0)
             return self.click(point, still, what, screen, spread, allow, over, label, tries + 1)
         if still(self._img) or self.wait_for(lambda im: still(im) or over(im), LOOK_AGAIN) is not None and still(self._img):
             return self._img
@@ -1345,16 +1354,16 @@ class ForgeBot(RunLog):
     def send_tap(self, img, point, what, screen, spread, allow=(), label=None, tries=1, most=TAPS):
         name, (bx, by) = label or what, point
         if self.cfg.tap_offset:
-            bx += random.uniform(-spread[0], spread[0])
-            by += random.uniform(-spread[1], spread[1])
+            bx, by = tap_random.jitter(bx, by, spread)
         zone = forbidden_zone((bx, by), screen, allow)
         if zone:
             self.trace(f'tap {name} ({bx:.0f}, {by:.0f}) held back: in the {zone} zone of {screen}')
             raise self.fail('err_forbidden_tap', 'forbidden', img, what=what, zone=t(ZONE_KEYS[zone]))
         age = self.game_time() - self._frame_at
         try:
-            if self.cfg.tap_delay:
-                self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
+            hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
+            if hold is not None:
+                self.win.click(bx, by, hold=hold)
             else:
                 self.win.click(bx, by)
         except Exception:
@@ -1446,6 +1455,8 @@ class ForgeBot(RunLog):
                 if not offered(self._img) and not offered(self.look()):
                     return answer, taps
                 self.wait_pointer()
+                if self.cfg.tap_delay:
+                    self.pause(0)
                 fits = offered(self.look())
                 tries += 1
                 if fits and not self.spending_is_over():

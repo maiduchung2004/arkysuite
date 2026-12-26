@@ -25,6 +25,7 @@ from adb_game import restore_emulator
 from bot_base import DiagBuffer, VisionMixin, WhiteIcon, prepare_emulator
 from run_log import RunLog
 import steam_window
+import tap_random
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
 from base_layout import MAX_CONTENT_W, BaseEmuWindow, layout, load_frame, shift_pt, shift_reg, to_base  # noqa: F401
 
@@ -136,7 +137,7 @@ ANSWER_WAIT = 3.0
 TAPS = 3
 SETTLE = {'result': 0.8}
 SETTLE_RESULT_TO_STAGE = 1.0
-SETTLE_DEFAULT = 0.08
+SETTLE_DEFAULT = 0.10
 GONE_HOLD = 0.6
 GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8, 'skip': 0.3, 'story_skip': 0.3}
 STORY_TEAM_LEFT_HOLD = 2.0
@@ -153,10 +154,9 @@ MIN_CONTENT_W = 720
 POINTER_STILL = 1.0
 POINTER_TIMEOUT = 10.0
 ENERGY_PER_LEIF = 80
-TAP_DELAY = (0.10, 0.20)
-TAP_JITTER = 0.15
-TAP_HOLD = (0.10, 0.20)
-TAP_OFFSET = (40, 10)
+TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
+TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
+TAP_OFFSET = tap_random.TAP_OFFSET
 HISTORY = os.path.join(LOGS, 'history.csv')
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 LOG_WAIT = 2.0
@@ -988,6 +988,7 @@ class RepeatBot(RunLog):
         if not self.battle_auto_stays_off():
             self._held_back('AUTO', lambda: f'it did not stay off, {self._auto_text()}')
             return False
+        self.pause(0)
         tapped = self.click(
             point, lambda im: self._cursor_moved == pointer_moved and self.vision.battle_auto_off_point(im) is not None,
             'AUTO', spread=BATTLE_AUTO_SPREAD,
@@ -1017,11 +1018,11 @@ class RepeatBot(RunLog):
             return False
         bx, by = point(img) if callable(point) else point
         if self.cfg.tap_offset:
-            bx += random.uniform(-spread[0], spread[0])
-            by += random.uniform(-spread[1], spread[1])
+            bx, by = tap_random.jitter(bx, by, spread)
         sent_at = time.time()
-        if self.cfg.tap_delay:
-            self.win.click(bx, by, hold=random.uniform(*TAP_HOLD))
+        hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
+        if hold is not None:
+            self.win.click(bx, by, hold=hold)
         else:
             self.win.click(bx, by)
         self._tapped, self._tap_at, self._held = what, sent_at, ('', 0.0)
@@ -1030,9 +1031,9 @@ class RepeatBot(RunLog):
         return True
 
     def pause(self, base):
-        if self.cfg.tap_delay:
-            base = random.uniform(max(base, TAP_DELAY[0]), max(base, TAP_DELAY[0]) + TAP_JITTER)
-        self._stop.wait(base)
+        wait = tap_random.delay_s(self.cfg.tap_delay, shop=False, base=base)
+        if wait > 0:
+            self._stop.wait(wait)
 
     def nap(self, interval):
         """An ADB capture (screencap 0.15-0.45 s) already counts toward the wait, so only the rest of `interval` is
@@ -1072,6 +1073,7 @@ class RepeatBot(RunLog):
     def click_in_popup(self, point, check, what, done, shown=None):
         """`what` is the English name for the log, `shown` the name in the message for the player."""
         for tap in range(TAPS):
+            self.pause(0)
             if not self.click(point, check, what, nth=tap + 1):
                 if done(self._last_check):
                     return True
@@ -1089,6 +1091,7 @@ class RepeatBot(RunLog):
             if self._tapped == 'Reconnect':
                 self._no_answer('Reconnect')
                 self._tapped = None
+            self.pause(0)
             if not self.click(self._pt(CONNECTION_TAP, 'C', img), self.vision.is_connection_error, 'Reconnect'):
                 return False
             self._reconnected_at = time.time()
@@ -1128,6 +1131,7 @@ class RepeatBot(RunLog):
             return offered
 
         for tap in range(TAPS):
+            self.pause(0)
             if not self.click(point, about_to_buy, 'Buy', nth=tap + 1) and not tap:
                 raise self._popup_click_refused(self.vision.energy_popup_state(self._last_check), 'Buy')
             answer = self.wait_for_purchase(is_offered)
@@ -1220,6 +1224,8 @@ class RepeatBot(RunLog):
         is_state = check or (lambda im: self.vision.is_screen(im, state))
         self.pause(SETTLE.get(state, SETTLE_DEFAULT) if settle is None else settle)
         for tap in range(1, TAPS + 1):
+            if tap > 1:
+                self.pause(0)
             if not self.click(point, is_state, what, spread=spread, nth=tap):
                 return tap > 1
             if self.left_state(state):

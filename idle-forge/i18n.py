@@ -373,17 +373,17 @@ STRINGS = {
     'msg_options_help': {
         'en': '• Compact tracker while running: when you press Start, the window shrinks to a small bar with the numbers, '
               'a pause button and the Stop button. It opens again when the run ends.\n\n'
-              '• Random tap delay: before each click the tool waits a random {lo}-{hi} s and holds the mouse '
-              '{hold_lo}-{hold_hi} s.\n\n'
-              '• Random tap offset: each click lands at a random spot inside the button instead of always the same '
-              'pixel. The tool checks the final spot against its no-click areas before every click.\n\n'
+              '• Random tap delay: before each click the tool waits an extra {lo}–{hi} ms (typically ~250 ms) and holds '
+              'the mouse {hold_lo}–{hold_hi} ms (off: no extra wait, holds 100 ms on Steam / 50 ms on emulator).\n\n'
+              '• Random tap offset: each click lands at a random spot concentrated near the button centre instead of '
+              'always the same pixel. The tool checks the final spot against its no-click areas before every click.\n\n'
               'The two random options make the clicks look less mechanical. They do not guarantee anything about the game\'s rules.',
         'vi': '• Thanh theo dõi nhỏ khi chạy: khi bấm Bắt đầu, cửa sổ thu lại thành một thanh nhỏ có số liệu, nút tạm dừng và '
               'nút Dừng. Chạy xong, cửa sổ mở lại.\n\n'
-              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ ngẫu nhiên {lo}-{hi} giây và giữ chuột '
-              '{hold_lo}-{hold_hi} giây.\n\n'
-              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên bên trong nút thay vì luôn đúng một '
-              'điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\n'
+              '• Nhịp bấm ngẫu nhiên: trước mỗi lần bấm tool nghỉ thêm {lo}–{hi} ms (tập trung quanh ~250 ms) và giữ '
+              'chuột {hold_lo}–{hold_hi} ms (khi tắt: không nghỉ thêm, giữ Steam 100 ms / giả lập 50 ms).\n\n'
+              '• Vị trí bấm ngẫu nhiên: mỗi lần bấm rơi vào một điểm ngẫu nhiên tập trung gần tâm nút thay vì luôn đúng '
+              'một điểm. Trước mỗi lần bấm, tool vẫn kiểm điểm bấm cuối cùng không nằm trong vùng cấm bấm.\n\n'
               'Hai tuỳ chọn ngẫu nhiên giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'tab_log': {'en': 'Log', 'vi': 'Nhật ký'},
     'btn_copy_log': {'en': 'Copy', 'vi': 'Sao chép'},
