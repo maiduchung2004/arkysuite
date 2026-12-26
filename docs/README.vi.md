@@ -39,7 +39,7 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 - **Giả lập:** đã thử với BlueStacks 5. Cách cài: xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 - **iPhone:** iOS 18 trở lên, game để tiếng English, và một máy tính Windows để cài app.
 - ¹ Gear Check không đọc game: bạn tự nhập chỉ số trang bị, nên dùng được với mọi bản game.
-- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam, BlueStacks 5, điện thoại Android hoặc iPhone. Trên điện thoại Android tool còn mới và chưa được chạy thử thật, nên hãy theo dõi lượt chạy đầu tiên.
+- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam, BlueStacks 5, điện thoại Android hoặc iPhone. Trên điện thoại Android và iPhone tool còn mới và chưa được chạy thử thật, nên hãy theo dõi lượt chạy đầu tiên.
 
 ## Ngôn ngữ trong game được hỗ trợ
 
