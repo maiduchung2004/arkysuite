@@ -446,7 +446,7 @@ class IdleForgeBot(
         var sent = false
         var messageShows = true
         while (true) {
-            val due = messageShows && tapped.let { it == null || gameTime() - it >= ANSWER_WAIT }
+            val due = messageShows && tapped.let { it == null || gameTime() - it >= CONNECTION_TAP_EVERY }
             if (due) waitPointer()
             val img = grab()
             messageShows = see(img) == ForgeScreen.CONNECTION
@@ -1773,11 +1773,12 @@ class IdleForgeBot(
         const val FEVER_SETTLE = 1_000L
         const val POPUP_SETTLE = 500L
         const val TAPS = 3
-        const val ANSWER_WAIT = 5_000L
+        const val ANSWER_WAIT = 3_000L
         const val COVERED_WAIT = 15_000L
         const val STILL_WAIT = 30_000L
         const val UNKNOWN_WAIT = 60_000L
         const val CONNECTION_WAIT = 60_000L
+        const val CONNECTION_TAP_EVERY = 5_000L
         const val LOSS_REST = 1_000L
         const val POPUP_AWAY = 1_000L
         const val CLOSE_WORDS = 1_000L

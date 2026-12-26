@@ -66,6 +66,26 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             Ncc.best(img, template, region, floor = BattleLayout.SCREEN_THRESHOLD, greyFirst = name == "tap_close")
         val score: Double get() = match.score
         val bright: Double by lazy {
+            if (name == "start_quest_btn") {
+                val x0 = max(0, match.x)
+                val y0 = max(0, match.y)
+                val x1 = min(img.width, match.x + template.width)
+                val y1 = min(img.height, match.y + template.height)
+                var sumG = 0L
+                var sumR = 0L
+                var n = 0
+                for (y in y0 until y1) {
+                    for (x in x0 until x1) {
+                        val i = (y * img.width + x) * img.channels
+                        sumG += img.data[i + 1].toInt() and 0xFF
+                        sumR += img.data[i + 2].toInt() and 0xFF
+                        n++
+                    }
+                }
+                if (n > 0 && sumG > sumR) {
+                    return@lazy (sumG.toDouble() / n) / max(1.0, startQuestGreenMean)
+                }
+            }
             ImgOps.meanInRect(img, match.x, match.y, match.x + template.width, match.y + template.height) / max(1.0, tmean(name))
         }
 
@@ -82,6 +102,13 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
     private var last: Looked? = null
 
     private val tmplMean = HashMap<String, Double>()
+    private val startQuestGreenMean: Double by lazy {
+        val tpl = assets["start_quest_btn"]
+        val n = tpl.width * tpl.height
+        var sumG = 0L
+        for (i in 0 until n) sumG += tpl.data[i * tpl.channels + 1].toInt() and 0xFF
+        if (n > 0) sumG.toDouble() / n else 1.0
+    }
     private val battleAutoIcon by lazy { WhiteIcon(assets["battle_auto_off"]) }
 
     private fun tmean(name: String): Double = synchronized(tmplMean) {

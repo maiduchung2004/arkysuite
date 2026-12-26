@@ -183,10 +183,11 @@ SKIP_TEXT_REGION = ((310, 215, 650, 270), 'C')
 SKIP_BUTTONS_REGION = ((300, 310, 660, 380), 'C')
 SKIP_CONFIRM = ((560, 345), 'C')
 CONNECTION_WAIT = 60.0
+CONNECTION_TAP_EVERY = 5.0
 
 SCREEN_THRESHOLD = 0.75
 COVERED_BRIGHT = 0.7
-ANSWER_WAIT = 5.0
+ANSWER_WAIT = 3.0
 TAPS = 3
 COVERED_LIMIT = 15.0
 TITLE_REREAD = 3.0
@@ -1307,7 +1308,7 @@ class LabyrinthBot(RunLog):
             return
         if loss and now - loss.since > CONNECTION_WAIT:
             self.no_connection(img)
-        if not loss or now - loss.tapped_at >= ANSWER_WAIT:
+        if not loss or now - loss.tapped_at >= CONNECTION_TAP_EVERY:
             if loss and self.message_since <= loss.tapped_at:
                 self.no_answer('reconnect', now - loss.tapped_at)
             if not self.click((CONNECTION_TAP, 'C'), self.vision.is_connection_error, 'reconnect', strict=False,

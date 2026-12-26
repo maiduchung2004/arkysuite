@@ -24,7 +24,7 @@ CLOSE_AT = (480, 480)
 AUTO_AT = (845, 30)
 AFTER = {'ready': 'battle', 'clear': 'result', 'result': 'try_again', 'try_again': 'ready', 'tap_close': 'try_again'}
 PLACES = {arb.PE_CANCEL: 'Cancel', arb.PE_LEIF_OPTION: 'Leif', arb.PE_BUY: 'Buy', arb.CONNECTION_TAP: 'Reconnect',
-          arb.NEXT_STAGE_BTN: 'Next', arb.STAGE_READY: 'Ready'}
+          arb.STAGE_READY: 'Ready'}
 
 
 class FakeVision:
@@ -175,7 +175,7 @@ def late_success():
     for name in ('ready', 'clear', 'tap_close'):
         def later(game):
             times = game.times(name)
-            if game.screen == name and len(times) == arb.TAPS and game.clock.now - times[-1] >= 4.7:
+            if game.screen == name and len(times) == arb.TAPS and game.clock.now - times[-1] >= arb.ANSWER_WAIT - 0.3:
                 game.go(AFTER[name])
         bot, win, _logs, _secs = play('tap_close' if name == 'tap_close' else 'ready', ignore(name, 99), later)
         yield bot.outcome == 'done' and len(win.times(name)) == arb.TAPS, f'{name}: rời đi muộn sau lần bấm cuối là xong', bot.result
@@ -343,10 +343,10 @@ def popup_buttons():
             return True
 
         def uncover(game):
-            if game.screen == 'covered' and game.clock.now - game.battle_since >= 7.0:
+            if game.screen == 'covered' and game.clock.now - game.battle_since >= 2.0:
                 game.go(back)
         bot, win, _logs, _secs = play('energy_popup', cancel_covers, uncover)
-        yield bot.outcome == 'done' and len(win.taps) == cancels, f'Cancel rồi bị che 7 giây, sau đó {back}', bot.result
+        yield bot.outcome == 'done' and len(win.taps) == cancels, f'Cancel rồi bị che 2 giây, sau đó {back}', bot.result
     bot, win, _logs, _secs = play('energy_popup', lambda _g, _tap: True, prepare=lambda g: setattr(g, 'leif_selected', False),
                                   buy_energy_with_leif=True)
     yield (bot.outcome == 'failed' and [name for name, _ in win.taps] == ['Leif'] * 3 + ['Cancel'] * 3), \
@@ -368,7 +368,7 @@ def busy_screens():
     yield bot.outcome == 'failed' and 'quá 15 giây' in bot.result and not win.taps and 15.0 <= secs < 16.0, 'cửa sổ lạ không mất', f'{secs:.1f} giây'
     bot, win, _logs, secs = play('ready', later=shows('connection', 1e9, None))
     times = win.times('Reconnect')
-    yield (bot.outcome == 'failed' and 'không kết nối lại' in bot.result and len(times) == 12 and apart(times)
+    yield (bot.outcome == 'failed' and 'không kết nối lại' in bot.result and len(times) == 12 and apart(times, arb.CONNECTION_TAP_EVERY)
            and 60.0 <= secs < 61.0), 'mất kết nối mãi', f'{len(times)} lần, {secs:.1f} giây'
     bot, win, _logs, _secs = play('ready', later=shows('connection', 40.0, 'ready'))
     yield bot.outcome == 'done' and len(win.times('Reconnect')) == 8, 'mất kết nối 40 giây rồi có lại: chạy tiếp', bot.result
@@ -435,7 +435,7 @@ def dead_connection():
                 game.screen = 'ready' if away < shown else 'covered' if away < shown + covered else 'connection'
         bot, win, logs, _secs = play('ready', lambda _g, _tap: True, later, runs=5)
         lasted = win.clock.now - win.lost_at
-        yield ('không kết nối lại' in bot.result and 60.0 <= lasted < 78.0 and apart(win.times('Reconnect'), arb.ANSWER_WAIT, 12.0)), \
+        yield ('không kết nối lại' in bot.result and 60.0 <= lasted < 78.0 and apart(win.times('Reconnect'), arb.CONNECTION_TAP_EVERY, 12.0)), \
             f'mất kết nối hẳn, sau mỗi lần bấm Ready hiện {shown} giây rồi màn tối {covered} giây', f'{lasted:.1f} giây, {bot.result}'
 
     bot, win, _logs, secs = play('ready', None, lambda g: g.go('connection'), prepare=lambda g: setattr(g, 'message_flees', True))
@@ -504,32 +504,35 @@ def button_that_blinks():
 def next_stages():
     after = {**AFTER, 'stage': 'ready', 'result': 'stage'}
 
-    def story(works_at, leaves=False):
+    def story(auto_advance, leaves=False):
         def react(game, tap):
-            if tap != 'Next':
-                game.go(after[game.screen])
-            elif leaves and len(game.times('Next')) == 1:
-                game.go('covered')
-            elif len(game.times('Next')) >= works_at:
+            game.go(after[game.screen])
+            if tap == 'result' and auto_advance and game.stage < 1:
                 game.stage += 1
             return True
 
         def later(game):
-            if game.screen == 'covered' and game.clock.now - game.battle_since >= 2.0:
+            if leaves and game.screen == 'stage' and game.stage == 1 and not getattr(game, '_left_once', False):
+                game._left_once = True
+                game._left_at = game.clock.now
+                game.go('covered')
+            elif game.screen == 'covered' and game.clock.now - getattr(game, '_left_at', game.battle_since) >= 2.0:
                 game.go('stage')
         return play('stage', react, later, runs=2, mode='story')
 
-    for works_at in range(1, arb.TAPS + 1):
-        bot, win, _logs, _secs = story(works_at)
-        times = win.times('Next')
-        yield bot.runs_done == 2 and len(times) == works_at and apart(times), f'bàn kế: ăn ở lần bấm {works_at}', bot.result
-    bot, win, _logs, _secs = story(99)
-    times = win.times('Next')
-    yield bot.runs_done == 1 and 'Hết bàn mới' in bot.result and len(times) == arb.TAPS and apart(times), 'hết bàn mới sau 3 lần', bot.result
-    bot, win, logs, _secs = story(2, leaves=True)
+    bot, win, logs, _secs = story(True)
     said = sum(m.endswith(i18n.t('log_next_stage')) for m in logs)
-    yield bot.runs_done == 2 and win.stage == 1 and len(win.times('Next')) == 2 and said == 1, \
-        'màn bàn cũ mất rồi hiện lại: không đánh lại bàn cũ', f'{said} {bot.result}'
+    yield bot.runs_done == 2 and len(win.times('Ready')) == 2 and said == 1, \
+        'bàn kế: game tự chuyển sau trận', f'{said} {bot.result}'
+    bot, win, _logs, _secs = story(False)
+    yield bot.runs_done == 1 and 'Hết bàn mới' in bot.result and len(win.times('Ready')) == 1, \
+        'hết bàn mới khi tên bàn không đổi', bot.result
+    bot, win, logs, _secs = story(True, leaves=True)
+    said = sum(m.endswith(i18n.t('log_next_stage')) for m in logs)
+    yield bot.runs_done == 2 and win.stage == 1 and len(win.times('Ready')) == 2 and said == 1, \
+        'màn bàn mới mất rồi hiện lại: vẫn đánh bàn mới', f'{said} {bot.result}'
+    yield (arb.GONE_HOLD_STATE.get('skip') == 0.3 and arb.GONE_HOLD_STATE.get('story_skip') == 0.3), \
+        'skip và story_skip có GONE_HOLD = 0.3 s', arb.GONE_HOLD_STATE
 
 
 def log_lines(bot):
@@ -555,7 +558,7 @@ def run_log():
     bot, win, _logs, _secs = play('ready', ignore('ready', 99))
     lines = log_lines(bot)
     tries = [rf'\[TRACE\] {text}' for n in (1, 2, 3) for text in (
-        rf'tap Start \(845, 495\) try {n}/3 picture=\d+ ms: sent$', rf'no answer to Start in 5\.\d s, try {n}/3, too few pictures kept to tell if it moves')]
+        rf'tap Start \(845, 495\) try {n}/3 picture=\d+ ms: sent$', rf'no answer to Start in 3\.\d s, try {n}/3, too few pictures kept to tell if it moves')]
     end = [r'\[TRACE\] \[diag\] stuck frame=960x540', r'\[ERROR\] ', r'\[TRACE\] stop at arb\.py:\d+ act < arb\.py:\d+ _loop < ',
            r'\[TRACE\] last screen ready for \d+\.\d s, ']
     yield (bool(places(lines, r'\[TRACE\] screen ready after', *tries, *end)) and 'try 1/3' not in ''.join(lines[places(lines, *tries)[-1]:])
@@ -610,7 +613,7 @@ def run_log():
     bot, win, _logs, _secs = play('energy_popup', lambda g, tap: tap != 'Cancel' or g.go('ready') or True,
                                   prepare=lambda g: setattr(g, 'leif_selected', False), buy_energy_with_leif=True)
     lines = log_lines(bot)
-    yield (bool(places(lines, r'\[TRACE\] no answer to Leif option in 5\.\d s, try 3/3', r'\[TRACE\] tap Cancel ',
+    yield (bool(places(lines, r'\[TRACE\] no answer to Leif option in 3\.\d s, try 3/3', r'\[TRACE\] tap Cancel ',
                        r'\[TRACE\] \[diag\] leif_select before Cancel: .* leif_border=50 ', r'\[ERROR\] '))
            and ' code=err_leif_select ' in lines[-1]), 'nhật ký: không chọn được Leif thì ghi điểm số', lines[-6:]
 

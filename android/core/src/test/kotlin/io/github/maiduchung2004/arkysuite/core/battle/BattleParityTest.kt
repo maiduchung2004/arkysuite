@@ -103,6 +103,7 @@ class BattleParityTest {
             "skip_tutorial_labyrinth_clear_portal" to "skip_tutorial",
             "stage_quick_menu_open" to "quick_menu",
             "ready_story_team" to "story_team",
+            "ready_start_quest_story_green" to "ready",
             "battle_auto_off" to "unknown",
             "battle_auto_off_try_again" to "try_again",
             "battle_auto_on" to "unknown",

@@ -254,15 +254,7 @@ class BattleBotTest {
         var battleTicks = 0
         f.onTap = { tap ->
             when (tap.state) {
-                BattleScreen.STAGE -> {
-                    if (tap.x < 100.0) {
-                        if (f.stageCanAdvance) {
-                            f.stageTitleId++
-                        }
-                    } else {
-                        f.screen = BattleScreen.SUPPORTER
-                    }
-                }
+                BattleScreen.STAGE -> f.screen = BattleScreen.SUPPORTER
                 BattleScreen.SUPPORTER -> f.screen = BattleScreen.READY
                 BattleScreen.READY -> {
                     f.screen = null
@@ -272,6 +264,7 @@ class BattleBotTest {
                 BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
                 BattleScreen.TRY_AGAIN -> {
                     assertTrue("Expected Leave tap on left, got x=${tap.x}", tap.x < 200.0)
+                    if (f.stageCanAdvance) f.stageTitleId++
                     f.screen = BattleScreen.STAGE
                 }
                 else -> {}
@@ -700,7 +693,7 @@ class BattleBotTest {
             val spent = f.clock.t - tappedAt
             if (nap == null) assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isEmpty())
             else assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isNotEmpty() && f.sleeps.all { it == nap })
-            assertTrue("grab $grabMs: $spent ms", spent >= 5_000L && spent <= 5_600L)
+            assertTrue("grab $grabMs: $spent ms", spent >= BattleBot.ANSWER_WAIT && spent <= BattleBot.ANSWER_WAIT + 600L)
         }
     }
 
@@ -801,7 +794,7 @@ class BattleBotTest {
         val f = FakeBattle(BattleScreen.READY)
         assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
         val lines = f.traces()
-        assertEquals("$lines", (1..3).map { "no answer to Start in 5.0 s, try $it/3, picture still for 0.0 s" }, lines.filter { it.startsWith("no answer to ") })
+        assertEquals("$lines", (1..3).map { "no answer to Start in 3.0 s, try $it/3, picture still for 0.0 s" }, lines.filter { it.startsWith("no answer to ") })
         assertEquals("$lines", 3, lines.count { it.startsWith("tap Start ") })
         val stop = lines.single { it.startsWith("stop ") }
         assertTrue(stop, stop.startsWith("stop code=${StopReason.BATTLE_FAILED.key} screen=ready last tap=Start ") && "in battle=false cause=stuck_ready" in stop)
@@ -823,7 +816,7 @@ class BattleBotTest {
         BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
         val still = f.traces().filter { it.startsWith("no answer to Start ") }.map { it.substringAfter("still for ").substringBefore(" s").toDouble() }
         assertEquals("$still", 3, still.size)
-        for ((n, seconds) in still.withIndex()) assertTrue("$still", seconds >= 4.9 * (n + 1))
+        for ((n, seconds) in still.withIndex()) assertTrue("$still", seconds >= (BattleBot.ANSWER_WAIT / 1000.0 - 0.1) * (n + 1))
     }
 
     @Test
@@ -1027,20 +1020,29 @@ class BattleBotTest {
     }
 
     @Test
-    fun stage_isTakenAsMovedOnOnlyWhenTheSecondReadingAgrees() {
-        val ready = BattleLayout.STAGE_READY.first
-        val next = BattleLayout.NEXT_STAGE_BTN.first
-        fun lastTapIsNear(f: FakeBattle, x: Int) = abs(f.taps.last().x - x) <= 40.0
-        assertTrue(lastTapIsNear(stageAfterAWin { 2 }, ready))
-        assertTrue(lastTapIsNear(stageAfterAWin { 1 }, next))
-        val misread = stageAfterAWin { reading -> if (reading == 1) 2 else 1 }
-        assertTrue("${misread.taps}", lastTapIsNear(misread, next))
+    fun stage_stopsWhenTitleDoesNotChangeAfterWin() {
+        val f = FakeBattle(BattleScreen.STAGE)
+        var ticks = 0
+        var won = false
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> f.screen = BattleScreen.READY
+                BattleScreen.READY -> { f.screen = null; ticks = 0 }
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> { won = true; f.screen = BattleScreen.STAGE }
+                else -> {}
+            }
+        }
+        f.onTick = { if (f.screen == null && !won && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
+        val reason = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = f.vision).run()
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        assertEquals(1, f.taps.count { it.state == BattleScreen.READY })
+        assertEquals(0, f.logs.count { it.key == "log_battle_next_stage" })
     }
 
     @Test
     fun stage_enteredLastIsTheTitleReadAtTheTap() {
         val f = FakeBattle(BattleScreen.STAGE)
-        lateinit var bot: BattleBot
         var ticks = 0
         var isWon = false
         val since = f.clock.t
@@ -1052,7 +1054,7 @@ class BattleBotTest {
         }
         f.onTap = { tap ->
             when (tap.state) {
-                BattleScreen.STAGE -> if (isWon) bot.stopNow() else f.screen = BattleScreen.READY
+                BattleScreen.STAGE -> f.screen = BattleScreen.READY
                 BattleScreen.READY -> { f.screen = null; ticks = 0 }
                 BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
                 BattleScreen.RESULT -> { isWon = true; f.screen = BattleScreen.STAGE }
@@ -1060,9 +1062,10 @@ class BattleBotTest {
             }
         }
         f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
-        bot = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = vision)
-        assertEquals(StopReason.USER, bot.run())
-        assertTrue("${f.taps}", abs(f.taps.last().x - BattleLayout.NEXT_STAGE_BTN.first) <= 40.0)
+        val reason = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = vision).run()
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        assertEquals(1, f.taps.count { it.state == BattleScreen.READY })
+        assertEquals(0, f.logs.count { it.key == "log_battle_next_stage" })
     }
 
     @Test
@@ -1202,7 +1205,7 @@ class BattleBotTest {
             }
         }
         f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
-        f.onSleep = { if (isRead) f.screen = BattleScreen.INVENTORY_FULL }
+        f.onSleep = { if (f.stageTitleId == 2) f.screen = BattleScreen.INVENTORY_FULL }
         assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = vision).run())
         assertTrue("${f.diagTags}", "inventory_full" in f.diagTags)
         assertEquals(1, f.taps.count { it.state == BattleScreen.STAGE })
@@ -1389,7 +1392,7 @@ class BattleBotTest {
                 tappedAt = f.clock.t
                 f.screen = if (f.taps.size == 1) BattleScreen.COVERED else BattleScreen.READY
             }
-            f.onTick = { if (f.screen == BattleScreen.COVERED && f.clock.t - tappedAt >= 7_000L) f.screen = back }
+            f.onTick = { if (f.screen == BattleScreen.COVERED && f.clock.t - tappedAt >= 2_000L) f.screen = back }
             assertEquals("$back", StopReason.BATTLE_ENERGY, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
             assertEquals("$back", cancels, f.taps.size)
         }
@@ -1434,7 +1437,7 @@ class BattleBotTest {
                 else f.screen = BattleScreen.INVENTORY_FULL
             }
             f.onTick = {
-                if (!isDone && f.clock.t - lastTapAt >= 4_800L) {
+                if (!isDone && f.clock.t - lastTapAt >= BattleBot.ANSWER_WAIT - 200L) {
                     isDone = true
                     f.screen = BattleScreen.INVENTORY_FULL
                 }
@@ -1704,7 +1707,7 @@ class BattleBotTest {
             f.onTick = {
                 val at = f.clock.t - (tapsAt.lastOrNull() ?: Long.MAX_VALUE)
                 if (staysAway && tapsAt.size == BattleBot.TAPS) {
-                    if (at >= 9_000L) f.screen = BattleScreen.INVENTORY_FULL else if (at >= 4_800L) f.screen = null
+                    if (at >= 9_000L) f.screen = BattleScreen.INVENTORY_FULL else if (at >= BattleBot.ANSWER_WAIT - 200L) f.screen = null
                 } else {
                     f.screen = if (at in 300L until 600L) null else BattleScreen.READY
                 }
@@ -1715,57 +1718,64 @@ class BattleBotTest {
         }
     }
 
-    private fun nextStage(onNext: (FakeBattle, Int) -> Unit, afterTick: (FakeBattle, List<Long>) -> Unit = { _, _ -> }): Triple<FakeBattle, StopReason, List<Long>> {
+    private fun storyAutoAdvance(autoAdvance: Boolean, leaves: Boolean = false): Pair<FakeBattle, StopReason> {
         val f = FakeBattle(BattleScreen.STAGE)
-        val nextAt = ArrayList<Long>()
         var ticks = 0
+        var leftOnce = false
+        var won = false
         f.onTap = { tap ->
             when (tap.state) {
-                BattleScreen.STAGE -> if (tap.x < 500.0) {
-                    nextAt.add(f.clock.t)
-                    onNext(f, nextAt.size)
-                } else f.screen = BattleScreen.READY
+                BattleScreen.STAGE -> f.screen = BattleScreen.READY
                 BattleScreen.READY -> { f.screen = null; ticks = 0 }
                 BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
-                BattleScreen.RESULT -> f.screen = BattleScreen.STAGE
+                BattleScreen.RESULT -> {
+                    won = true
+                    if (autoAdvance) f.stageTitleId = 2
+                    if (leaves && !leftOnce) {
+                        leftOnce = true
+                        f.screen = BattleScreen.COVERED
+                    } else {
+                        f.screen = BattleScreen.STAGE
+                    }
+                }
                 else -> {}
             }
         }
         f.onTick = {
-            if (f.screen == null && nextAt.isEmpty() && ++ticks >= 2) f.screen = BattleScreen.CLEAR
-            if (f.stageTitleId == 2 && f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR
-            afterTick(f, nextAt)
+            if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR
+            if (won && f.screen == BattleScreen.COVERED && ticks++ >= 5) f.screen = BattleScreen.STAGE
         }
         val reason = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = f.vision).run()
-        return Triple(f, reason, nextAt)
+        return f to reason
     }
 
     @Test
-    fun nextStage_isTappedThreeTimesBeforeTheChapterCountsAsDone() {
-        for (worksAt in 1..BattleBot.TAPS) {
-            val (f, reason, nextAt) = nextStage({ f, tap -> if (tap == worksAt) f.stageTitleId = 2 })
-            assertEquals(StopReason.BATTLE_DONE, reason)
-            assertEquals(worksAt, nextAt.size)
-            assertApart(nextAt)
-            assertEquals(2, f.taps.count { it.state == BattleScreen.READY })
-        }
-        val (f, reason, nextAt) = nextStage({ _, _ -> })
-        assertEquals(StopReason.BATTLE_DONE, reason)
-        assertEquals(BattleBot.TAPS, nextAt.size)
-        assertApart(nextAt)
-        assertEquals(1, f.taps.count { it.state == BattleScreen.READY })
+    fun story_autoAdvancesAndStopsWhenTitleUnchanged() {
+        val (f1, reason1) = storyAutoAdvance(autoAdvance = true)
+        assertEquals(StopReason.BATTLE_DONE, reason1)
+        assertEquals(2, f1.taps.count { it.state == BattleScreen.READY })
+        assertEquals(1, f1.logs.count { it.key == "log_battle_next_stage" })
+
+        val (f2, reason2) = storyAutoAdvance(autoAdvance = false)
+        assertEquals(StopReason.BATTLE_DONE, reason2)
+        assertEquals(1, f2.taps.count { it.state == BattleScreen.READY })
+        assertEquals(0, f2.logs.count { it.key == "log_battle_next_stage" })
     }
 
     @Test
-    fun oldStageThatGoesAwayDuringNext_isNotPlayedAgain() {
-        val (f, reason, nextAt) = nextStage(
-            { f, tap -> if (tap == 1) f.screen = BattleScreen.COVERED else f.stageTitleId = 2 },
-            { f, at -> if (f.screen == BattleScreen.COVERED && f.clock.t - at[0] >= 2_000L) f.screen = BattleScreen.STAGE },
-        )
+    fun story_newStageCoveredBeforeReturn_stillPlaysNewStage() {
+        val (f, reason) = storyAutoAdvance(autoAdvance = true, leaves = true)
         assertEquals(StopReason.BATTLE_DONE, reason)
-        assertEquals(2, nextAt.size)
         assertEquals(1, f.logs.count { it.key == "log_battle_next_stage" })
         assertEquals(2, f.taps.count { it.state == BattleScreen.READY })
+    }
+
+    @Test
+    fun skip_timingUsesFastSettleAndGoneHold() {
+        assertEquals(BattleBot.SETTLE_DEFAULT, BattleBot.SETTLE_MS[BattleScreen.SKIP])
+        assertEquals(BattleBot.SETTLE_DEFAULT, BattleBot.SETTLE_MS[BattleScreen.STORY_SKIP])
+        assertEquals(300L, BattleBot.GONE_HOLD_MS[BattleScreen.SKIP])
+        assertEquals(300L, BattleBot.GONE_HOLD_MS[BattleScreen.STORY_SKIP])
     }
 
     @Test

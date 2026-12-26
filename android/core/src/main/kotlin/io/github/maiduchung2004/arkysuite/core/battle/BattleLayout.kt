@@ -98,8 +98,6 @@ class BattleLayout private constructor(val baseW: Int) {
         val STAGE_READY_REGION = Rect(765, 457, PC_W, PC_H)
         val STAGE_ICONS_REGION = Rect(586, 452, 766, PC_H)
         val STAGE_READY = Pair(843, 497)
-        val NEXT_STAGE_BTN = Pair(41, 249)
-        val NEXT_STAGE_SPREAD = Pair(12, 12)
         val STAGE_TITLE_REGION = Rect(66, 154, 243, 197)
         const val STAGE_CHANGED_DIFF = 8.0
 

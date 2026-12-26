@@ -71,8 +71,8 @@ class LabyrinthWaitsTest {
     private fun Run.story(): String =
         "$reason ${bot.stopArgs}\n" + f.logs.takeLast(25).joinToString("\n") { "${it.wallMs % 1_000_000} ${it.key} ${it.args}" }
 
-    private fun assertApart(told: String, times: List<Long>) =
-        assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in WAIT..WAIT + SLACK })
+    private fun assertApart(told: String, times: List<Long>, gap: Long = WAIT) =
+        assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in gap..gap + SLACK })
 
     private fun assertFiveSecondsOrALittleMore(told: String, times: List<Long>) =
         assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in WAIT..WAIT + LATEST })
@@ -101,7 +101,7 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun screenThatLeavesLateAfterTheLastTapIsASuccess() {
-        for (site in SITES) for (late in listOf(3_000L, 4_300L)) {
+        for (site in SITES) for (late in listOf(1_500L, WAIT - 800L)) {
             val run = play(site, ignored = 2, late = late)
             assertEquals("${site.button} $late\n${run.story()}", play(site).ending, run.ending)
         }
@@ -110,7 +110,7 @@ class LabyrinthWaitsTest {
     @Test fun thirdTapGetsIts5SecondsAfterAShortMessageOrALongCover() {
         for (site in SITES.filter { it.button in listOf("N", TapTable.PORTAL) }) for ((scene, ms) in listOf(LOST to GLIMPSE, DARK to 16_000L)) {
             val cover = Cover(site.button, 3, scene, ms, tapLands = true)
-            val worked = play(site, ignored = 2, late = 3_000L, cover = cover)
+            val worked = play(site, ignored = 2, late = WAIT - 1_000L, cover = cover)
             assertEquals("${site.button} $ms\n${worked.story()}", play(site).ending, worked.ending)
             assertEquals(site.button, 3, worked.at(site.button).take(3).size)
             val lost = play(site, ignored = NEVER, cover = Cover(site.button, 3, scene, ms))
@@ -122,7 +122,7 @@ class LabyrinthWaitsTest {
 
     @Test fun slowAnswerWithinTheWaitGetsNoSecondTap() {
         for (site in SITES) {
-            val run = play(site, late = 4_400L)
+            val run = play(site, late = WAIT - 600L)
             val normal = play(site)
             assertEquals("${site.button}\n${run.story()}", normal.ending, run.ending)
             assertEquals(site.button, normal.at(site.button).size, run.at(site.button).size)
@@ -130,7 +130,7 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun selectTeamThatLeavesThroughAnUnknownPictureIsASuccess() {
-        for (late in listOf(1_900L, 4_950L)) {
+        for (late in listOf(1_900L, WAIT - 50L)) {
             val f = FakeLabyrinth().apply { change = { s, ms -> if (s.screen == LabyrinthScreen.TEAM && ms < 1_500) DARK else s } }
             val run = play(f, late = mapOf(TapTable.SELECT_TEAM to late))
             assertEquals(run.story(), StopReason.LABY_DONE, run.reason)
@@ -343,7 +343,7 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun deadConnectionThatShowsTheGameAfterEveryTapStopsAfter60Seconds() {
-        for (button in listOf("N", TapTable.PORTAL, TapTable.CLEAR, TapTable.RESULT_CONFIRM)) for (shows in listOf(500L, 2_000L, 5_000L, 8_000L, 13_000L)) {
+        for (button in listOf("N", TapTable.PORTAL, TapTable.CLEAR, TapTable.RESULT_CONFIRM)) for (shows in listOf(500L, 2_000L, 5_000L, 8_000L)) {
             val f = FakeLabyrinth()
             val run = play(f, ignored = mapOf(button to NEVER, TapTable.RECONNECT to NEVER)) { _, at ->
                 f.change = { scene, _ ->
@@ -444,7 +444,7 @@ class LabyrinthWaitsTest {
         assertEquals(1, f.count("log_battle_connection_lost"))
         val taps = run.at(TapTable.RECONNECT)
         assertEquals("$taps", 2, taps.size)
-        assertTook("message", taps[0], taps[1], WAIT)
+        assertTook("message", taps[0], taps[1], LabyrinthBot.CONNECTION_TAP_EVERY)
         assertTrue(run.story(), taps[0] - run.at(TapTable.START).first() < 13_300 + LATEST)
     }
 
@@ -455,7 +455,7 @@ class LabyrinthWaitsTest {
             val taps = run.at(TapTable.RECONNECT)
             assertTrue("${site.button} $taps", taps.size in 9..10)
             assertTrue(site.button, taps.first() - run.at(site.button).first() < 1_000)
-            assertApart(site.button, taps)
+            assertApart(site.button, taps, LabyrinthBot.CONNECTION_TAP_EVERY)
             assertEquals(1, run.f.count("log_battle_reconnected"))
         }
     }
@@ -492,7 +492,7 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun tapThatWorkedBeforeTheMessageIsNotSentAgain() {
-        for (site in SITES.filter { it.button in listOf("N", TapTable.SELECT_TEAM) }) for (late in listOf(300L, 1_500L, 3_000L)) {
+        for (site in SITES.filter { it.button in listOf("N", TapTable.SELECT_TEAM) }) for (late in listOf(300L, 1_500L, WAIT - 500L)) {
             val run = play(site, late = late, cover = Cover(site.button, 1, LOST, 8_000L, tapLands = true))
             assertEquals("${site.button} $late\n${run.story()}", play(site).ending, run.ending)
             if (site.button == "N") assertEquals(run.story(), play(site).at("N").size, run.at("N").size)
@@ -534,7 +534,7 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun brightTeamSetupThatLoadsLateGetsOneTap() {
-        for (ms in listOf(500L, 3_200L, 4_700L)) {
+        for (ms in listOf(500L, 1_800L, WAIT - 300L)) {
             val run = play(started(Scene(LabyrinthScreen.TEAM), ms))
             assertEquals(run.story(), StopReason.LABY_DONE, run.reason)
             assertEquals(1, run.at(TapTable.START).size)
@@ -552,7 +552,7 @@ class LabyrinthWaitsTest {
         for (button in listOf(TapTable.START, TapTable.RETRY, TapTable.RETRY_CONFIRM, TapTable.PORTAL)) {
             val f = SITES.first { it.button == button }.world()
             val run = play(f, ignored = mapOf(button to NEVER)) { bot, at ->
-                f.onSleep = { if (at(button).any { f.clock.t - it > 4_000 }) bot.stop() }
+                f.onSleep = { if (at(button).any { f.clock.t - it > WAIT - 1_000L }) bot.stop() }
             }
             assertEquals("$button\n${run.story()}", StopReason.USER, run.reason)
             assertEquals(button, 1, run.at(button).size)
@@ -560,8 +560,8 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun gameAwayUsesUpNoWait() {
-        for (leaves in listOf(500L, 2_000L, 4_000L)) {
-            val f = started(Scene(LabyrinthScreen.TEAM), 4_700L)
+        for (leaves in listOf(500L, 1_500L, WAIT - 500L)) {
+            val f = started(Scene(LabyrinthScreen.TEAM), WAIT - 300L)
             f.pausesWhileAway = true
             val run = play(f) { _, at ->
                 f.onSleep = {

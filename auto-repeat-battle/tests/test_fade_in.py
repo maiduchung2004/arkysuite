@@ -175,11 +175,6 @@ class FakeGame:
                 raise AssertionError(f'unexpected tap {point} on the popup')
             self.taps.append('Close')
             self.show(self.screen)
-        elif self.screen == 'stage' and point == arb.NEXT_STAGE_BTN:
-            self.taps.append(f'Next {self.stage}')
-            if self.stage + 1 < self.stages:
-                self.stage += 1
-                self.show('stage')
         elif self.screen == 'stage' and point == arb.STAGE_READY:
             self.taps.append(f'Ready {self.stage}')
             if self.dead_ready_taps:
@@ -191,7 +186,7 @@ class FakeGame:
             self.show('battle')
         elif self.screen == 'result' and point == arb.RESULT_CONFIRM:
             self.taps.append('Confirm')
-            if self.moves_on:
+            if self.moves_on and self.stage + 1 < self.stages:
                 self.stage += 1
             self.show('stage')
         else:
@@ -324,30 +319,30 @@ def stage_checks(emulator):
         got = stage_taps(win), bot._stop.again, bot.outcome
         checks.append((f'{on}, {name}', got == (want_taps, want_again, want_outcome), got))
 
-    two = ['Ready 0', 'Next 0', 'Ready 1']
-    three = [*two, 'Next 1', 'Ready 2']
-    check('màn sáng ngay: không chờ thêm', three, 0, runs=3)
-    check('bàn cũ còn mờ sau trận: vẫn chuyển bàn kế', two, 1, shows={1: [(0.1, 'dim')]})
-    check('game tự sang bàn mới: Ready ngay ở bàn đó', ['Ready 0', 'Ready 1'], 1, moves_on=True)
-    check('game tự sang bàn mới, màn còn mờ', ['Ready 0', 'Ready 1'], 1, moves_on=True, shows={1: [(0.1, 'dim')]})
-    check('rời màn ở lần đọc thứ hai: quay lại vẫn chuyển bàn kế', two, 1, shows={1: [(0.1, 'dim'), (1.5, 'gone')]})
-    check('bàn đầu còn mờ khi bắt đầu', two, 1, shows={0: [(0.05, 'dim')]})
-    check('bàn mới còn mờ sau khi chuyển', three, 1, runs=3, shows={2: [(0.4, 'dim')]})
-    check('rời màn khi đang chờ tên bàn rõ: chưa bấm Ready, quay lại mới bấm', two, 1,
+    two = ['Ready 0', 'Ready 1']
+    three = ['Ready 0', 'Ready 1', 'Ready 2']
+    check('màn sáng ngay: không chờ thêm', three, 2, runs=3, stages=3, moves_on=True)
+    check('bàn cũ còn mờ sau trận: vẫn dừng vì tên bàn không đổi', ['Ready 0'], 1, 'done', shows={1: [(0.1, 'dim')]})
+    check('game tự sang bàn mới: Ready ngay ở bàn đó', two, 1, moves_on=True)
+    check('game tự sang bàn mới, màn còn mờ', two, 1, moves_on=True, shows={1: [(0.1, 'dim')]})
+    check('rời màn ở lần đọc thứ hai: quay lại vẫn đánh bàn mới', two, 2, moves_on=True, shows={1: [(0.1, 'dim'), (1.5, 'gone')]})
+    check('bàn đầu còn mờ khi bắt đầu', two, 2, moves_on=True, shows={0: [(0.05, 'dim')]})
+    check('bàn mới còn mờ sau khi chuyển', three, 2, runs=3, stages=3, moves_on=True, shows={2: [(0.4, 'dim')]})
+    check('rời màn khi đang chờ tên bàn rõ: chưa bấm Ready, quay lại mới bấm', two, 2, moves_on=True,
           shows={0: [(0.05, 'dim'), (0.1, 'bright'), (1.5, 'gone')]})
-    check('game bỏ qua cú Ready đầu: bấm lại như cũ dù màn mờ', ['Ready 0', *two], 0, dead_ready_taps=1,
+    check('game bỏ qua cú Ready đầu: bấm lại như cũ dù màn mờ', ['Ready 0', *two], 1, moves_on=True, dead_ready_taps=1,
           shows={0: [(1.0, 'bright'), (4.0, 'dim')]})
-    check('hết chương, bàn cuối còn mờ sau trận: dừng, không đánh lại', ['Ready 0', *['Next 0'] * arb.TAPS], 1, stages=1,
+    check('hết chương, bàn cuối còn mờ sau trận: dừng, không đánh lại', ['Ready 0'], 1, stages=1,
           shows={1: [(0.1, 'dim')]})
-    check('chạy từ màn Ready, bàn cuối còn mờ sau trận: dừng, không đánh lại', ['Next 0'] * arb.TAPS, 1, runs=3,
+    check('chạy từ màn Ready, chưa nhớ tên bàn: sang Stage vẫn bấm Ready', ['Ready 0'], 1, runs=2,
           screen='ready', stages=1, shows={0: [(0.1, 'dim')]})
-    check('chạy từ màn Ready, rời màn khi chờ đọc lại tên bàn: quay lại vẫn chuyển bàn kế', ['Next 0', 'Ready 1'], 2,
+    check('chạy từ màn Ready, rời màn khi chờ đọc lại tên bàn: quay lại vẫn bấm Ready', ['Ready 0'], 2, runs=2,
           screen='ready', shows={0: [(first_look + 0.05, 'bright'), (1.5, 'gone')]})
-    check('chạy từ màn Ready, popup hiện khi chờ đọc lại tên bàn: đóng popup rồi chuyển bàn kế',
-          ['Close', 'Next 0', 'Ready 1'], 2, screen='ready',
+    check('chạy từ màn Ready, popup hiện khi chờ đọc lại tên bàn: đóng popup rồi bấm Ready',
+          ['Close', 'Ready 0'], 2, runs=2, screen='ready',
           shows={0: [(first_look + 0.05, 'bright'), (60.0, 'popup')]})
-    check('người chơi tự bấm Ready, màn mờ dần khi tool chờ tên bàn rõ: sau trận vẫn chuyển bàn kế',
-          ['Next 0', 'Ready 1'], 1, shows={0: [(0.05, 'bright'), (0.3, 'dim')]}, player_taps_at=0.3)
+    check('người chơi tự bấm Ready, màn mờ dần khi tool chờ tên bàn rõ: sau trận vẫn dừng khi tên bàn không đổi',
+          [], 2, shows={0: [(0.05, 'bright'), (0.3, 'dim')]}, player_taps_at=0.3)
     check('lặp bàn: không so tên bàn', ['Ready 0', 'Ready 0'], 0, mode='repeat',
           shows={0: [(0.05, 'dim')], 1: [(0.1, 'dim')]})
     check('tên bàn không bao giờ yên: khác nhau 3 lần thì vẫn bấm Ready', ['Ready 0'], 2, runs=1, flicker=True)

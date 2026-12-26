@@ -38,6 +38,7 @@ SCREENS = {
     'connection_unlocked': 'connection_unlocked',
     'tap_to_close': 'tap_close',
     'ready_story_team': 'story_team',
+    'ready_start_quest_story_green': 'ready',
     'skip_tutorial_ready_supporter_auto': 'skip_tutorial',
     'skip_tutorial_battle_auto_speed': 'skip_tutorial',
     'skip_tutorial_labyrinth_large_map': 'skip_tutorial',
