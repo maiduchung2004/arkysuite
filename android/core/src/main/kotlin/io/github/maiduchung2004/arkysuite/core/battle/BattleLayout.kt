@@ -113,8 +113,15 @@ class BattleLayout private constructor(val baseW: Int) {
         val FRIEND_CANCEL = Pair(400, 396)
 
         val TAP_CLOSE_REGION = Rect(248, 119, 716, 528)
+        val RANK_UP_REGION = Rect(415, 130, 545, 200)
+        val RANK_UP_TAP = Pair(478, 520)
+        val RANK_UP_SPREAD = Pair(6, 4)
 
         val SKIP_CORNER_REGION = Rect(636, 0, PC_W, 90)
+        val SKIP_TUTORIAL_REGION = Rect(800, 0, PC_W, 55)
+        val QUICK_MENU_CLOSE_REGION = Rect(895, 0, PC_W, 55)
+        val QUICK_MENU_MARK_REGION = Rect(810, 410, 955, 475)
+        val QUICK_MENU_SPREAD = Pair(6, 6)
         val STORY_SPREAD = Pair(8, 6)
         val SKIP_TEXT_REGION = Rect(308, 208, 656, 279)
         val SKIP_BUTTONS_REGION = Rect(298, 303, 666, 388)
@@ -153,9 +160,12 @@ enum class BattleScreen(val id: String) {
     CONNECTION_UNLOCKED("connection_unlocked"),
     STORY_SKIP("story_skip"),
     SKIP("skip"),
+    SKIP_TUTORIAL("skip_tutorial"),
     FRIEND("friend"),
     CLEAR_PORTAL_POPUP("clear_portal_popup"),
     TAP_CLOSE("tap_close"),
+    RANK_UP("rank_up"),
+    QUICK_MENU("quick_menu"),
     QUICK("quick"),
     STORY_TEAM("story_team"),
     READY("ready"),
@@ -176,7 +186,7 @@ enum class BattleScreen(val id: String) {
         )
 
         val SURE_SCREENS: Set<BattleScreen> = START_SCREENS + setOf(
-            INVENTORY_FULL, STORY_SKIP, SKIP, CLEAR,
+            INVENTORY_FULL, STORY_SKIP, SKIP, SKIP_TUTORIAL, CLEAR, RANK_UP, QUICK_MENU,
         )
     }
 }

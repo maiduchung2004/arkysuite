@@ -486,6 +486,7 @@
     <string name="log_battle_stop_requested">Sẽ dừng sau trận này.</string>
     <string name="log_battle_game_back">Đã quay lại game.</string>
     <string name="log_battle_popup_closed">Đã đóng bảng thưởng.</string>
+    <string name="log_battle_rank_up">Đã đóng màn lên cấp.</string>
     <string name="log_battle_bought_leif">Leif đã dùng: %1$s.</string>
     <string name="log_battle_leif_unproven">Chưa rõ lần mua cuối có thành công không.</string>
     <string name="log_battle_story_team_wait">Hãy tự xếp đội hình rồi bấm Start Quest.</string>
@@ -495,6 +496,8 @@
     <string name="log_battle_connection_unlocked">Đã đóng thông báo kết nối.</string>
     <string name="log_battle_story_team_full">Đội hình Cốt truyện đã sẵn sàng.</string>
     <string name="log_battle_skip">Đã bỏ qua hội thoại.</string>
+    <string name="log_battle_skip_tutorial">Hướng dẫn: đã bấm Skip Tutorial.</string>
+    <string name="log_battle_quick_menu_close">Menu nhanh: đã đóng.</string>
     <string name="log_battle_friend_cancel">Đã đóng lời mời kết bạn.</string>
     <string name="log_battle_stop_exploring">Đã kết thúc khám phá.</string>
     <string name="log_battle_clear_portal">Đã vào cổng ra.</string>

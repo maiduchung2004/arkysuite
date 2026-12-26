@@ -36,8 +36,14 @@ SCREENS = {
     'ready_insufficient_hero_inventory': 'inventory_full',
     'ready_insufficient_artifact_inventory': 'inventory_full',
     'connection_unlocked': 'connection_unlocked',
+    'tap_to_close': 'tap_close',
     'ready_story_team': 'story_team',
-    'ready_tutorial_supporter_auto': 'covered',
+    'skip_tutorial_ready_supporter_auto': 'skip_tutorial',
+    'skip_tutorial_battle_auto_speed': 'skip_tutorial',
+    'skip_tutorial_labyrinth_large_map': 'skip_tutorial',
+    'skip_tutorial_labyrinth_clear_portal': 'skip_tutorial',
+    'stage_quick_menu_open': 'quick_menu',
+    'rank_up': 'rank_up',
     'battle_auto_off': None,
     'battle_auto_on': None,
     'battle_auto_locked': None,
@@ -82,10 +88,14 @@ def decisions(v, img):
     screen = v.screen(img)
     fd = v.friendly_dir(img) if screen == 'friendly_dir' else None
     sp = v.skip_point(img)
+    stp = v.skip_tutorial_point(img)
+    qmp = v.quick_menu_close_point(img)
     tc = v.tap_close_point(img)
     d = {'screen': screen, 'ready_state': v.ready_state(img),
          'energy_popup': v.energy_popup_state(img) == 'energy_popup',
          'skip_point': (sp[0] - dx_r, sp[1]) if sp else None,
+         'skip_tutorial_point': (stp[0] - dx_r, stp[1]) if stp else None,
+         'quick_menu_close_point': (qmp[0] - dx_r, qmp[1]) if qmp else None,
          'tap_close_point': (tc[0] - dx_c, tc[1]) if tc else None,
          'friendly_dir': fd[0] if fd else None}
     if d['energy_popup']:
@@ -221,6 +231,10 @@ def main():
             ok = ok and d['ready_state'] != 'ready' and d['energy'] == (True, True, True, False)
         if want == 'skip':
             ok = ok and d['skip_point'] is not None
+        if want == 'skip_tutorial':
+            ok = ok and d['skip_tutorial_point'] is not None
+        if want == 'quick_menu':
+            ok = ok and d['quick_menu_close_point'] is not None
         if name in ('friendly_stage_junction_3way', 'friendly_stage_junction_4way'):
             ok = ok and d['friendly_dir'] == 'N'
         if name == 'battle_auto_off':
@@ -244,6 +258,21 @@ def main():
                         ', '.join(missed)))
     else:
         print('  (bỏ qua: không có ảnh battle_auto_off_try_again)')
+    rank_ups = {z: native_frame(f'rank_up_{z}.png') for z in NATIVE_SIZES}
+    rank_ups = {z: arb.load_frame(path) for z, path in rank_ups.items() if os.path.isfile(path)}
+    if rank_ups:
+        bad_ru = []
+        for z, im in rank_ups.items():
+            if v.screen(im) != 'rank_up' or not v.is_screen(im, 'rank_up'):
+                bad_ru.append(f'{z}: {v.screen(im)}')
+            pt = arb.shift_pt(arb.RANK_UP_TAP, arb.layout(im)[1])
+            sx, sy = arb.RANK_UP_SPREAD
+            if not (0 <= pt[0] - sx and pt[0] + sx < im.shape[1] and 0 <= pt[1] - sy and pt[1] + sy < im.shape[0]):
+                bad_ru.append(f'{z}: tap {pt} out of bounds')
+        results.append((f'rank_up: {len(rank_ups)} cỡ cửa sổ -> màn rank_up, điểm bấm trong khung', not bad_ru,
+                        ', '.join(bad_ru)))
+    else:
+        print('  (bỏ qua: không có ảnh rank_up)')
     ew = arb.EmuWindow.__new__(arb.EmuWindow)
     dev_cases = [
         ((1920, 1080), (480, 270), (960, 540)),

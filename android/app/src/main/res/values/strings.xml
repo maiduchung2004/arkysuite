@@ -495,6 +495,7 @@
     <string name="log_battle_stop_requested">Stopping after this battle.</string>
     <string name="log_battle_game_back">Game back in front.</string>
     <string name="log_battle_popup_closed">Closed the reward screen.</string>
+    <string name="log_battle_rank_up">Closed the Rank Up screen.</string>
     <string name="log_battle_bought_leif">Leif used: %1$s.</string>
     <string name="log_battle_leif_unproven">It is not known whether the last purchase went through.</string>
     <string name="log_battle_story_team_wait">Arrange your team and press Start Quest.</string>
@@ -504,6 +505,8 @@
     <string name="log_battle_connection_unlocked">Closed the connection notice.</string>
     <string name="log_battle_story_team_full">Story team ready.</string>
     <string name="log_battle_skip">Skipped dialogue.</string>
+    <string name="log_battle_skip_tutorial">Tutorial: pressed Skip Tutorial.</string>
+    <string name="log_battle_quick_menu_close">Quick Menu: closed.</string>
     <string name="log_battle_friend_cancel">Closed the friend request.</string>
     <string name="log_battle_stop_exploring">Finished exploring.</string>
     <string name="log_battle_clear_portal">Entered the exit portal.</string>

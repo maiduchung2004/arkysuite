@@ -717,6 +717,91 @@ def main():
         BUTTONS.pop('connection_unlocked', None)
         FRAMES.pop('connection_unlocked', None)
 
+    FRAMES['rank_up'] = frame('rank_up_960x540.png')
+    BUTTONS['rank_up'] = (arb.RANK_UP_TAP, 'clear')
+    old_ready = BUTTONS['ready']
+    try:
+        BUTTONS['ready'] = (arb.START_BTN, 'rank_up')
+        win = FakeWindow()
+        bot, logs = run(win, runs=2)
+        seq = [st for st, _ in win.clicks]
+        good = (bot.runs_done == 2 and 'rank_up' in seq and 'clear' in seq
+                and any('Lên cấp tài khoản: đã đóng.' in m for m in logs))
+        print('OK  ' if good else 'FAIL', 'Rank Up trước CLEAR (bấm mũi tên v, chạy tiếp):', bot.result, seq)
+        ok &= good
+
+        win = FakeWindow(start='rank_up')
+        bot, logs = run(win, runs=1)
+        good = bot.outcome == 'failed' and 'Không thấy màn của bàn cần đánh' in bot.result
+        print('OK  ' if good else 'FAIL', 'Rank Up không phải màn bắt đầu:', bot.result)
+        ok &= good
+    finally:
+        BUTTONS['ready'] = old_ready
+        BUTTONS.pop('rank_up', None)
+        FRAMES.pop('rank_up', None)
+
+    skip_tut_im = frame('skip_tutorial_battle_auto_speed_960x540.png', GAME_COMMON_CALIB)
+    quick_menu_im = frame('stage_quick_menu_open_960x540.png')
+    FRAMES['skip_tutorial'] = skip_tut_im
+    FRAMES['quick_menu'] = quick_menu_im
+    BUTTONS['skip_tutorial'] = (arb.Vision().skip_tutorial_point(skip_tut_im), 'quick_menu')
+    BUTTONS['quick_menu'] = (arb.Vision().quick_menu_close_point(quick_menu_im), 'stage')
+    old_stage = BUTTONS['stage']
+    old_result = BUTTONS['result']
+    try:
+        BUTTONS['result'] = (arb.RESULT_CONFIRM, 'skip_tutorial')
+        win = FakeWindow(start='stage')
+        bot, logs = run(win, runs=1, mode='story')
+        seq = [st for st, _ in win.clicks]
+        good = (bot.runs_done == 1 and 'skip_tutorial' in seq and 'quick_menu' in seq
+                and any('Hướng dẫn: đã bấm Skip Tutorial.' in m for m in logs)
+                and any('Menu nhanh: đã đóng.' in m for m in logs))
+        print('OK  ' if good else 'FAIL', 'Skip Tutorial -> Quick Menu -> Stage:', bot.result, seq)
+        ok &= good
+
+        BUTTONS['skip_tutorial'] = (arb.Vision().skip_tutorial_point(skip_tut_im), 'story_skip')
+        old_ss = BUTTONS['story_skip']
+        BUTTONS['story_skip'] = (arb.SKIP_CONFIRM, 'quick_menu')
+        win = FakeWindow(start='stage')
+        bot, logs = run(win, runs=1, mode='story')
+        seq = [st for st, _ in win.clicks]
+        BUTTONS['story_skip'] = old_ss
+        good = (bot.runs_done == 1 and 'skip_tutorial' in seq and 'story_skip' in seq and 'quick_menu' in seq)
+        print('OK  ' if good else 'FAIL', 'Skip Tutorial -> Story Skip -> Quick Menu -> Stage:', bot.result, seq)
+        ok &= good
+
+        for bad_start, label in (('skip_tutorial', 'Skip Tutorial'), ('quick_menu', 'Quick Menu')):
+            win = FakeWindow(start=bad_start)
+            bot, logs = run(win, runs=1)
+            good = bot.outcome == 'failed' and 'Không thấy màn của bàn cần đánh' in bot.result
+            print('OK  ' if good else 'FAIL', f'{label} không phải màn bắt đầu:', bot.result)
+            ok &= good
+
+        BUTTONS['skip_tutorial'] = (arb.Vision().skip_tutorial_point(skip_tut_im), 'skip_tutorial')
+        BUTTONS['result'] = (arb.RESULT_CONFIRM, 'skip_tutorial')
+        win = FakeWindow(start='stage')
+        bot, logs = run(win, runs=1, mode='story')
+        good = (bot.outcome == 'failed'
+                and sum(1 for st, _ in win.clicks if st == 'skip_tutorial') == arb.TAPS)
+        print('OK  ' if good else 'FAIL', 'Skip Tutorial kẹt dừng sau TAPS lần:', bot.result)
+        ok &= good
+
+        BUTTONS['skip_tutorial'] = (arb.Vision().skip_tutorial_point(skip_tut_im), 'quick_menu')
+        BUTTONS['quick_menu'] = (arb.Vision().quick_menu_close_point(quick_menu_im), 'quick_menu')
+        win = FakeWindow(start='stage')
+        bot, logs = run(win, runs=1, mode='story')
+        good = (bot.outcome == 'failed'
+                and sum(1 for st, _ in win.clicks if st == 'quick_menu') == arb.TAPS)
+        print('OK  ' if good else 'FAIL', 'Quick Menu kẹt dừng sau TAPS lần:', bot.result)
+        ok &= good
+    finally:
+        BUTTONS['stage'] = old_stage
+        BUTTONS['result'] = old_result
+        BUTTONS.pop('skip_tutorial', None)
+        BUTTONS.pop('quick_menu', None)
+        FRAMES.pop('skip_tutorial', None)
+        FRAMES.pop('quick_menu', None)
+
     FRAMES['story_team'] = frame('ready_story_team_960x540.png')
     try:
         win = FakeWindow(start='story_team')

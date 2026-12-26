@@ -126,6 +126,7 @@ STRINGS = {
         'en': 'Inventory is full (Hero / Artifact / Equipment): stopped.',
         'vi': 'Túi đồ đã đầy (Hero / Artifact / Equipment): dừng.'},
     'log_popup_closed': {'en': 'Closed a "Tap to close" popup.', 'vi': 'Đã đóng một popup "Tap to close".'},
+    'log_rank_up': {'en': 'Rank Up: dismissed.', 'vi': 'Lên cấp tài khoản: đã đóng.'},
     'err_popup_stuck': {
         'en': 'Tapped many times but the "Tap to close" popups did not go away.',
         'vi': 'Chạm nhiều lần vẫn không đóng được popup "Tap to close".'},
@@ -151,6 +152,8 @@ STRINGS = {
         'vi': 'Đã tạm dừng. Có thể dùng game; đưa game về lại màn bàn đánh rồi bấm Chạy tiếp.'},
     'log_resumed': {'en': 'Resumed.', 'vi': 'Chạy tiếp.'},
     'log_skip_button': {'en': 'Skip (then Confirm).', 'vi': 'Bấm Skip (rồi Confirm).'},
+    'log_skip_tutorial': {'en': 'Tutorial: pressed Skip Tutorial.', 'vi': 'Hướng dẫn: đã bấm Skip Tutorial.'},
+    'log_quick_menu_close': {'en': 'Quick Menu: closed.', 'vi': 'Menu nhanh: đã đóng.'},
     'log_clear_portal': {'en': 'Clear Portal: entering.', 'vi': 'Clear Portal: bấm vào cổng.'},
     'log_stop_exploring': {
         'en': 'Clear Portal popup: pressed Stop Exploring.',

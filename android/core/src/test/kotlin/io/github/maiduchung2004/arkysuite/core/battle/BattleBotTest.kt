@@ -108,6 +108,12 @@ class BattleBotTest {
             override fun skipPoint(img: Img): Pair<Int, Int>? =
                 if (this@FakeBattle.screen == BattleScreen.SKIP) layout.ptR(Pair(916, 30)) else null
 
+            override fun skipTutorialPoint(img: Img): Pair<Int, Int>? =
+                if (this@FakeBattle.screen == BattleScreen.SKIP_TUTORIAL) layout.ptR(Pair(871, 25)) else null
+
+            override fun quickMenuClosePoint(img: Img): Pair<Int, Int>? =
+                if (this@FakeBattle.screen == BattleScreen.QUICK_MENU) layout.ptR(Pair(930, 24)) else null
+
             override fun tapClosePoint(img: Img): Pair<Int, Int>? =
                 if (this@FakeBattle.screen == BattleScreen.TAP_CLOSE) layout.ptC(Pair(480, 480)) else null
 
@@ -1771,5 +1777,98 @@ class BattleBotTest {
         assertEquals(Pair(89, 495), wide.ptL(BattleLayout.LEAVE_BTN))
         assertEquals(Pair(520, 413), wide.ptC(BattleLayout.PE_CANCEL))
         assertEquals(Pair(1077, 495), wide.ptR(BattleLayout.START_BTN))
+    }
+
+    @Test
+    fun rankUp_dismissesWithOffset_andLogs() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.READY -> f.screen = BattleScreen.RANK_UP
+                BattleScreen.RANK_UP -> f.screen = BattleScreen.CLEAR
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
+                BattleScreen.TRY_AGAIN -> f.screen = BattleScreen.READY
+                else -> {}
+            }
+        }
+        val bot = BattleBot(f.io, BattleSettings(runs = 1, tapOffset = true), vision = f.vision, random = Random(7))
+        val reason = bot.run()
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        val ruTaps = f.taps.filter { it.state == BattleScreen.RANK_UP }
+        assertEquals(1, ruTaps.size)
+        val dx = ruTaps[0].x - BattleLayout.RANK_UP_TAP.first
+        val dy = ruTaps[0].y - BattleLayout.RANK_UP_TAP.second
+        assertTrue(kotlin.math.abs(dx) <= BattleLayout.RANK_UP_SPREAD.first)
+        assertTrue(kotlin.math.abs(dy) <= BattleLayout.RANK_UP_SPREAD.second)
+        assertEquals(1, f.logs.count { it.key == "log_battle_rank_up" })
+    }
+
+    @Test
+    fun rankUp_stuckAfterThreeTaps_fails() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.READY -> f.screen = BattleScreen.RANK_UP
+                else -> {}
+            }
+        }
+        val reason = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+        assertEquals(StopReason.BATTLE_FAILED, reason)
+        assertEquals(3, f.taps.count { it.state == BattleScreen.RANK_UP })
+    }
+
+    @Test
+    fun rankUp_notAStartScreen() {
+        val f = FakeBattle(BattleScreen.RANK_UP)
+        val reason = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+        assertEquals(StopReason.BATTLE_UNKNOWN, reason)
+        assertEquals(0, f.taps.size)
+    }
+
+    @Test
+    fun skipTutorialThenQuickMenu_inStory_dismissesBothAndLogs() {
+        val f = FakeBattle(BattleScreen.STAGE)
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> f.screen = BattleScreen.READY
+                BattleScreen.READY -> f.screen = BattleScreen.CLEAR
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f.screen = BattleScreen.SKIP_TUTORIAL
+                BattleScreen.SKIP_TUTORIAL -> f.screen = BattleScreen.QUICK_MENU
+                BattleScreen.QUICK_MENU -> f.screen = BattleScreen.STAGE
+                else -> {}
+            }
+        }
+        val bot = BattleBot(f.io, BattleSettings(runs = 1, story = true), vision = f.vision)
+        val reason = bot.run()
+        assertEquals(StopReason.BATTLE_DONE, reason)
+        assertEquals(1, f.taps.count { it.state == BattleScreen.SKIP_TUTORIAL })
+        assertEquals(1, f.taps.count { it.state == BattleScreen.QUICK_MENU })
+        assertEquals(1, f.logs.count { it.key == "log_battle_skip_tutorial" })
+        assertEquals(1, f.logs.count { it.key == "log_battle_quick_menu_close" })
+    }
+
+    @Test
+    fun skipTutorialAndQuickMenu_stuckAfterThreeTaps_fail() {
+        for (stuck in listOf(BattleScreen.SKIP_TUTORIAL, BattleScreen.QUICK_MENU)) {
+            val f = FakeBattle(BattleScreen.READY)
+            f.onTap = { tap ->
+                if (tap.state == BattleScreen.READY) f.screen = stuck
+            }
+            val reason = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+            assertEquals(stuck.id, StopReason.BATTLE_FAILED, reason)
+            assertEquals(stuck.id, 3, f.taps.count { it.state == stuck })
+        }
+    }
+
+    @Test
+    fun skipTutorialAndQuickMenu_notStartScreens() {
+        for (start in listOf(BattleScreen.SKIP_TUTORIAL, BattleScreen.QUICK_MENU)) {
+            val f = FakeBattle(start)
+            val reason = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+            assertEquals(start.id, StopReason.BATTLE_UNKNOWN, reason)
+            assertEquals(start.id, 0, f.taps.size)
+        }
     }
 }
