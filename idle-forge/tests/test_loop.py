@@ -24,6 +24,7 @@ forge.SALE_SETTLE = 0.05
 forge.PANEL_HOLD = 0.5
 forge.PANEL_MAX_WAIT = 3.0
 forge.ANSWER_WAIT = 0.8
+forge.CONNECTION_TAP_EVERY = 0.8
 forge.COVERED_WAIT = 3.5
 forge.STILL_WAIT = 1.5
 forge.UNKNOWN_WAIT = 4.5

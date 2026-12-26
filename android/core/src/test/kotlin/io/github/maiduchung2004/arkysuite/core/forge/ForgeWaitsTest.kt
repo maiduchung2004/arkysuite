@@ -74,8 +74,8 @@ class ForgeWaitsTest {
         g.ignores = { it == button && tapped(g, button).size < times }
     }
 
-    private fun apart(times: List<Long>): Boolean =
-        times.zipWithNext().all { (a, b) -> b - a in IdleForgeBot.ANSWER_WAIT until IdleForgeBot.ANSWER_WAIT + SLACK }
+    private fun apart(times: List<Long>, gap: Long = IdleForgeBot.ANSWER_WAIT): Boolean =
+        times.zipWithNext().all { (a, b) -> b - a in gap until gap + SLACK }
 
     private class Report {
         private val wrong = ArrayList<String>()
@@ -97,7 +97,7 @@ class ForgeWaitsTest {
     }
 
     @Test
-    fun theCommonValues() = assertEquals(listOf(3L, 5_000L, 15_000L, 30_000L, 60_000L, 60_000L), listOf(IdleForgeBot.TAPS.toLong(),
+    fun theCommonValues() = assertEquals(listOf(3L, 3_000L, 15_000L, 30_000L, 60_000L, 60_000L), listOf(IdleForgeBot.TAPS.toLong(),
         IdleForgeBot.ANSWER_WAIT, IdleForgeBot.COVERED_WAIT, IdleForgeBot.STILL_WAIT, IdleForgeBot.UNKNOWN_WAIT,
         IdleForgeBot.CONNECTION_WAIT))
 
@@ -125,7 +125,7 @@ class ForgeWaitsTest {
         var worked = false
         val p = play(step, wide, finished(step.button), prepare = ignoring(step.button, NEVER)) { g, _ ->
             val taps = tapped(g, step.button)
-            if (!worked && taps.size == IdleForgeBot.TAPS && g.clock.t - taps.last() >= 4_700) {
+            if (!worked && taps.size == IdleForgeBot.TAPS && g.clock.t - taps.last() >= IdleForgeBot.ANSWER_WAIT - 300L) {
                 worked = true
                 g.ignores = { false }
                 g.answerLate()
@@ -167,7 +167,7 @@ class ForgeWaitsTest {
             val again = p.at("connection")
             val reason = step.hiddenReason?.takeIf { how.screen != "connection" } ?: how.reason
             check(p.reason == reason && p.fine() && taps.size == 1 && p.g.clock.t - taps.first() in how.limit until how.limit + LATE &&
-                again.size == (if (how.screen == "connection") 12 else 0) && apart(again), "$name: ${how.name} for good", p)
+                again.size == (if (how.screen == "connection") 12 else 0) && apart(again, IdleForgeBot.CONNECTION_TAP_EVERY), "$name: ${how.name} for good", p)
         }
     }
 
@@ -227,7 +227,7 @@ class ForgeWaitsTest {
                 }
                 val p = play(g, ForgeSettings(checkEverySec = every))
                 report.check(p.reason == StopReason.FORGE_CONNECTION && p.fine() && g.clock.t - first in 60_000L..75_000L &&
-                    p.at("connection").zipWithNext().all { (a, b) -> b - a >= IdleForgeBot.ANSWER_WAIT },
+                    p.at("connection").zipWithNext().all { (a, b) -> b - a >= IdleForgeBot.CONNECTION_TAP_EVERY },
                     "in sight for $clear ms, spinner $spinner ms, storage full $full, look every $every s", p)
             }
         }
@@ -428,7 +428,7 @@ class ForgeWaitsTest {
             val p = play(g, goal = finished("tap_close"))
             val each = p.at("tap_close").chunked(lost + 1)
             report.check(p.reason == StopReason.USER && p.fine() && each.size == popups && each.all { it.size == lost + 1 && apart(it) } &&
-                each.zipWithNext().all { (a, b) -> b.first() - a.last() < IdleForgeBot.ANSWER_WAIT },
+                each.zipWithNext().all { (a, b) -> b.first() - a.last() < IdleForgeBot.ANSWER_WAIT + 1_000L },
                 "$dark between, $lost taps lost on each, at the start $atTheStart", p)
         }
         report.close(12)
@@ -631,7 +631,7 @@ class ForgeWaitsTest {
             val gone = FakeForge(wide = wide).also(hideOnceAt(1_000, how.screen, FOR_GOOD))
             val q = play(gone)
             report.check(q.reason == how.reason && q.fine() && q.g.clock.t - gone.hiddenAt!! in how.limit until how.limit + LATE &&
-                q.at("connection").size == (if (how.screen == "connection") 12 else 0) && apart(q.at("connection")) &&
+                q.at("connection").size == (if (how.screen == "connection") 12 else 0) && apart(q.at("connection"), IdleForgeBot.CONNECTION_TAP_EVERY) &&
                 (how.reason != StopReason.FORGE_UNKNOWN_SCREEN || q.bot.stopArgs == listOf("${how.limit / 1000}")), "${how.name} for good", q)
         }
         report.close(16)

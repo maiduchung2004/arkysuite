@@ -46,7 +46,7 @@ class LabyrinthFuzzTest {
             if (name == TapTable.AUTO && tap.scene.screen == LabyrinthScreen.EXPLORE && tap.picture.auto != leaving) fault("Auto switched the wrong way")
             if (name == TapTable.START) {
                 if (starts == 0) startedTeam = tap.picture.team
-                else if (tap.picture.team != startedTeam || tap.at - startedAt < 5_000) fault("Start again")
+                else if (tap.picture.team != startedTeam || tap.at - startedAt < LabyrinthBot.ANSWER_WAIT) fault("Start again")
                 if (++starts > 3) fault("fourth Start")
                 startedAt = tap.at
             }

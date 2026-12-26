@@ -173,11 +173,12 @@ BTN_LIT_MEAN, BTN_LIT_SAT, BTN_LIT_WHITE = 140, 45, 60
 BTN_OFF_MEAN, BTN_OFF_SAT = 175, 30
 
 TAPS = 3
-ANSWER_WAIT = 5.0
+ANSWER_WAIT = 3.0
 COVERED_WAIT = 15.0
 STILL_WAIT = 30.0
 UNKNOWN_WAIT = 60.0
 CONNECTION_WAIT = 60.0
+CONNECTION_TAP_EVERY = 5.0
 LOSS_REST = 1.0
 POPUP_AWAY = 1.0
 CLOSE_WORDS = 1.0
@@ -1224,9 +1225,9 @@ class ForgeBot(RunLog):
         since, tapped = self._frame_at, None
         if self.loss_open:
             since, tapped, away = self._lost_since, self._lost_tapped, self._lost_back
-        sent, message_shows, tries, most = False, True, 0, int(CONNECTION_WAIT / ANSWER_WAIT)
+        sent, message_shows, tries, most = False, True, 0, int(CONNECTION_WAIT / CONNECTION_TAP_EVERY)
         while True:
-            due = message_shows and (tapped is None or self.game_time() - tapped >= ANSWER_WAIT)
+            due = message_shows and (tapped is None or self.game_time() - tapped >= CONNECTION_TAP_EVERY)
             if due:
                 if sent:
                     self.no_answer('reconnect', tries, most=most)

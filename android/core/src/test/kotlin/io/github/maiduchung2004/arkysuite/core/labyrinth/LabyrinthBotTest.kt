@@ -675,7 +675,7 @@ class LabyrinthBotTest {
         val frozen = fake { frozen = setOf(LabyrinthScreen.CLEAR) }
         play(frozen).ends(StopReason.LABY_CLEAR_STUCK)
         val taps = frozen.tapsOn(LabyrinthScreen.CLEAR).map { it.at }
-        assertTrue(taps.zipWithNext { a, b -> b - a }.all { it in 5_000..5_300 })
+        assertTrue(taps.zipWithNext { a, b -> b - a }.all { it in 3_000..3_300 })
         assertTrue(taps.first() - frozen.tapsOn(LabyrinthScreen.POPUP).last().at >= 2_100)
     }
 

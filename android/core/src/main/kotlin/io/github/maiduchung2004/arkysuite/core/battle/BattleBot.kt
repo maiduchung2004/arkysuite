@@ -98,7 +98,6 @@ class BattleBot(
     private var popupTappedAt = -POPUP_BLINK
     private var lastScreen: Any? = "start"
     private var reconnectedAt: Long? = null
-    private var nextStageTaps = 0
     private var inBattle = false
     private var purchaseUnproven = false
     private var stopCause = ""
@@ -120,8 +119,6 @@ class BattleBot(
     private class PopupLeft : Exception("popup left")
 
     private class SeenPopup(val at: Pair<Int, Int>, val since: Long, val from: Long, var seen: Long)
-
-    private enum class NextStage { CHOSEN, LOOK_AGAIN, LAST }
 
     private enum class BuyAnswer { PROVEN, STILL_OFFERED, NOT_PROVEN }
 
@@ -481,7 +478,7 @@ class BattleBot(
     }
 
     private fun reconnect(img: Img): Boolean {
-        if (reconnectedAt?.let { now() - it < ANSWER_WAIT } == true) return true
+        if (reconnectedAt?.let { now() - it < CONNECTION_TAP_EVERY } == true) return true
         val point = BattleLayout.forWidth(img.width).ptC(BattleLayout.CONNECTION_TAP)
         if (!click(point, vision::isConnectionError, "Reconnect")) return false
         reconnectedAt = now()
@@ -652,37 +649,6 @@ class BattleBot(
 
     private fun isAnotherStage(img: Img, entered: ShortArray?): Boolean =
         entered != null && vision.meanAbsDiff(vision.stageTitleGray(img), entered) > BattleLayout.STAGE_CHANGED_DIFF
-
-    private fun selectNextStage(img: Img): NextStage {
-        val l = BattleLayout.forWidth(img.width)
-        val before = vision.stageTitleGray(img)
-        val isStage = { im: Img -> isScreen(im, BattleScreen.STAGE) }
-        settle(BattleScreen.STAGE)
-        val nextPt = l.ptL(BattleLayout.NEXT_STAGE_BTN)
-        while (nextStageTaps < TAPS) {
-            val attempt = "${nextStageTaps + 1}/$TAPS"
-            if (!click(nextPt, isStage, "Next stage", spread = BattleLayout.NEXT_STAGE_SPREAD, attempt = attempt)) {
-                return NextStage.LOOK_AGAIN
-            }
-            nextStageTaps++
-            var hasLeft = false
-            val answer = waitFor(ANSWER_WAIT) { im ->
-                hasLeft = !isStage(im)
-                hasLeft || isAnotherStage(im, before)
-            }
-            if (hasLeft) {
-                lastScreen = "left"
-                return NextStage.LOOK_AGAIN
-            }
-            if (answer != null) {
-                trace.took("Next stage", attempt)
-                nap(NEXT_STAGE_REST)
-                return NextStage.CHOSEN
-            }
-            trace.noAnswer("Next stage", ANSWER_WAIT, attempt)
-        }
-        return NextStage.LAST
-    }
 
     private fun enterStage(point: Pair<Int, Int>, seen: ShortArray): ShortArray {
         var entered = seen
@@ -878,7 +844,6 @@ class BattleBot(
                 }
                 if (storyMode && s == BattleScreen.STAGE && !needNext && stageEntered && storySkipped) {
                     needNext = true
-                    nextStageTaps = 0
                     stageEntered = false
                     storySkipped = false
                 }
@@ -902,24 +867,14 @@ class BattleBot(
                     BattleScreen.STAGE -> {
                         var stage = img
                         if (storyMode && needNext) {
-                            var movedOn = isAnotherStage(stage, enteredStage)
-                            if (movedOn || enteredStage == null) {
-                                nap(TITLE_AGAIN)
-                                stage = grab()
-                                if (!isScreen(stage, BattleScreen.STAGE)) continue
-                                movedOn = isAnotherStage(stage, enteredStage)
-                            }
-                            if (!movedOn) {
-                                if (enteredStage == null) enteredStage = vision.stageTitleGray(stage)
-                                when (selectNextStage(stage)) {
-                                    NextStage.CHOSEN -> {}
-                                    NextStage.LOOK_AGAIN -> continue
-                                    NextStage.LAST -> throw Finished(StopReason.BATTLE_DONE)
-                                }
+                            nap(TITLE_AGAIN)
+                            stage = grab()
+                            if (!isScreen(stage, BattleScreen.STAGE)) continue
+                            if (enteredStage != null && !isAnotherStage(stage, enteredStage)) {
+                                throw Finished(StopReason.BATTLE_DONE)
                             }
                             needNext = false
                             log("log_battle_next_stage", level = Level.STEP)
-                            if (!movedOn) continue
                         }
                         val readyPt = l.ptR(BattleLayout.STAGE_READY)
                         if (storyMode) enteredStage = enterStage(readyPt, vision.stageTitleGray(stage))
@@ -945,7 +900,6 @@ class BattleBot(
                     runsDone++
                     if (storyMode) {
                         needNext = true
-                        nextStageTaps = 0
                         stageEntered = false
                         storySkipped = false
                     }
@@ -1059,16 +1013,22 @@ class BattleBot(
         const val SETTLE_SEEN = 300L
         const val SETTLE_POPUP = 600L
         const val SETTLE_BUY = 300L
-        val SETTLE_MS: Map<BattleScreen, Long> = mapOf(BattleScreen.RESULT to 1_000L)
+        val SETTLE_MS: Map<BattleScreen, Long> = mapOf(
+            BattleScreen.RESULT to 1_000L,
+            BattleScreen.SKIP to SETTLE_DEFAULT,
+            BattleScreen.STORY_SKIP to SETTLE_DEFAULT,
+        )
         const val POPUP_MOVED = 6
         const val POPUP_BLINK = 1_000L
-        const val ANSWER_WAIT = 5_000L
+        const val ANSWER_WAIT = 3_000L
         const val TAPS = 3
         const val GONE_HOLD = 600L
         val GONE_HOLD_MS: Map<BattleScreen, Long> = mapOf(
             BattleScreen.READY to 1_000L,
             BattleScreen.STORY_TEAM to 1_500L,
             BattleScreen.RESULT to 800L,
+            BattleScreen.SKIP to 300L,
+            BattleScreen.STORY_SKIP to 300L,
         )
         const val STORY_TEAM_LEFT_HOLD = 2_000L
         const val TEAM_AGAIN = 250L
@@ -1076,13 +1036,13 @@ class BattleBot(
         const val TITLE_AGAIN = 250L
         const val TITLE_DOUBTS = 3
         const val CLEAR_FIRST = 350L
-        const val NEXT_STAGE_REST = 350L
         const val LOOP_SLEEP = 100L
         const val BATTLE_SLEEP = 800L
         const val UNKNOWN_LIMIT = 60_000L
         const val STATIC_LIMIT = 30_000L
         const val COVERED_LIMIT = 15_000L
         const val CONNECTION_WAIT = 60_000L
+        const val CONNECTION_TAP_EVERY = 5_000L
 
         const val POINTER_STILL = 1_000L
         const val POINTER_TIMEOUT = 10_000L

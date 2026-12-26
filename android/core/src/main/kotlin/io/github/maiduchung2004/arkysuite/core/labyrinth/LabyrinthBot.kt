@@ -330,7 +330,7 @@ class LabyrinthBot(
         open?.message(at)
         if (shown < LOOP_SLEEP) return
         if (open != null && at - open.since > CONNECTION_WAIT) throw noConnection(img)
-        if (open == null || at - open.tappedAt >= ANSWER_WAIT) {
+        if (open == null || at - open.tappedAt >= CONNECTION_TAP_EVERY) {
             if (!tapMessage()) {
                 messageSince = null
                 return
@@ -1649,7 +1649,8 @@ class LabyrinthBot(
         const val SETTLE_RESULT = 1_000L
         const val SETTLE_POPUP = 600L
         const val SETTLE_CAMP = 400L
-        const val ANSWER_WAIT = 5_000L
+        const val ANSWER_WAIT = 3_000L
+        const val CONNECTION_TAP_EVERY = 5_000L
         const val TAPS = 3
         const val COVERED_LIMIT = 15_000L
         const val GONE_HOLD = 750L

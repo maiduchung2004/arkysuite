@@ -151,7 +151,7 @@ class LastTapGame(LagGame):
         super().tap(x, y)
         if name == self.name and len(self.at(name)) == self.nth:
             answer = (self.state, self.then[0] - self.clock.now, self.then[1]) if self.then else self.state
-            self.show(before, 0.5, (self.cover, self.secs, (before, 3.0, answer)))
+            self.show(before, 0.5, (self.cover, self.secs, (before, laby.ANSWER_WAIT - 1.0, answer)))
 
 
 class CampGame(BlinkGame):
@@ -235,7 +235,7 @@ class RepeatedTapTests(WaitCase):
     def test_a_screen_that_leaves_late_after_the_last_tap_is_a_success(self):
         for name, (game_args, settings, _) in SITES.items():
             _, normal, _, _ = play(game_args, settings)
-            for late in (3.0, 4.7):
+            for late in (1.5, laby.ANSWER_WAIT - 0.3):
                 with self.subTest(button=name, late=late):
                     game, bot, _, _ = play(game_args, settings, ignored={name: 2}, late={name: late})
                     self.assert_same_end(game, bot, normal)
@@ -244,7 +244,7 @@ class RepeatedTapTests(WaitCase):
         for name, (game_args, settings, _) in SITES.items():
             usual, _, _, _ = play(game_args, settings)
             with self.subTest(button=name):
-                game, _, _, _ = play(game_args, settings, late={name: 4.4})
+                game, _, _, _ = play(game_args, settings, late={name: laby.ANSWER_WAIT - 0.6})
                 self.assertEqual(game.forbidden, [])
                 self.assertEqual(len(game.at(name)), len(usual.at(name)))
 
@@ -255,7 +255,7 @@ class RepeatedTapTests(WaitCase):
         self.assertLess(min(at for _, at in game.presses if at > confirmed) - confirmed, 1.2)
 
     def test_select_team_that_leaves_through_an_unknown_picture_is_a_success(self):
-        for late in (1.9, 4.95):
+        for late in (1.9, laby.ANSWER_WAIT - 0.05):
             with self.subTest(late=late):
                 game = LagGame(Clock())
                 game.tap_area_select = lambda x, y, st: game.show(st, late, (DARK, 1.5, TEAM))
@@ -371,7 +371,7 @@ def blink(name, every, gap, change, lost=NEVER):
 
 
 class BlinkingButtonTests(WaitCase):
-    LATEST = 3.0
+    LATEST = 3.8
 
     def assert_5_seconds_or_a_little_more(self, times):
         for a, b in zip(times, times[1:]):
@@ -507,7 +507,7 @@ class LastTapTests(WaitCase):
 class LostConnectionTests(WaitCase):
     def test_a_dead_connection_that_shows_the_game_after_every_tap_stops_after_60_seconds(self):
         for name in ('Clear Portal', 'Direction', 'CLEAR', 'Result'):
-            for shows in (0.5, 2.0, 5.0, 8.0, 13.0):
+            for shows in (0.5, 2.0, 5.0, 8.0):
                 with self.subTest(button=name, shows=shows):
                     game_args, settings, _ = SITES[name]
                     game = DeadGame(Clock(), name, shows, **game_args)
@@ -517,7 +517,7 @@ class LostConnectionTests(WaitCase):
                     self.assertGreaterEqual(took, laby.CONNECTION_WAIT)
                     self.assertLess(took, laby.CONNECTION_WAIT + shows + 2 * SLACK)
                     self.assertGreaterEqual(min(b - a for a, b in zip(game.at('Reconnect'), game.at('Reconnect')[1:])),
-                                            laby.ANSWER_WAIT)
+                                            laby.CONNECTION_TAP_EVERY)
 
     def test_time_under_the_spinner_does_not_end_the_loss(self):
         corridor = {'screen': 'explore', 'compass': set(), 'morale': 40}
@@ -566,7 +566,7 @@ class LostConnectionTests(WaitCase):
                 taps = game.at('Reconnect')
                 self.assertEqual(len(taps), 10)
                 self.assertLess(taps[0] - game.at(name)[0], 1.0)
-                self.assert_apart(taps)
+                self.assert_apart(taps, laby.CONNECTION_TAP_EVERY)
                 self.assertTrue(logged(logs, 'log_reconnected'))
 
     def test_a_connection_that_stays_lost_stops_after_60_seconds(self):
@@ -618,7 +618,7 @@ class LostConnectionTests(WaitCase):
         taps = game.at('Reconnect')
         self.assertEqual(len(taps), 2)
         self.assertLess(taps[0] - game.at('Start')[0], 2.0 + TOO_SHORT_TO_TAP + 2.0 + SLACK)
-        self.assert_apart(taps)
+        self.assert_apart(taps, laby.CONNECTION_TAP_EVERY)
 
     def test_after_the_message_a_moving_battle_goes_on_and_a_still_one_stops_after_30_seconds(self):
         moving = dict(DARK, animate=True)
@@ -736,7 +736,7 @@ class StartTests(WaitCase):
         self.assertEqual(len(game.at('Start')), 1)
 
     def test_a_bright_team_setup_that_loads_late_gets_one_tap(self):
-        for secs in (0.5, 3.2, 4.7):
+        for secs in (0.5, 1.8, laby.ANSWER_WAIT - 0.3):
             with self.subTest(secs=secs):
                 game, bot, _, _ = play(meanwhile=('Start', 1, TEAM, secs), after_cover=STORY)
                 self.assertEqual(bot.outcome, 'done', bot.result)
@@ -752,7 +752,7 @@ class StartTests(WaitCase):
         class StopWindow(FakeWindow):
             def capture(self):
                 taps = self.game.at(self.name)
-                if taps and self.game.clock.now - taps[0] > 4.0:
+                if taps and self.game.clock.now - taps[0] > laby.ANSWER_WAIT - 1.0:
                     self.game.bot._stop.set()
                 return super().capture()
 
@@ -774,9 +774,9 @@ class StartTests(WaitCase):
         class HiddenWindow(FakeWindow):
             def minimized(self):
                 taps = self.game.at('Start')
-                return bool(taps) and 2.0 <= self.game.clock.now - taps[0] < 80.0
+                return bool(taps) and 1.0 <= self.game.clock.now - taps[0] < 80.0
 
-        game, bot, _, _ = play(window=HiddenWindow, meanwhile=('Start', 1, TEAM, 82.0), after_cover=STORY)
+        game, bot, _, _ = play(window=HiddenWindow, meanwhile=('Start', 1, TEAM, 80.5), after_cover=STORY)
         self.assertEqual(bot.outcome, 'done', bot.result)
         self.assertEqual(len(game.at('Start')), 1)
 

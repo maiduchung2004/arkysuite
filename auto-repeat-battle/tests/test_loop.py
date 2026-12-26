@@ -143,7 +143,7 @@ class FakeWindow:
         raw = (bx, by)
         known = ([arb.PE_BUY, arb.PE_CANCEL, arb.PE_LEIF_OPTION] if self.state == 'energy_popup'
                  else [arb.TRY_AGAIN, arb.LEAVE_BTN] if self.state == 'try_again'
-                 else [arb.STAGE_READY, arb.NEXT_STAGE_BTN] if self.state == 'stage'
+                 else [arb.STAGE_READY] if self.state == 'stage'
                  else [BUTTONS[self.state][0]] if self.state in BUTTONS else [])
         tol = {'quick': arb.QUICK_SPREAD, 'story': arb.STORY_SPREAD,
                'friendly_dir': arb.FRIENDLY_DIR_SPREAD, 'clear_portal': arb.FRIENDLY_DIR_SPREAD}.get(
@@ -164,11 +164,6 @@ class FakeWindow:
             return
         if self.state == 'try_again' and (bx, by) == arb.LEAVE_BTN:
             self.state = 'stage'
-            return
-        if self.state == 'stage' and (bx, by) == arb.NEXT_STAGE_BTN:
-            if getattr(self, 'stage_idx', 0) + 1 < len(getattr(self, 'stage_frames', ())):
-                self.stage_idx += 1
-                FRAMES['stage'] = self.stage_frames[self.stage_idx]
             return
         point, nxt = BUTTONS[self.state]
         assert (bx, by) == point, f'{self.state}: bấm {(bx, by)} thay vì {point}'
@@ -193,6 +188,9 @@ class FakeWindow:
             self.state, self.quick = 'quick', False
             return
         if self.state == 'stage':
+            if getattr(self, 'stage_idx', 0) + 1 < len(getattr(self, 'stage_frames', ())):
+                self.stage_idx += 1
+                FRAMES['stage'] = self.stage_frames[self.stage_idx]
             if getattr(self, 'view_story', False):
                 self.view_story = False
                 self.state = 'story'
@@ -619,10 +617,9 @@ def main():
         win.stage_frames, win.stage_idx = [orig_stage, stage2], 0
         bot, logs = run(win, runs=2, mode='story')
         used_leave = ('try_again', arb.LEAVE_BTN) in win.clicks
-        used_next = ('stage', arb.NEXT_STAGE_BTN) in win.clicks
         no_try_again = ('try_again', arb.TRY_AGAIN) not in win.clicks
-        good = bot.result == 'Đã qua 2 bàn.' and used_leave and used_next and no_try_again and win.stage_idx == 1
-        print('OK  ' if good else 'FAIL', 'Cốt truyện (2 bàn):', bot.result, f'leave={used_leave} next={used_next}')
+        good = bot.result == 'Đã qua 2 bàn.' and used_leave and no_try_again and win.stage_idx == 1
+        print('OK  ' if good else 'FAIL', 'Cốt truyện (2 bàn):', bot.result, f'leave={used_leave}')
         ok &= good
 
         FRAMES['stage'] = orig_stage

@@ -87,8 +87,6 @@ SUPPORTER_READY_HEART_REGION = (565, 137, 665, 230)
 STAGE_READY_REGION = (765, 457, BASE_W, BASE_H)
 STAGE_ICONS_REGION = (586, 452, 766, BASE_H)
 STAGE_READY = (843, 497)
-NEXT_STAGE_BTN = (41, 249)
-NEXT_STAGE_SPREAD = (12, 12)
 STAGE_TITLE_REGION = (66, 154, 243, 197)
 STAGE_CHANGED_DIFF = 8.0
 STAGE_TITLE_DOUBTS = 3
@@ -128,21 +126,21 @@ FRIENDLY_DIR_THRESHOLD = 0.72
 FRIENDLY_DIR_RED_PX = 20
 FRIENDLY_DIR_SPREAD = (12, 12)
 CONNECTION_WAIT = 60.0
+CONNECTION_TAP_EVERY = 5.0
 
 SCREEN_THRESHOLD = 0.75
 ICON_THRESHOLD = 0.80
 COVERED_BRIGHT = 0.7
 BORDER_ON = 140
-ANSWER_WAIT = 5.0
+ANSWER_WAIT = 3.0
 TAPS = 3
 SETTLE = {'result': 0.8}
 SETTLE_RESULT_TO_STAGE = 1.0
 SETTLE_DEFAULT = 0.08
 GONE_HOLD = 0.6
-GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8}
+GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8, 'skip': 0.3, 'story_skip': 0.3}
 STORY_TEAM_LEFT_HOLD = 2.0
 CLEAR_FIRST = 0.35
-NEXT_STAGE_REST = 0.35
 POPUP_MOVED = 6
 LOOP_SLEEP = 0.1
 BATTLE_SLEEP = 0.8
@@ -196,12 +194,6 @@ class Finished(RunEnd):
 
 class PopupLeft(Exception):
     pass
-
-
-class NextStage(Enum):
-    CHOSEN = 'chosen'
-    LOOK_AGAIN = 'look_again'
-    LAST = 'last'
 
 
 class BuyAnswer(Enum):
@@ -283,7 +275,18 @@ class Vision(VisionMixin):
             self.t[name] = img
         self.g_dir = {k: cv2.cvtColor(self.t[f'dir_{k.lower()}'], cv2.COLOR_BGR2GRAY) for k in FRIENDLY_DIR_REGIONS}
         self._tmean = {k: max(1.0, float(v.mean())) for k, v in self.t.items()}
+        self._tmean_g_sq = max(1.0, float(self.t['start_quest_btn'][:, :, 1].mean()))
         self.battle_auto_icon = WhiteIcon(self.t['battle_auto_off'])
+
+    def _locate(self, img, name, region):
+        score, bright, (x, y, tw, th) = super()._locate(img, name, region)
+        if name == 'start_quest_btn':
+            # Normal Story stages use a darker green Start Quest button; compare its green channel so dimmed orange stays covered.
+            patch = img[y:y + th, x:x + tw]
+            g_mean = float(patch[:, :, 1].mean())
+            if g_mean > float(patch[:, :, 2].mean()):
+                bright = g_mean / self._tmean_g_sq
+        return score, bright, (x, y, tw, th)
 
     def ready_state(self, img):
         """'ready': Ready screen uncovered; 'covered': Ready dimmed by a popup or wait spinner; None: another screen."""
@@ -700,7 +703,6 @@ class RepeatBot(RunLog):
         self._recent = self._diag_buf.recent
         self._slow_logged_at = 0.0
         self._reconnected_at = None
-        self._next_stage_taps = 0
         self._last_check = None
         self._purchase_unproven = False
         os.makedirs(LOGS, exist_ok=True)
@@ -1083,7 +1085,7 @@ class RepeatBot(RunLog):
         return False
 
     def reconnect(self, img):
-        if self._reconnected_at is None or time.time() - self._reconnected_at >= ANSWER_WAIT:
+        if self._reconnected_at is None or time.time() - self._reconnected_at >= CONNECTION_TAP_EVERY:
             if self._tapped == 'Reconnect':
                 self._no_answer('Reconnect')
                 self._tapped = None
@@ -1265,27 +1267,6 @@ class RepeatBot(RunLog):
             self._no_answer('Tap to close', tap)
         raise BotError(t('err_popup_stuck') + t('image', path=self.save_debug(self.grab(), 'popup_stuck')), 'err_popup_stuck')
 
-    def select_next_stage(self, img):
-        """Returns LAST if the title never changes after TAPS taps (no newer stage in the chapter), LOOK_AGAIN if the
-        screen left before a new title showed."""
-        before = stage_title_gray(img)
-        is_stage = lambda im: self.vision.is_screen(im, 'stage')
-        self.pause(SETTLE_DEFAULT)
-        next_pt = self._pt(NEXT_STAGE_BTN, 'L', img)
-        while self._next_stage_taps < TAPS:
-            if not self.click(next_pt, is_stage, 'Next stage', spread=NEXT_STAGE_SPREAD, nth=self._next_stage_taps + 1):
-                return NextStage.LOOK_AGAIN
-            self._next_stage_taps += 1
-            img = self.wait_for(lambda im: not is_stage(im) or stage_changed(stage_title_gray(im), before), ANSWER_WAIT)
-            if img is not None:
-                if not is_stage(img):
-                    return NextStage.LOOK_AGAIN
-                self._answered(lambda: f'stage title diff={stage_diff(stage_title_gray(img), before):.1f} limit={STAGE_CHANGED_DIFF}')
-                self._stop.wait(NEXT_STAGE_REST)
-                return NextStage.CHOSEN
-            self._no_answer('Next stage', self._next_stage_taps)
-        return NextStage.LAST
-
     def enter_stage(self, img):
         """Taps Ready once the title matches on two frames in a row (after STAGE_TITLE_DOUBTS mismatches, taps anyway).
         Returns the title on the frame allowed to tap; if the screen leaves first, the title on the first frame
@@ -1461,7 +1442,6 @@ class RepeatBot(RunLog):
                                    + t('image', path=self.save_debug(img, 'defeat')), 'err_defeat')
                 if story_mode and s == 'stage' and not need_next and stage_entered and story_skipped:
                     need_next, stage_entered, story_skipped = True, False, False
-                    self._next_stage_taps = 0
                 self._end_if_done()
                 if self.pause_point():
                     ref, still_since, known_at = None, time.time(), time.time()
@@ -1479,28 +1459,18 @@ class RepeatBot(RunLog):
                         self.act(self._pt(TRY_AGAIN, 'R', img), 'try_again', 'Try again')
                 elif s == 'stage':
                     if story_mode and need_next:
-                        moved_on = entered_stage is not None and stage_changed(stage_title_gray(img), entered_stage)
-                        if moved_on or entered_stage is None:
-                            self._stop.wait(LOOK_AGAIN)
-                            img = self.grab()
-                            if not v.is_screen(img, 'stage'):
-                                continue
-                            moved_on = moved_on and stage_changed(stage_title_gray(img), entered_stage)
-                        if not moved_on:
-                            if entered_stage is None:
-                                entered_stage = stage_title_gray(img)
-                            chosen = self.select_next_stage(img)
-                            if chosen is NextStage.LOOK_AGAIN:
-                                continue
-                            if chosen is NextStage.LAST:
+                        self._stop.wait(LOOK_AGAIN)
+                        img = self.grab()
+                        if not v.is_screen(img, 'stage'):
+                            continue
+                        if entered_stage is not None:
+                            diff = stage_diff(stage_title_gray(img), entered_stage)
+                            if diff <= STAGE_CHANGED_DIFF:
+                                self.trace(lambda: f'stage title unchanged: diff={diff:.1f} limit={STAGE_CHANGED_DIFF}')
                                 raise Finished(t('done_story_end', runs=self.runs_done), 'done_story_end')
-                        else:
-                            self.trace(lambda: f'the game chose the next stage: title diff='
-                                               f'{stage_diff(stage_title_gray(img), entered_stage):.1f} limit={STAGE_CHANGED_DIFF}')
+                            self.trace(lambda: f'the game chose the next stage: title diff={diff:.1f} limit={STAGE_CHANGED_DIFF}')
                         need_next = False
                         self.step(t('log_next_stage'))
-                        if not moved_on:
-                            continue
                     if story_mode:
                         entered_stage = self.enter_stage(img)
                     else:
@@ -1520,7 +1490,6 @@ class RepeatBot(RunLog):
                     self.runs_done += 1
                     if story_mode:
                         need_next, stage_entered, story_skipped = True, False, False
-                        self._next_stage_taps = 0
                     self.log(t('log_won', n=self.runs_done, total=self.total_text(),
                                secs=f'{time.time() - battle_started:.0f}'))
                     self.on_update(self)
@@ -1820,6 +1789,12 @@ def selftest():
     else:
         checks['no pet: ready'] = v.screen(no_pet) == 'ready' and v.is_screen(no_pet, 'ready')
         checks['no pet: ready_state'] = v.ready_state(no_pet) == 'ready'
+    green_sq = load('epic_seven_1.0.1053', 'ready_start_quest_story_green_960x540.png')
+    if green_sq is None:
+        print('  skipped: ready_start_quest_story_green_960x540.png is missing')
+    else:
+        checks['green start quest: ready'] = v.screen(green_sq) == 'ready' and v.is_screen(green_sq, 'ready')
+        checks['green start quest: ready_state'] = v.ready_state(green_sq) == 'ready'
     for fname in ('stage_info_story_scroll_cleared_960x540.png', 'stage_info_story_scroll_uncleared_960x540.png'):
         checks[f'view story ({fname[:31]}): stage'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'stage'
     for fname in ('friendly_stage_junction_3way_960x540.png', 'friendly_stage_junction_4way_960x540.png'):
