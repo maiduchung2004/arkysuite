@@ -391,7 +391,7 @@ class MainActivity : AppCompatActivity() {
             typeface = Ui.medium
             val inset = Ui.dp(this@MainActivity, 10f)
             background = InsetDrawable(GradientDrawable().apply {
-                cornerRadius = Ui.dp(this@MainActivity, 8f).toFloat()
+                cornerRadius = Ui.PILL
                 setStroke(Ui.dp(this@MainActivity, 1f), Ui.color(this@MainActivity, R.color.arky_on_accent))
             }, 0, inset, 0, inset)
             setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 4f) + inset,
@@ -491,7 +491,7 @@ class MainActivity : AppCompatActivity() {
         drawer.addView(root, DrawerLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT))
         val sheet = ScrollView(this).apply {
-            val r = Ui.dp(this@MainActivity, 16f).toFloat()
+            val r = Ui.corner(this@MainActivity, R.dimen.corner_drawer)
             background = GradientDrawable().apply {
                 cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
                 setColor(Ui.color(this@MainActivity, R.color.arky_card))
@@ -572,7 +572,7 @@ class MainActivity : AppCompatActivity() {
             setPadding(Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 8f),
                 Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 8f))
             val pill = { color: Int -> GradientDrawable().apply {
-                cornerRadius = Ui.dp(this@MainActivity, 28f).toFloat()
+                cornerRadius = Ui.PILL
                 setColor(color)
             } }
             background = RippleDrawable(ColorStateList.valueOf(Ui.color(this@MainActivity, R.color.arky_border)),
@@ -971,9 +971,7 @@ class MainActivity : AppCompatActivity() {
             draftPages.addDraftTab()
             return
         }
-        val start = Ui.button(this, getString(R.string.btn_start_overlay)) { onStartTapped() }
-        start.minHeight = Ui.dp(this, 52f)
-        start.textSize = 16f
+        val start = Ui.mainButton(this, getString(R.string.btn_start_overlay)) { onStartTapped() }
         contentCol.addView(start, Ui.matchWrap(Ui.dp(this, 8f)))
         overlayNote = if (!OverlayService.panelAttached || OverlayService.closing) null else Ui.note(this, getString(R.string.overlay_running)).apply {
             setTextColor(Ui.color(this@MainActivity, R.color.ok_green))

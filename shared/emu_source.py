@@ -148,7 +148,7 @@ class EmulatorSource:
         self.steam_adv = self.emu_adv = self.emu_restore = None
 
     def build_game_card(self, sec):
-        track = ttk.Frame(sec, style='SegTrack.TFrame', padding=self.skin.px(2))
+        track = self.skin.segments(sec)
         track.pack(anchor='w', pady=(0, 6))
         self.source_btns = []
         for value, key in (('steam', 'src_steam'), ('emulator', 'src_emulator')):

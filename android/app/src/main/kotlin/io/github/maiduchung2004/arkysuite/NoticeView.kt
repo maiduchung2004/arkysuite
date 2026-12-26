@@ -93,7 +93,7 @@ internal class NoticeStrip(private val a: MainActivity, bars: Int) {
         typeface = Ui.medium
         val inset = Ui.dp(a, 10f)
         background = InsetDrawable(GradientDrawable().apply {
-            cornerRadius = Ui.dp(a, 8f).toFloat()
+            cornerRadius = Ui.PILL
             setStroke(Ui.dp(a, 1f), Ui.color(a, R.color.arky_fg))
         }, 0, inset, 0, inset)
         val side = Ui.dp(a, 24f)

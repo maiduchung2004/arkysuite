@@ -83,6 +83,8 @@ class UiStyleTest(unittest.TestCase):
         """Window as at `scale` % display scaling: sets both the Tk scaling and the default font of the entry."""
         root = tk.Tk()
         self.addCleanup(root.destroy)
+        # Tk keeps the scaling for every later window of this process.
+        self.addCleanup(root.tk.call, 'tk', 'scaling', root.tk.call('tk', 'scaling'))
         root.tk.call('tk', 'scaling', 96 / 72 * scale / 100)
         for name in ('TkTextFont', 'TkDefaultFont'):
             tkfont.nametofont(name, root).configure(size=-round(12 * scale / 100))
@@ -160,6 +162,52 @@ class UiStyleTest(unittest.TestCase):
         entry.event_generate('<FocusIn>')
         root.update()
         self.assertFalse(hint.hint.winfo_ismapped())
+
+    def test_buttons_keep_their_corner_at_every_height(self):
+        """An image smaller than its two borders hangs Tk, and a radius over half the height cuts the corners."""
+        for scale in SCALES:
+            self.open('dark', scale)
+            c, radii = self.colors, self.skin.button_radii()
+            names = {f'{name}TButton': radii[name] for name in self.skin.BUTTONS}
+            for style, r in names.items():
+                button = ttk.Button(self.card, text='Start game', style=style)
+                if style == 'Picture.TButton':
+                    size = self.skin.px(ui_style.PICTURE_ICON)
+                    picture = tk.PhotoImage(master=self.card, width=size, height=size)
+                    button.configure(image=picture, compound='left')
+                button.pack(pady=4)
+                self.card.winfo_toplevel().update()
+                with self.subTest(scale=scale, style=style):
+                    half = button.winfo_height() // 2
+                    self.assertEqual(r, self.skin.px(ui_style.CORNERS['action' if style.startswith('Big.') else 'control']))
+                    self.assertLess(r, half)
+                    image = pixels(button)
+                    back = str(self.skin.style.lookup(style, 'background'))
+                    corner = [('#%02x%02x%02x' % tuple(image[y, x])) for y in (0, -1) for x in (0, -1)]
+                    self.assertEqual(corner, [back] * 4)
+                    self.assertNotEqual('#%02x%02x%02x' % tuple(image[r, 1]), back)
+            with self.subTest(scale=scale, style='Icon.TButton'):
+                icon = ttk.Button(self.card, image=self.skin.images['icon_bug'], style='Icon.TButton')
+                self.assertLess(radii['Icon.'], min(icon.winfo_reqheight(), icon.winfo_reqwidth()) // 2)
+            none = self.skin.images['none']
+            self.assertGreater(min(none.width(), none.height()), 2 * max(radii.values()))
+            self.assertEqual(self.image_color('Accent.btn', 100, 8), c['gold'])
+
+    def test_joined_choice_keeps_the_round_corners_of_its_track(self):
+        for scale in SCALES:
+            root = self.open('dark', scale)
+            track = self.skin.segments(self.card)
+            track.pack()
+            half = ttk.Radiobutton(track, text='Emulator', style='Seg.TRadiobutton')
+            half.pack()
+            root.update()
+            r, shown = self.skin.px(ui_style.CORNERS['control']), pixels(track)
+            track.configure(width=track.winfo_width(), height=track.winfo_height())
+            track.pack_propagate(False)
+            half.pack_forget()
+            root.update()
+            with self.subTest(scale=scale):
+                np.testing.assert_allclose(shown[:r, :r].astype(int), pixels(track)[:r, :r], atol=8)
 
     def test_unticked_borders_match_number_field(self):
         for theme in THEMES:

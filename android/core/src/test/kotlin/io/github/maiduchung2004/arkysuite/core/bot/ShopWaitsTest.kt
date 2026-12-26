@@ -102,6 +102,35 @@ class ShopWaitsTest {
         }
     }
 
+    @Test fun confirmWaitsForThePopupToFinishOpening() {
+        for (place in listOf(Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) {
+            val opening: (Run) -> Unit = { r ->
+                val before = r.g.onTap
+                r.g.onTap = { t ->
+                    before(t)
+                    if (t.name == "buy_row" || t.name == "refresh") {
+                        cover(r, "covered", true)
+                        r.g.after(250) { cover(r, "covered", false) }
+                    }
+                }
+            }
+            val r = Run(place, 1, prepare = opening)
+            val opened = r.g.taps.first { it.name == "buy_row" || it.name == "refresh" }.at
+            assertEquals(r.toString(), 2, r.at.size)
+            assertTrue(r.toString(), r.at.first() - opened >= ShopBot.CONFIRM_AFTER_SEEN)
+            assertFalse(r.toString(), "confirm_reference" in r.g.diagTags)
+        }
+    }
+
+    @Test fun theReferenceIsKeptWhenTheButtonStopsMatching() {
+        for (place in listOf(Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) {
+            val r = Run(place, 99, { run -> run.g.after(400) { cover(run, "covered", true) } })
+            assertEquals(r.toString(), place.stuck, r.reason)
+            assertEquals(r.toString(), 1, r.at.size)
+            assertTrue(r.toString(), "confirm_reference" in r.g.diagTags)
+        }
+    }
+
     @Test fun everyTapIgnoredStopsAfterThree() {
         for (place in Place.entries) {
             val r = Run(place, 99)

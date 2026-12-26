@@ -55,10 +55,7 @@ class DraftPages(
         }
         val panelIsOpen = Ui.note(a, a.getString(R.string.overlay_running)).apply { setTextColor(Ui.color(a, R.color.ok_green)) }
         listOf(match.view, preBans.view, pictures.view, data.view).forEach { column.addView(it, Ui.matchWrap(Ui.dp(a, 8f))) }
-        column.addView(Ui.button(a, a.getString(R.string.btn_start_overlay)) { start() }.apply {
-            minHeight = Ui.dp(a, 52f)
-            textSize = 16f
-        }, Ui.matchWrap(Ui.dp(a, 8f)))
+        column.addView(Ui.mainButton(a, a.getString(R.string.btn_start_overlay)) { start() }, Ui.matchWrap(Ui.dp(a, 8f)))
         column.addView(panelIsOpen, Ui.matchWrap())
         pictures.view.whileShown(a) {
             match.refresh()

@@ -46,7 +46,7 @@ from i18n import t
 from numfmt import NO_DATA, number, percent
 from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
 from tracker import GUARD, SIDES, Draft, same_match, same_turn, time_left, time_low
-from ui_style import (BTN_GAP, CARD_PAD, FONT_BODY, FONT_STRONG, INFO_GAP, MARGIN, PALETTES, THEME_ICON, TITLE_GAP, Expander,
+from ui_style import (BTN_GAP, CARD_PAD, FONT_BODY, INFO_GAP, MARGIN, PALETTES, PICTURE_ICON, THEME_ICON, TITLE_GAP, Expander,
                       IconBar, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, flash_taskbar, info_button, on_screen, play_file, play_sound, slide_switch,
                       theme_transition, title_note)
 from watch import status_text
@@ -645,7 +645,7 @@ class App:
         self.auto_compact_switch.pack(side='right')
         self.auto_compact_tip = Tip(self.auto_compact_switch, t('tip_auto_compact'))
         if not self.video:
-            track = ttk.Frame(self.options_row, style='SegTrack.TFrame', padding=px(2))
+            track = self.skin.segments(self.options_row)
             track.pack(side='left')
             self.source_var = tk.StringVar(self.root, self.cfg['source'])
             self.source_buttons = [
@@ -739,7 +739,7 @@ class App:
         self.time_label = ttk.Label(head, style='Strong.TLabel')
         self.time_tip = Tip(self.time_label, t('tip_time_left'), wrap=px(TIP_W))
         self.page_var = tk.StringVar(self.root)
-        self.page_row = ttk.Frame(head, style='SegTrack.TFrame', padding=px(2))
+        self.page_row = self.skin.segments(head)
         for page in ('last', 'next'):
             self._tr(ttk.Radiobutton(self.page_row, variable=self.page_var, value=page, style='Seg.TRadiobutton',
                                      command=self.page_chosen), 'after_' + page).pack(side='left')
@@ -915,9 +915,8 @@ class App:
         s.configure('Ban.Section.TLabel', foreground=c['warn'])
         s.configure('Bar.Switch.TCheckbutton', background=c['bg'])
         s.map('Bar.Switch.TCheckbutton', background=[('active', c['bg'])])
-        for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
-            s.configure(f'{kind}.TButton', background=c['card'], foreground=c[color], padding=(15, 1), font=font(FONT_STRONG))
-            s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
+        for kind in ('Accent', 'Danger'):
+            s.configure(f'{kind}.TButton', background=c['card'])
         s.configure('TCombobox', foreground=c['fg'], padding=(6, 1))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
@@ -934,6 +933,8 @@ class App:
             color_dropdown(box, c)
         self.icons.show('theme', THEME_ICON[self.cfg['theme']], tip=self.bar_tip('theme'))
         self.hero_grid.draw(c)
+        if self.picker and self.picker.winfo_exists():
+            self.picker.destroy()
         self.show_record()
         self.redraw_windows()
         self.shown = None
@@ -985,8 +986,7 @@ class App:
         self.auto_compact_tip.text = t('tip_auto_compact')
         self.show_context()
         self.update_btn.configure(text=t('btn_stop' if self.updater else 'btn_update'))
-        self.hero_grid.search_label.configure(text=t('search'))
-        self.hero_grid.draw()
+        self.hero_grid.retranslate()
         self.show_players()
         self.show_owned()
         self.show_used()
@@ -1185,6 +1185,7 @@ class App:
 
     def apply_compact(self):
         small, px = self.compact, self.skin.px
+        self.hero_grid.close_filter_popup()
         self.show_size()
         self.detail.configure(wraplength=px(COMPACT_DETAIL_W if small else DETAIL_W))
         self.advice.set_compact(small)
@@ -1714,7 +1715,8 @@ class App:
         name = lambda code: self.names.get(code, code)
         for side, btn in self.h2h_btns.items():
             code = h[side]
-            btn.configure(text=name(code) if code else t('choose_hero'), image=self.pictures.icon(code, px(28)) if code else '')
+            btn.configure(text=name(code) if code else t('choose_hero'), style='Card.Picture.TButton' if code else 'Card.TButton',
+                          image=self.pictures.icon(code, px(PICTURE_ICON)) if code else '')
         got, a, b = h['got'], name(h['a']), name(h['b'])
         head, line = '', ''
         if not (h['a'] and h['b']):
@@ -1747,6 +1749,7 @@ class App:
                                   if h['matches'] else '')
 
     def tab_changed(self, _=None):
+        self.hero_grid.close_filter_popup()
         if self.record_late and self.tabs.select() == str(self.tab_record):
             self.show_record()
         if self.tabs.select() == str(self.tab_record) and self.cfg['account'] and not self.record_fresh:

@@ -31,7 +31,7 @@ import usage_stats                                  # noqa: E402
 from flat_menu import FlatMenu                      # noqa: E402
 from notice_window import NoticeWindow              # noqa: E402
 from report import log_tail, mix, version_tuple         # noqa: E402
-from rounded import BUTTON_RADIUS, RoundButton, rounded_image  # noqa: E402
+from rounded import BOX_RADIUS, CONTROL_RADIUS, RoundButton, rounded_image  # noqa: E402
 
 TITLE = 'Arkysuite'
 FROZEN = getattr(sys, 'frozen', False)
@@ -603,9 +603,9 @@ class Hub:
         if key not in self.bubble_images:
             tip = round(w * 0.42)
             self.bubble_images[key] = (
-                rounded_image(self.root, w, h, px(8), c['menu'], c['panel'], mix(c['panel'], c['border'], 0.55),
+                rounded_image(self.root, w, h, px(BOX_RADIUS), c['menu'], c['panel'], mix(c['panel'], c['border'], 0.55),
                               (tip - px(4), tip + px(10), tip - px(6), px(BUBBLE_TAIL))),
-                rounded_image(self.root, w - px(24), px(26), px(5), c['panel'], c['gold']))
+                rounded_image(self.root, w - px(24), px(26), px(CONTROL_RADIUS), c['panel'], c['gold']))
         back, button = self.bubble_images[key]
         self.bubble.configure(height=h)
         self.bubble.itemconfigure(self.bubble_back, image=back)
@@ -627,7 +627,7 @@ class Hub:
         bg = c['hover'] if hover else mix(c['menu'], c['hover'], 0.45)
         fg = c['fg'] if hover else c['muted']
         edge = mix(c['menu'], c['fg'], 0.35 if hover else 0.18)
-        self.version_face = rounded_image(self.root, *self.version_size, self.px(BUTTON_RADIUS), c['menu'], bg, edge)
+        self.version_face = rounded_image(self.root, *self.version_size, self.px(CONTROL_RADIUS), c['menu'], bg, edge)
         self.version_label.configure(image=self.version_face, bg=c['menu'], fg=fg)
 
     def version_menu(self, event):

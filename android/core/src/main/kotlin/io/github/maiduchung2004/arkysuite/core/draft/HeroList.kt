@@ -21,7 +21,7 @@ enum class HeroRole(val key: String, val label: String) {
     SOUL_WEAVER("manauser", "Soul Weaver"),
 }
 
-data class HeroInfo(val code: String, val name: String, val element: HeroElement?, val role: HeroRole?)
+data class HeroInfo(val code: String, val name: String, val element: HeroElement?, val role: HeroRole?, val stars: Int? = null)
 
 class HeroList(heroes: Collection<HeroInfo>) {
     val byCode: Map<String, HeroInfo> = heroes.associateBy { it.code }
@@ -43,6 +43,7 @@ class HeroList(heroes: Collection<HeroInfo>) {
                     fields["name"] as? String ?: throw IOException("heroes.json: $code has no name"),
                     HeroElement.entries.firstOrNull { it.key == fields["element"] },
                     HeroRole.entries.firstOrNull { it.key == fields["role"] },
+                    (fields["stars"] as? Long)?.toInt()?.takeIf { it in HeroFilter.STARS },
                 )
             })
         }

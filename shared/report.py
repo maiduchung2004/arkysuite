@@ -39,6 +39,7 @@ from tkinter import font as tkfont
 
 import numfmt
 import support
+from theme import CORNERS
 
 REPO_URL = support.REPO_URL
 ISSUE_URL = REPO_URL + '/issues/new'
@@ -868,7 +869,7 @@ def _box_data(size, on, fill, edge, mark, bg, bw):
     key = (size, on, fill, edge, mark, bg, bw)
     if key in _boxes:
         return _boxes[key]
-    r = size * 0.22
+    r = size * CORNERS['check'] / 16
     tick = [(0.25 * size, 0.52 * size), (0.43 * size, 0.70 * size), (0.76 * size, 0.33 * size)]
     half = size * 0.13 / 2
 
@@ -1105,7 +1106,7 @@ class _Viewer:
         self.owner.update_controls()
 
     def draw(self, edge=None):
-        from rounded import BOX_RADIUS, rounded_picture
+        from rounded import CONTROL_RADIUS, rounded_picture
         self.edge = edge or self.edge
         c, lang, gone = self.owner.c, self.owner.lang, self.index in self.removed
         middle = self.width // 2, self.height // 2
@@ -1113,7 +1114,7 @@ class _Viewer:
         frame.put(c['panel'], to=(0, 0, self.width, self.height))
         if self.image is not None:
             frame.tk.call(frame, 'copy', self.image, '-to', (self.width - self.image.width()) // 2, (self.height - self.image.height()) // 2)
-        self.face = rounded_picture(frame, self.owner.px(BOX_RADIUS), c['bg'], self.edge)
+        self.face = rounded_picture(frame, self.owner.px(CONTROL_RADIUS), c['bg'], self.edge)
         self.canvas.delete('all')
         self.canvas.create_image(0, 0, anchor='nw', image=self.face)
         if self.image is None:
@@ -1299,10 +1300,10 @@ class ReportWindow:
 
     def field(self, parent, name, title, limit, lines=1, hint=None):
         """`hint` is a label laid over the field, never part of the text that is sent."""
-        from rounded import FIELD_RADIUS
+        from rounded import CONTROL_RADIUS
         c, px = self.c, self.px
         self.label(parent, name + '_label', title, pady=(px(12), px(4)))
-        box = self.box(parent, FIELD_RADIUS)
+        box = self.box(parent, CONTROL_RADIUS)
         box.pack(fill='x')
         left, top = px(8) + 1 - box.inset, px(6) + 1 - box.inset
         style = dict(font=(FONT, 10), bg=c['panel'], fg=c['fg'], relief='flat', bd=0, highlightthickness=0,
@@ -1520,10 +1521,10 @@ class ReportWindow:
             image = tk.PhotoImage(master=self.win, data=shot.view(*map(px, self.PREVIEW)))
         except Exception:
             return
-        from rounded import BUTTON_RADIUS, rounded_picture
+        from rounded import CONTROL_RADIUS, rounded_picture
         self.preview = tk.Frame(self.picture_check.frame.master, bg=c['bg'])
         picture = tk.Label(self.preview, bg=c['bg'], bd=0, cursor='hand2', takefocus=1, highlightthickness=0)
-        picture.faces = [rounded_picture(image, px(BUTTON_RADIUS), c['bg'], c[edge]) for edge in ('border', 'accent')]
+        picture.faces = [rounded_picture(image, px(CONTROL_RADIUS), c['bg'], c[edge]) for edge in ('border', 'accent')]
         picture.configure(image=picture.faces[0])
         for key, face in zip(('<FocusOut>', '<FocusIn>'), picture.faces):
             picture.bind(key, lambda e, face=face: picture.configure(image=face))
@@ -1621,7 +1622,7 @@ class ReportWindow:
             self.keep_on_screen()
 
     def details_part(self, part):
-        from rounded import BOX_RADIUS
+        from rounded import CONTROL_RADIUS
         c, px = self.c, self.px
         row = tk.Frame(part, bg=c['bg'])
         row.pack(fill='x')
@@ -1630,7 +1631,7 @@ class ReportWindow:
                           highlightcolor=c['accent'])
         toggle.pack(side='right', anchor='n')
         self.widgets['details_toggle'] = toggle
-        box = self.box(part, BOX_RADIUS)
+        box = self.box(part, CONTROL_RADIUS)
         view = tk.Text(box, height=self.DETAILS_LINES, width=1, wrap='word', font=(FONT, 9), bg=c['panel'], fg=c['fg'], relief='flat', bd=0,
                        highlightthickness=0, padx=px(8) + 1 - box.inset, pady=px(6) + 1 - box.inset, insertbackground=c['fg'], selectbackground=c['accent'],
                        selectforeground=self.on_accent, inactiveselectbackground=c['hover'], cursor='arrow',

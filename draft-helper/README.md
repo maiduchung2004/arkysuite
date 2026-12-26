@@ -74,8 +74,8 @@ Set the game language to English. Select **Steam** or **Emulator** at the top of
 
 **Other tabs** (**Ctrl+Tab** and **Ctrl+Shift+Tab** move between tabs)
 
-- **My heroes:** tick the heroes you own; only those are suggested for your turns. The element and class buttons under the search
-  box filter the list here and in the window that opens when you click a card. While you search or filter, the tick buttons change
+- **My heroes:** tick the heroes you own; only those are suggested for your turns. The funnel button beside the search box
+  filters the list by element, class and grade (base stars), here and in the window that opens when you click a card. While you search or filter, the tick buttons change
   only the heroes shown. After a finished draft the heroes you picked are ticked for you, unless the list is still empty.
 - **Speed:** type your speed and up to five enemy speeds to see your chance of moving first and the speed that always moves first.
   Each battle adds a random push of up to 5% combat readiness; skills, artifacts and exclusive equipment that add it at the start

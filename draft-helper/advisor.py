@@ -26,6 +26,7 @@ REPLY_POOL = 30
 PAIR_POOL, PAIR_MATES = 12, 4
 ELEMENTS = {'fire': 'Fire', 'ice': 'Ice', 'wind': 'Earth', 'light': 'Light', 'dark': 'Dark'}
 ROLES = {'knight': 'Knight', 'warrior': 'Warrior', 'assassin': 'Thief', 'ranger': 'Ranger', 'mage': 'Mage', 'manauser': 'Soul Weaver'}
+STARS = ('3', '4', '5')
 PAIR_TURNS = [(role, slot) for (role, slot), (after, _) in zip(ORDER, ORDER[1:]) if role == after]
 MIN_PAIR_SHARE = 0.001
 STALE = 2.0

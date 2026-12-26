@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- One corner size per kind of element. iPhone (ShopShared.h R_...) copies these
+         numbers (scripts/check_ios.py compares them); PC has smaller ones of its own (shared/theme.py CORNERS). Buttons are pills (Ui.PILL), except the main
+         button of a page (corner_action). -->
+    <dimen name="corner_check">2dp</dimen>
+    <dimen name="corner_control">8dp</dimen>
+    <dimen name="corner_card">12dp</dimen>
+    <dimen name="corner_action">12dp</dimen>
+    <dimen name="corner_drawer">16dp</dimen>
+    <dimen name="corner_dialog">28dp</dimen>
+</resources>

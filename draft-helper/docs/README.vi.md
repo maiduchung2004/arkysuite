@@ -74,8 +74,8 @@ tướng khắc chế.
 
 **Các tab khác** (**Ctrl+Tab** và **Ctrl+Shift+Tab** để chuyển tab)
 
-- **Tướng của tôi:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn. Các nút hệ và class dưới ô tìm lọc danh
-  sách ở tab này và ở cửa sổ mở ra khi bấm vào một thẻ. Khi đang tìm hoặc lọc, các nút tích chỉ đổi những tướng đang hiện. Draft xong,
+- **Tướng của tôi:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn. Nút hình phễu cạnh ô tìm lọc danh sách theo Element, Class,
+  Grade (sao ban đầu) ở tab này và ở cửa sổ mở ra khi bấm vào một thẻ. Khi đang tìm hoặc lọc, các nút tích chỉ đổi những tướng đang hiện. Draft xong,
   các tướng bạn đã pick được tự tích, trừ khi danh sách còn trống.
 - **Tốc độ:** nhập tốc độ của bạn và tối đa năm tốc độ đối thủ để xem khả năng bạn đi trước và tốc độ để chắc chắn đi trước. Lúc vào
   trận, thanh lượt được cộng thêm ngẫu nhiên tới 5%; không tính kỹ năng, artifact hay trang bị độc quyền cộng thanh lượt lúc vào

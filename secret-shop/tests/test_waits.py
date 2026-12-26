@@ -34,6 +34,10 @@ def load_frames():
     FRAMES['row_grey'] = FRAMES['shop'].copy()
     button = slice(ROW - 14, ROW + 14), slice(e7bot.BUY_COLOR_X[0] - 10, e7bot.BUY_COLOR_X[1] + 10)
     FRAMES['row_grey'][button] = FRAMES['bought'][button]
+    for name, button_at in (('popup_buy', e7bot.BUY_CONFIRM), ('popup_refresh', e7bot.REFRESH_CONFIRM)):
+        area = e7bot.ShopBot._button_area(button_at)
+        FRAMES[f'{name}_opening'] = FRAMES[name].copy()
+        FRAMES[f'{name}_opening'][area] = (FRAMES[name][area] * 0.6).astype(np.uint8)
     for name in ('popup_buy', 'popup_refresh'):
         FRAMES[f'{name}_dark'] = (FRAMES[name] * 0.4).astype(np.uint8)
         paid = FRAMES[name].copy()
@@ -480,6 +484,20 @@ def scan_cases():
     return out
 
 
+def opening_cases():
+    """The button looks different for the first moments of the popup: the reference picture must not be taken then."""
+    out = []
+    for place, popup in (('Confirm buy', 'popup_buy'), ('Confirm refresh', 'popup_refresh')):
+        opened = 'Buy' if place == 'Confirm buy' else 'Refresh'
+        action, start, _ = PLACES[place]
+        for adb in (False, True):
+            r = Run(action, start, adb, ignored={place: 1}, answers={opened: [(0.0, f'{popup}_opening'), (0.25, popup)]})
+            waited = r.game.times(place)[0] - r.game.times(opened)[0]
+            out.append((f'{place} ({"giả lập" if adb else "Steam"}): popup đang mở -> đợi mở xong mới lấy ảnh mốc, bấm trượt thì bấm lại',
+                        r.outcome == 'ok' and len(r.game.times(place)) == 2 and waited >= e7bot.CONFIRM_AFTER_SEEN, str(r)))
+    return out
+
+
 def balance_cases():
     bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
     near = [np.clip(FRAMES[n].astype(int) + 6, 0, 255).astype(np.uint8) for n in ('popup_buy', 'popup_refresh')]
@@ -500,7 +518,7 @@ def main():
         for adb in (False, True):
             results += tap_cases(place, adb)
         results += cover_cases(place)
-    return report(results + away_cases() + reconnect_cases() + odd_picture_cases() + stop_cases() + spend_cases() + popup_open_again_cases()
+    return report(results + away_cases() + reconnect_cases() + odd_picture_cases() + stop_cases() + spend_cases() + popup_open_again_cases() + opening_cases()
                   + scan_cases())
 
 

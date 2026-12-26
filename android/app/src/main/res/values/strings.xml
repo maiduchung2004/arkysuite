@@ -657,6 +657,13 @@
     <string name="draft_side_opp">Opp.</string>
     <string name="draft_prebans">Pre-bans</string>
     <string name="draft_search">Search</string>
+    <string name="draft_filter">Filter</string>
+    <string name="draft_filter_count">Filter (%1$d)</string>
+    <string name="draft_filter_all">All</string>
+    <string name="draft_filter_element" translatable="false">Element</string>
+    <string name="draft_filter_class" translatable="false">Class</string>
+    <string name="draft_filter_grade" translatable="false">Grade</string>
+    <string name="draft_tip_stars">Base stars: %1$s</string>
     <string name="draft_no_such_hero">No hero matches.</string>
     <string name="draft_tick_all">Tick all</string>
     <string name="draft_tick_shown">Tick the heroes shown</string>

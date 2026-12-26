@@ -27,6 +27,7 @@ class TapJitterTest {
         assertEquals(5_000L, ShopBot.CONNECTION_TAP_EVERY)
         assertEquals(15_000L, ShopBot.SERVER_TIMEOUT)
         assertEquals(500L, ShopBot.BUTTON_GONE)
+        assertEquals(300L, ShopBot.CONFIRM_AFTER_SEEN)
         assertEquals(4_000L, ShopBot.READ_WAIT)
         assertEquals(1_000L, ShopBot.READ_WAIT_AGAIN)
         assertEquals(2_000L, ShopBot.UNREAD_AFTER)

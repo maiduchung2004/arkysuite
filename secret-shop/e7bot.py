@@ -70,6 +70,7 @@ UNKNOWN_WAIT = 60.0
 CONNECTION_WAIT = 60.0
 CONNECTION_TAP_EVERY = 5.0
 SERVER_TIMEOUT = COVERED_WAIT
+CONFIRM_AFTER_SEEN = 0.3
 OPEN_SHOP_WAIT = 10.0
 SETTLE_WAIT = 1.5
 LIST_WAIT = 4.0
@@ -453,6 +454,8 @@ class Taps:
     settled: np.ndarray | None = None
     open_again: object = None
     unanswered: int = 0
+    diff: float = 0.0
+    matched_at: float | None = None
 
 
 class Away:
@@ -555,6 +558,7 @@ class ShopBot(RunLog):
     _picture, _picture_at, _described_at = None, 0.0, 0.0
     _screen, _screen_at, _passing_since = None, 0.0, None
     _tapped = _held_back = None
+    popup_seen_at = 0.0
     _try = 1
 
     def __init__(self, window: GameWindow, limits: Limits, targets: dict,
@@ -1355,20 +1359,23 @@ class ShopBot(RunLog):
         if lost_too_long:
             self.leave_if_asked()
             raise failure('err_connection', detail=self.save_debug(self.grab(), 'away_too_long'))
+        if img is not None:
+            self.popup_seen_at = time.time()
         return img
 
-    def wait_settled(self, point, timeout=SETTLE_WAIT, interval=0.04, first_frame=None):
+    def wait_settled(self, point, timeout=SETTLE_WAIT, interval=0.04, first_frame=None, not_before=0.0):
         region = self._button_area(point)
         prev = img = None
         calm = 0
         deadline = time.time() + timeout
         while time.time() < deadline:
+            at = time.time()
             img = self.grab() if first_frame is None else first_frame
             first_frame = None
             cur = img[region].astype(np.int16)
             if prev is not None and np.abs(cur - prev).mean() < 1.0:
                 calm += 1
-                if calm >= 3:
+                if calm >= 3 and at >= not_before:
                     return img
             else:
                 calm = 0
@@ -1403,7 +1410,9 @@ class ShopBot(RunLog):
         """
         taps = taps or Taps()
         if not taps.count:
-            taps.settled = self.wait_settled(confirm_point, first_frame=first_frame)
+            # A popup still opening can give a reference picture that no later one matches: then no Confirm is ever repeated.
+            not_before = self.popup_seen_at + CONFIRM_AFTER_SEEN if spends else 0.0
+            taps.settled = self.wait_settled(confirm_point, first_frame=first_frame, not_before=not_before)
             first_frame = None
             if before_tap is not None and not before_tap():
                 self.held_back(BUTTONS[confirm_point][0], STOP_OR_TIME)
@@ -1417,7 +1426,14 @@ class ShopBot(RunLog):
             return not is_popup(im) and not lost(im)
 
         def offered(im):
-            return (settled is None or self._button_diff(im, settled, confirm_point) <= BUTTON_DIFF) and not lost(im)
+            if settled is not None:
+                taps.diff = self._button_diff(im, settled, confirm_point)
+                if taps.diff > BUTTON_DIFF:
+                    return False
+            if lost(im):
+                return False
+            taps.matched_at = time.time()
+            return True
 
         def same(im):
             return settled is not None and check(im) and (not spends or self._same_balance(im, settled))
@@ -1431,6 +1447,12 @@ class ShopBot(RunLog):
             return True, None
         if spends and lost_too_long:
             return 'lost', None
+        if spends and img is None and taps.count and settled is not None and taps.diff > BUTTON_DIFF:
+            self.save_debug(settled, 'confirm_reference')
+            self.trace(lambda: f'tap {BUTTONS[confirm_point][0]} held back: button differs from the reference by '
+                               f'{taps.diff:.1f} (limit {BUTTON_DIFF}), ' +
+                               (f'last matched {taps.matched_at - taps.first:.1f} s after the first tap'
+                                if taps.matched_at else 'never matched'))
         return (None if not taps.count else img is not None), img
 
     def scroll_list(self, to_top, on_arrive=None, img=None):

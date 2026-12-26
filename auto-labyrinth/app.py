@@ -40,7 +40,7 @@ from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthB
 from laby_ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, INFO_GAP, LINK_GAP, PALETTES, THEME_ICON, TITLE_GAP,
                            CollapsibleSection, IconBar, Skin, Tip, apply_base_styles, dark_title_bar,
                            flash_taskbar, info_button, on_screen, play_sound, show_value, slide_switch)
-from ui_style import (COL_GAP, FONT_BODY, FONT_STRONG, FONT_VALUE, INSET, MARGIN, PANE_PAD, TILE_PAD, attention, color_dropdown,
+from ui_style import (COL_GAP, FONT_BODY, FONT_VALUE, INSET, MARGIN, PANE_PAD, TILE_PAD, attention, color_dropdown,
                       show_help, theme_transition)
 
 APP_TITLE = 'Auto Labyrinth'
@@ -459,11 +459,6 @@ class App:
         s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=font(FONT_BODY + ('underline',)))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
-        for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
-            s.configure(f'{kind}.TButton', foreground=c[color], padding=(15, 1), font=font(FONT_STRONG))
-            s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-            s.configure(f'Big.{kind}.TButton', padding=(5, 4), font=font(FONT_STRONG))
-        s.configure('Big.TButton', padding=(5, 4), font=font(FONT_BODY))
         s.map('TEntry', foreground=[('disabled', c['muted'])])
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
@@ -952,7 +947,7 @@ class App:
         stop_text = self.stop_text()
         self.tr_stop = ttk.Button(frame, text=stop_text, command=self.stop,
                                   style='Danger.TButton', state=self.stop_btn.cget('state'))
-        self.tr_stop.pack(side='right', fill='y', padx=(0, px(BTN_GAP)))
+        self.tr_stop.pack(side='right', padx=(0, px(BTN_GAP)))
         self.tr_pause = ttk.Button(frame, image=self.skin.bar_image('pause'), style='Icon.TButton',
                                     command=self.toggle_pause, state=self.pause_btn.cget('state'))
         self.tr_pause.pack(side='right', fill='y', padx=(0, px(BTN_GAP)))

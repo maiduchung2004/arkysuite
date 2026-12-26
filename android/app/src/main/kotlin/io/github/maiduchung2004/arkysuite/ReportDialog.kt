@@ -187,7 +187,7 @@ internal class ReportDialog(
         val pad = Ui.dp(a, 10f)
         setPadding(pad, pad, pad, pad)
         background = GradientDrawable().apply {
-            cornerRadius = Ui.dp(a, 8f).toFloat()
+            cornerRadius = Ui.corner(a, R.dimen.corner_control)
             setColor(Ui.color(a, R.color.arky_bg))
             setStroke(Ui.dp(a, 1f), Ui.color(a, R.color.arky_border))
         }
@@ -208,11 +208,11 @@ internal class ReportDialog(
         contentDescription = a.getString(R.string.cd_screen_when_stopped_enlarge)
         clipToOutline = true
         background = GradientDrawable().apply {
-            cornerRadius = Ui.dp(a, 8f).toFloat()
+            cornerRadius = Ui.corner(a, R.dimen.corner_control)
             setColor(Ui.color(a, R.color.arky_bg))
         }
         foreground = GradientDrawable().apply {
-            cornerRadius = Ui.dp(a, 8f).toFloat()
+            cornerRadius = Ui.corner(a, R.dimen.corner_control)
             setStroke(Ui.dp(a, 1f), Ui.color(a, R.color.arky_border))
         }
     }
@@ -282,7 +282,7 @@ internal class ReportDialog(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(Ui.dp(a, 12f), Ui.dp(a, 8f), Ui.dp(a, 12f), Ui.dp(a, 8f))
                 background = GradientDrawable().apply {
-                    cornerRadius = Ui.dp(a, 8f).toFloat()
+                    cornerRadius = Ui.corner(a, R.dimen.corner_control)
                     setColor(tones.warnFill)
                     setStroke(Ui.dp(a, 1f), tones.warnLine)
                 }

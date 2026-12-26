@@ -640,6 +640,10 @@
     <string name="draft_side_opp">Đ.thủ</string>
     <string name="draft_prebans">Pre-ban</string>
     <string name="draft_search">Tìm</string>
+    <string name="draft_filter">Lọc</string>
+    <string name="draft_filter_count">Lọc (%1$d)</string>
+    <string name="draft_filter_all">All</string>
+    <string name="draft_tip_stars">Sao ban đầu: %1$s</string>
     <string name="draft_no_such_hero">Không có tướng nào khớp.</string>
     <string name="draft_tick_all">Tích tất cả</string>
     <string name="draft_tick_shown">Tích các tướng đang hiện</string>

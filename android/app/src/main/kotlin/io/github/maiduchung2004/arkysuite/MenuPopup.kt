@@ -58,6 +58,39 @@ object MenuPopup {
         }
     }
 
+    fun panel(anchor: View, content: View, onClose: () -> Unit = {}): PopupWindow {
+        val ctx = anchor.context
+        val popup = PopupWindow(ScrollView(ctx).apply { addView(content) }).apply {
+            isFocusable = true
+            elevation = Ui.dp(ctx, 3f).toFloat()
+            setBackgroundDrawable(AppCompatResources.getDrawable(ctx, R.drawable.bg_menu))
+        }
+        val room = anchor.rootView.width - 2 * Ui.dp(ctx, EDGE_DP)
+        val chrome = popup.background?.let { bg -> Rect().also(bg::getPadding) }
+        val chromeX = chrome?.let { it.left + it.right } ?: 0
+        val chromeY = chrome?.let { it.top + it.bottom } ?: 0
+        val innerRoom = (room - chromeX).coerceAtLeast(0)
+        content.measure(View.MeasureSpec.makeMeasureSpec(innerRoom, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        popup.width = (content.measuredWidth + chromeX).coerceAtMost(room)
+        content.measure(
+            View.MeasureSpec.makeMeasureSpec((popup.width - chromeX).coerceAtLeast(0), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.UNSPECIFIED,
+        )
+        val gap = Ui.dp(ctx, BELOW_ANCHOR_DP)
+        popup.height = minOf(content.measuredHeight + chromeY, popup.getMaxAvailableHeight(anchor, gap))
+        val closeWithAnchor = object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) = Unit
+            override fun onViewDetachedFromWindow(v: View) = popup.dismiss()
+        }
+        anchor.addOnAttachStateChangeListener(closeWithAnchor)
+        popup.setOnDismissListener {
+            anchor.removeOnAttachStateChangeListener(closeWithAnchor)
+            onClose()
+        }
+        popup.showAsDropDown(anchor, 0, gap, Gravity.END)
+        return popup
+    }
+
     private fun open(anchor: View, leastWidth: Int = 0, onClose: () -> Unit = {}, fill: (LinearLayout, () -> Unit) -> Unit) {
         val ctx = anchor.context
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }

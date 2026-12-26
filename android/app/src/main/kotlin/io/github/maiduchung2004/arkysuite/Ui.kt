@@ -60,6 +60,10 @@ object Ui {
 
     fun dp(ctx: Context, v: Float): Int = (v * ctx.resources.displayMetrics.density).toInt()
     fun color(ctx: Context, resId: Int): Int = ContextCompat.getColor(ctx, resId)
+    fun corner(ctx: Context, dimenId: Int): Float = ctx.resources.getDimension(dimenId)
+
+    /** GradientDrawable cuts it to half the height. */
+    const val PILL = 1000f
 
     fun tones(ctx: Context): Palette.Tones {
         return Palette.tones(Palette.Base(
@@ -179,6 +183,13 @@ object Ui {
         return b
     }
 
+    /** The one wide button of a page: squarer than the other buttons. */
+    fun mainButton(ctx: Context, text: CharSequence, onClick: () -> Unit): MaterialButton = button(ctx, text, onClick = onClick).apply {
+        cornerRadius = corner(ctx, R.dimen.corner_action).toInt()
+        minHeight = dp(ctx, 52f)
+        textSize = 16f
+    }
+
     fun headingButton(ctx: Context, text: CharSequence, onClick: () -> Unit): MaterialButton = button(ctx, text, outlined = true, onClick).apply {
         strokeWidth = 0
         minHeight = dp(ctx, 48f)
@@ -267,18 +278,17 @@ object Ui {
         typeface = medium
         setPadding(dp(ctx, 8f), dp(ctx, 4f), dp(ctx, 8f), dp(ctx, 4f))
         background = GradientDrawable().apply {
-            cornerRadius = dp(ctx, 8f).toFloat()
+            cornerRadius = corner(ctx, R.dimen.corner_control)
             setColor(color(ctx, bgRes))
         }
     }
 
-    const val FIELD_RADIUS_DP = 8f
     const val FIELD_INSET_DP = 4f
 
     class FieldBox private constructor(private val ctx: Context, private val shape: GradientDrawable, insetY: Int) :
         InsetDrawable(shape, 0, insetY, 0, insetY) {
         constructor(ctx: Context, insetYDp: Float = 0f) : this(ctx, GradientDrawable().apply {
-            cornerRadius = dp(ctx, FIELD_RADIUS_DP).toFloat()
+            cornerRadius = corner(ctx, R.dimen.corner_control)
             setColor(color(ctx, R.color.arky_bg))
         }, dp(ctx, insetYDp))
 
@@ -331,7 +341,7 @@ object Ui {
 
     private fun styleFieldShape(b: MaterialButton) {
         val inset = dp(b.context, FIELD_INSET_DP)
-        b.cornerRadius = dp(b.context, FIELD_RADIUS_DP)
+        b.cornerRadius = corner(b.context, R.dimen.corner_control).roundToInt()
         b.insetTop = inset
         b.insetBottom = inset
         b.minHeight = dp(b.context, 48f)
@@ -384,7 +394,7 @@ object Ui {
             val p = dp(ctx, 16f)
             setPadding(p, p, p, p)
             background = GradientDrawable().apply {
-                cornerRadius = dp(ctx, 12f).toFloat()
+                cornerRadius = corner(ctx, R.dimen.corner_card)
                 setColor(color(ctx, bgRes))
                 setStroke(dp(ctx, 1f), tones(ctx).cardLine)
             }

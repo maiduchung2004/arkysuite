@@ -73,7 +73,8 @@ class DialogTest(AskSendingCase):
         def look(win, ticks, buttons):
             for name, fill in (('Agree', c['gold']), ("Don't send", c['hover'])):
                 button = buttons[name]
-                seen[name] = [color(button, 0, 0) == c['bg'], color(button, 8, 8) == fill, color(button, 20, 0) == fill]
+                middle = self.root.tk.getint(self.root.tk.call('image', 'width', button['image'])) // 2
+                seen[name] = [color(button, 0, 0) == c['bg'], color(button, middle, 8) == fill, color(button, middle, 0) == fill]
             win.destroy()
         self.answer('en', look)
         self.assertEqual(seen, {'Agree': [True] * 3, "Don't send": [True] * 3})
