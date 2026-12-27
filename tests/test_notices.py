@@ -168,7 +168,7 @@ class FakeNotices(http.server.ThreadingHTTPServer):
 class FetchTest(unittest.TestCase):
     def setUp(self):
         self.server = FakeNotices()
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         proxies = mock.patch.dict(os.environ, {'NO_PROXY': '127.0.0.1'})

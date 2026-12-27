@@ -78,6 +78,12 @@ def capture(widget):
     return image[y:y + widget.winfo_height(), x:x + widget.winfo_width()]
 
 
+def child_pixels(parent_image, widget):
+    """Crop a direct child from the same settled frame as its siblings."""
+    x, y = widget.winfo_x(), widget.winfo_y()
+    return parent_image[y:y + widget.winfo_height(), x:x + widget.winfo_width()]
+
+
 class UiStyleTest(unittest.TestCase):
     def open(self, theme='dark', scale=100):
         """Window as at `scale` % display scaling: sets both the Tk scaling and the default font of the entry."""
@@ -117,9 +123,10 @@ class UiStyleTest(unittest.TestCase):
                         entry.configure(state=state)
                         if hint:
                             hint.refresh()
-                    plain = pixels(rows[-1][0]).astype(int)
+                    frame = pixels(self.card).astype(int)
+                    plain = child_pixels(frame, rows[-1][0])
                     for entry, hint in rows[:-1]:
-                        shown = pixels(entry).astype(int)
+                        shown = child_pixels(frame, entry)
                         self.assertTrue(hint.hint.winfo_ismapped())
                         for edge, line in (('top', np.s_[0]), ('bottom', np.s_[-1]), ('left', np.s_[:, 0]),
                                            ('right', np.s_[:, -1])):
@@ -168,20 +175,23 @@ class UiStyleTest(unittest.TestCase):
         for scale in SCALES:
             self.open('dark', scale)
             c, radii = self.colors, self.skin.button_radii()
-            names = {f'{name}TButton': radii[name] for name in self.skin.BUTTONS}
-            for style, r in names.items():
+            buttons = {}
+            for name in self.skin.BUTTONS:
+                style = f'{name}TButton'
                 button = ttk.Button(self.card, text='Start game', style=style)
                 if style == 'Picture.TButton':
                     size = self.skin.px(ui_style.PICTURE_ICON)
                     picture = tk.PhotoImage(master=self.card, width=size, height=size)
                     button.configure(image=picture, compound='left')
                 button.pack(pady=4)
-                self.card.winfo_toplevel().update()
+                buttons[style] = (button, radii[name])
+            frame = pixels(self.card)
+            for style, (button, r) in buttons.items():
                 with self.subTest(scale=scale, style=style):
                     half = button.winfo_height() // 2
                     self.assertEqual(r, self.skin.px(ui_style.CORNERS['action' if style.startswith('Big.') else 'control']))
                     self.assertLess(r, half)
-                    image = pixels(button)
+                    image = child_pixels(frame, button)
                     back = str(self.skin.style.lookup(style, 'background'))
                     corner = [('#%02x%02x%02x' % tuple(image[y, x])) for y in (0, -1) for x in (0, -1)]
                     self.assertEqual(corner, [back] * 4)

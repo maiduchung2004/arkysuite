@@ -232,7 +232,7 @@ class SendCase(TkCase):
     def setUp(self):
         super().setUp()
         self.server = FakeFeedback()
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         self.base = self.server.url

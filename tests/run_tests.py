@@ -1,5 +1,5 @@
 """Hub tests with the six real tools: temporary data, the game is never touched.
-Run: python tests/run_tests.py (about 1 minute)."""
+Run: python tests/run_tests.py (Python 3.12+ accepts --durations=10)."""
 import ctypes
 import gc
 import io
@@ -119,12 +119,11 @@ class HubTest(unittest.TestCase):
         self.net.stop()
         self.lang.stop()
         self.env.stop()
-        time.sleep(0.2)
         self.h = self.shop = self.repeat = self.draft = self.gear = self.forge = self.laby = None
         report._windows.clear()
         report._prompts.clear()
         gc.collect()
-        shutil.rmtree(self.tmp, ignore_errors=True)
+        patient(lambda: shutil.rmtree(self.tmp))
 
     def open(self, **settings):
         with open(self.settings, 'w', encoding='utf-8') as f:
@@ -180,8 +179,7 @@ class HubTest(unittest.TestCase):
 
     def ready(self, page):
         self.h.select(page)
-        self.wait(lambda: page.ready, what=f'{page.key} mở xong')
-        self.pump()
+        self.wait(lambda: page.ready and page.frame.winfo_ismapped(), what=f'{page.key} mở xong')
 
     def test_asks_about_sending_after_the_first_run(self):
         h = self.open()
@@ -339,15 +337,15 @@ class HubTest(unittest.TestCase):
         self.assertEqual(h.news_close['bg'], hub.PALETTES['light']['panel'])
         h.apply_theme('dark')
         h.news_close.event_generate('<Button-1>')
-        self.pump(0.3)
+        h.root.update()
         self.assertFalse(news.winfo_ismapped())
         self.assertEqual(hub.load_settings(self.settings)['dismissed'], 'v99.0.0')
         h.got_latest('v99.1.0')
-        self.pump(0.3)
+        h.root.update()
         self.assertTrue(news.winfo_ismapped())
         h.check_var.set(False)
         h.toggle_updates()
-        self.pump(0.3)
+        h.root.update()
         self.assertFalse(news.winfo_ismapped())
         self.assertFalse(hub.load_settings(self.settings)['updates'])
         h.cfg['checked'] = 0
@@ -357,13 +355,13 @@ class HubTest(unittest.TestCase):
         h.check_var.set(True)
         self.latest = 'v' + hub.VERSION
         h.toggle_updates()
-        self.wait(lambda: len(self.asked) == 2, what='hỏi lại GitHub')
-        self.pump(0.3)
+        self.wait(lambda: len(self.asked) == 2 and h.cfg['latest'] == self.latest, what='hỏi lại GitHub')
         self.assertFalse(news.winfo_ismapped())
         self.latest, h.cfg['checked'] = None, 0
-        h.check_updates()
-        self.wait(lambda: len(self.asked) == 3, what='hỏi lại GitHub')
-        self.pump(0.3)
+        with mock.patch.object(h, 'got_latest', wraps=h.got_latest) as received:
+            h.check_updates()
+            self.wait(lambda: received.called, what='hỏi lại GitHub')
+        self.assertEqual(len(self.asked), 3)
         self.assertEqual((h.cfg['checked'], h.cfg['latest']), (0, 'v' + hub.VERSION))
         self.assertFalse(news.winfo_ismapped())
 
@@ -377,27 +375,25 @@ class HubTest(unittest.TestCase):
         self.assertEqual(news.itemcget(h.news, 'text'), 'Checking for updates…')
         h.check_now()
         self.wait(lambda: h.manual == 'latest', what='đã là bản mới nhất')
-        self.pump(0.3)
         self.assertEqual(self.asked, [1])
         self.assertTrue(news.winfo_ismapped())
         self.assertEqual(news.itemcget(h.news, 'text'), f'You have the latest version ({hub.VERSION})')
         self.assertEqual(news.itemcget(h.news_button_item, 'state'), 'hidden')
         self.assertEqual(self.face(h), 'happy')
         h.news_close.event_generate('<Button-1>')
-        self.pump(0.3)
+        h.root.update()
         self.assertFalse(news.winfo_ismapped())
         self.assertEqual(self.face(h), 'idle')
         self.assertIsNone(hub.load_settings(self.settings)['dismissed'])
         self.latest, h.cfg['dismissed'] = 'v99.0.0', 'v99.0.0'
         h.check_now()
         self.wait(lambda: h.manual == 'news', what='có bản mới')
-        self.pump(0.3)
         self.assertTrue(news.winfo_ismapped())
         self.assertEqual(news.itemcget(h.news, 'text'), 'Version 99.0.0 is out!')
         self.assertEqual(news.itemcget(h.news_button_item, 'state'), 'normal')
         self.assertEqual(self.face(h), 'update')
         h.news_close.event_generate('<Button-1>')
-        self.pump(0.3)
+        h.root.update()
         self.assertFalse(news.winfo_ismapped())
         self.assertEqual(self.face(h), 'idle')
         self.latest = None
@@ -431,30 +427,30 @@ class HubTest(unittest.TestCase):
         warning = self.developer_notice()
         info = self.developer_notice('AAAA-0001', level='info', tools=['hub'], title={'vi': 'Bảo trì', 'en': 'Maintenance'})
         h = self.open(tool='secret-shop', accepted=[], latest='v99.0.0', checked=int(time.time()), notices=[info, warning])
-        self.pump(0.2)
+        h.root.update()
         self.assertEqual(self.bubble_shows(), ('Warning', 'Please stop using this tool', 'View'))
         self.assertEqual(self.face(h), 'sad')
         self.assertIsNone(h.notice_window)
         h.set_language('vi')
-        self.pump(0.2)
+        h.root.update()
         self.assertEqual(self.bubble_shows(), ('Cảnh báo', 'Tạm dừng dùng tool này', 'Xem'))
         h.apply_theme('light')
         self.assertEqual(h.bubble.itemcget(h.news_level, 'fill'), hub.PALETTES['light']['warn'])
         h.set_language('en')
         h.select(self.repeat)
-        self.pump(0.2)
+        h.root.update()
         self.assertEqual(self.bubble_shows(), ('', 'Version 99.0.0 is out!', 'Download'))
         self.assertEqual(self.face(h), 'update')
         h.news_close.event_generate('<Button-1>')
-        self.pump(0.2)
+        h.root.update()
         self.assertEqual(self.bubble_shows(), ('Notice', 'Maintenance', 'View'))
         self.assertEqual(self.face(h), 'idle')
         self.assertEqual(hub.load_settings(self.settings)['notices_hidden'], [])
         h.news_close.event_generate('<Button-1>')
-        self.pump(0.2)
+        h.root.update()
         self.assertIsNone(self.bubble_shows())
         h.select(self.shop)
-        self.pump(0.2)
+        h.root.update()
         self.assertEqual(self.bubble_shows()[0], 'Warning')
         self.latest = 'v99.0.0'
         h.check_now()
@@ -462,10 +458,10 @@ class HubTest(unittest.TestCase):
         self.wait(lambda: h.manual == 'news', what='trả lời kiểm tra bản cập nhật')
         self.assertEqual(self.bubble_shows(), ('', 'Version 99.0.0 is out!', 'Download'))
         h.news_close.event_generate('<Button-1>')
-        self.pump(0.2)
+        h.root.update()
         self.assertEqual(self.bubble_shows()[0], 'Warning')
         h.news_close.event_generate('<Button-1>')
-        self.pump(0.2)
+        h.root.update()
         self.assertIsNone(self.bubble_shows())
         saved = hub.load_settings(self.settings)
         self.assertEqual(saved['notices_hidden'], ['AAAA-0001:1', 'K7P2-9QXD:1'])
@@ -619,13 +615,16 @@ class HubTest(unittest.TestCase):
 
     def test_notice_ends_while_the_window_is_open(self):
         self.assertLessEqual(hub.NOTICE_TICK, 60)
-        ends_at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() + 6))
-        with mock.patch.object(hub, 'NOTICE_TICK', 0.2):
+        expiry = int(time.time()) + 6
+        ends_at = time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(expiry))
+        # Advance wall time at an idle event. The real poll loop must still expire the notice.
+        with mock.patch.object(hub, 'NOTICE_TICK', 0.2), mock.patch.object(hub, 'time', wraps=time) as clock:
+            clock.time.return_value = expiry - 6
             h = self.open(tool='secret-shop', accepted=[], notices=[self.developer_notice(ends_at=ends_at)])
-            self.pump(0.2)
+            h.root.update()
             self.assertIsNotNone(self.bubble_shows())
+            h.root.after_idle(lambda: setattr(clock.time, 'return_value', expiry))
             self.wait(lambda: h.best_notice is None, 10, 'thông báo hết hạn')
-            self.pump(0.1)
         self.assertIsNone(self.bubble_shows())
 
     def test_long_notice_titles_fit(self):
@@ -648,7 +647,7 @@ class HubTest(unittest.TestCase):
             self.assertAlmostEqual(h.scale, percent / 100, delta=0.02)
             for code in titles:
                 h.set_language(code)
-                self.pump(0.2)
+                h.root.update()
                 self.assertEqual(self.bubble_shows()[1], titles[code])
                 left, _, right, bottom = h.bubble.bbox(h.news)
                 button = h.bubble.bbox(h.news_button_item)
@@ -697,7 +696,6 @@ class HubTest(unittest.TestCase):
         self.assertIsNone(self.forge.proc)
         h.select(self.repeat)
         self.wait(lambda: self.repeat.ready, what='mở sau khi đồng ý')
-        self.pump()
         self.fits(self.repeat)
         h.select(self.shop)
         self.assertEqual(shown(), warning(self.shop))
@@ -750,11 +748,9 @@ class HubTest(unittest.TestCase):
 
         self.ask(self.draft, 'a.toggle_compact()')
         self.wait(lambda: not h.menu.winfo_ismapped(), what='ẩn danh sách')
-        self.pump()
         self.fits(self.draft)
         self.ask(self.draft, 'a.toggle_compact()')
         self.wait(lambda: h.menu.winfo_ismapped(), what='hiện danh sách')
-        self.pump()
         self.fits(self.draft)
         self.ask(self.draft, 'a.toggle_topmost()')
         self.wait(lambda: h.root.attributes('-topmost') == 0, what='bỏ ghim')
@@ -766,7 +762,7 @@ class HubTest(unittest.TestCase):
         self.ask(self.draft, 'a.hero_win.destroy()')
 
         self.h.select(self.shop)
-        self.pump()
+        h.root.update()
         self.fits(self.shop)
         self.assertEqual([h.root.winfo_width(), h.root.winfo_height()], size)
         self.assertFalse(self.can_resize())
@@ -898,17 +894,17 @@ class HubTest(unittest.TestCase):
 
     def test_arky_never_covers_the_list_or_widens_it(self):
         h = self.open(tool='secret-shop', accepted=[])
-        self.pump()
+        h.root.update()
         self.assertTrue(h.arky.winfo_ismapped())
         rows = max(p.row.winfo_rooty() + p.row.winfo_height() for p in h.pages)
         self.assertGreater(h.arky.winfo_rooty(), rows)
         self.assertLessEqual(h.arky.winfo_reqwidth(), h.menu.winfo_reqwidth())
         height = h.root.winfo_height()
         h.root.geometry(f'{h.root.winfo_width()}x{rows - h.root.winfo_rooty() + h.px(60)}')
-        self.pump()
+        h.root.update()
         self.assertFalse(h.arky.winfo_ismapped())
         h.root.geometry(f'{h.root.winfo_width()}x{height}')
-        self.pump()
+        h.root.update()
         self.assertTrue(h.arky.winfo_ismapped())
 
     def test_shop_runs_with_the_small_bar(self):
@@ -920,7 +916,6 @@ class HubTest(unittest.TestCase):
         self.assertEqual(self.shop.state['status'], ['ok', 'Running'])
         self.ask(self.shop, 'a.hide_tracker()')
         self.wait(lambda: h.root.state() == 'normal' and self.shop.frame.winfo_ismapped(), what='cửa sổ chung hiện lại')
-        self.pump()
         self.fits(self.shop)
         self.assertEqual(self.shop.label.cget('text'), 'Running')
         start = time.time()
@@ -939,6 +934,7 @@ class HubTest(unittest.TestCase):
         self.wait(lambda: h.root.state() == 'normal' and self.repeat.frame.winfo_ismapped(), what='cửa sổ chung hiện lại')
         self.assertEqual(self.repeat.state['status'], ['ok', 'Running'])
         self.ready(self.shop)
+        self.wait(lambda: self.ask(self.shop, 'out = a.hub.blocked') == self.repeat.name, what='khóa Secret Shop')
         start = ('a.window.alive = lambda: False; a.find_window = a.check_admin = a.ensure_game_size = lambda: True; a.window.count = 1; a.pin_var.set(False); '
                  'a.tracker_var.set(False); said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.start(); out = [bool(a.bot), said]')
         running, said = self.ask(self.shop, start)
@@ -947,15 +943,15 @@ class HubTest(unittest.TestCase):
         self.assertFalse(self.ask(self.shop, 'a.scan(); out = a.scanning'))
         self.ask(self.repeat, 'a.stop()')
         self.wait(lambda: self.repeat.state['busy'] is False, what='dừng')
-        self.pump()
+        self.wait(lambda: self.ask(self.shop, 'out = a.hub.blocked') is None, what='mở khóa Secret Shop')
         self.assertEqual(self.ask(self.shop, start), [True, []])
-        self.pump()
+        self.wait(lambda: self.ask(self.repeat, 'out = a.hub.blocked') == self.shop.name, what='khóa Auto Repeat Battle')
         running, said = self.ask(self.repeat, 'said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.start(); out = [a.state, said]')
         self.assertNotEqual(running, 'running')
         self.assertIn('Secret Shop is running', said[0])
         self.shop.proc.kill()
         self.wait(lambda: self.shop.proc is None, what='Secret Shop chết')
-        self.pump()
+        self.wait(lambda: self.ask(self.repeat, 'out = a.hub.blocked') is None, what='mở khóa Auto Repeat Battle')
         self.assertEqual(self.ask(self.repeat, 'a.cfg.tracker = False; a.start(); out = a.state'), 'running')
         self.ready(self.draft)
         self.ask(self.repeat, 'app.messagebox.askyesno = lambda *a, **k: False')
@@ -1041,7 +1037,6 @@ class HubTest(unittest.TestCase):
         self.assertTrue(h.again.winfo_manager())
         h.again.invoke()
         self.wait(lambda: self.shop.ready, what='mở lại')
-        self.pump()
         self.fits(self.shop)
         self.close_all()
 
@@ -1314,7 +1309,7 @@ class HubTest(unittest.TestCase):
             self.shop.state['busy'] = True
             with mock.patch('sys.stderr', io.StringIO()) as err:
                 h.root.after(0, lambda: 1 / 0)
-                self.pump(0.3)
+                h.root.update()
             self.assertIn('ZeroDivisionError: division by zero', err.getvalue())
             self.assertIn('Traceback (most recent call last):', read_text(log))
             self.assertIn('ZeroDivisionError: division by zero', read_text(log))
@@ -1322,7 +1317,7 @@ class HubTest(unittest.TestCase):
             self.shop.state['busy'], self.answer = False, True
             with mock.patch('sys.stderr', io.StringIO()):
                 h.root.after(0, lambda: {}['missing'])
-                self.pump(0.3)
+                h.root.update()
             self.assertEqual(prompts, [('Arkysuite', report.text('ask_error', 'en', error="KeyError: 'missing'"),
                                         "KeyError: 'missing'")])
             win = report.window('hub')
