@@ -1,0 +1,40 @@
+{
+  "bulk": [
+    [0, 88, "Epic", 3, "atk_pct", 21, [["hp_pct", 9], ["cc", 6], ["cd", 12], ["spd", 5]], [1, 1, 2, 1], [0, 0, 4, 0], 50, null, null, null, false],
+    [1, 85, "Epic", 0, "atk", 100, [["res", 6], ["cd", 7], ["eff", 6], ["spd", 3]], [1, 1, 1, 1], [0, 0, 0, 0], 30, null, null, null, false],
+    [2, 85, "Heroic", 0, "atk", 100, [["atk_pct", 8], ["hp_pct", 7], ["spd", 4]], [1, 1, 1], [0, 0, 0], 27, null, null, null, true],
+    [3, 85, "Epic", 0, "hp", 540, [["cd", 7], ["cc", 4], ["spd", 4], ["atk_pct", 5]], [1, 1, 1, 1], [0, 0, 0, 0], 32, null, null, null, false],
+    [4, 85, "Epic", 0, "hp", 540, [["eff", 8], ["cd", 5], ["def_pct", 8], ["atk_pct", 8]], [1, 1, 1, 1], [0, 0, 0, 0], 34, null, null, null, false],
+    [5, 85, "Heroic", 0, "hp", 540, [["cc", 5], ["def", 29], ["atk_pct", 7]], [1, 1, 1], [0, 0, 0], 23, null, null, null, true],
+    [6, 85, "Epic", 0, "def", 60, [["spd", 2], ["cc", 5], ["cd", 5], ["def_pct", 7]], [1, 1, 1, 1], [0, 0, 0, 0], 29, null, null, null, false],
+    [7, 85, "Heroic", 0, "def", 60, [["def_pct", 8], ["res", 8], ["cc", 4]], [1, 1, 1], [0, 0, 0], 27, null, null, null, true],
+    [8, 88, "Epic", 0, "hp_pct", 13, [["def_pct", 9], ["spd", 5], ["eff", 9], ["res", 9]], [1, 1, 1, 1], [0, 0, 0, 0], 42, null, null, null, false],
+    [9, 85, "Epic", 0, "cc", 11, [["hp_pct", 8], ["cd", 5], ["spd", 2], ["def_pct", 5]], [1, 1, 1, 1], [0, 0, 0, 0], 27, null, null, null, false],
+    [10, 85, "Heroic", 0, "cd", 13, [["eff", 4], ["res", 8], ["atk_pct", 8]], [1, 1, 1], [0, 0, 0], 24, null, null, null, true],
+    [11, 85, "Epic", 0, "eff", 12, [["def", 28], ["atk", 45], ["atk_pct", 8], ["cd", 4]], [1, 1, 1, 1], [0, 0, 0, 0], 25, null, null, null, false],
+    [12, 85, "Heroic", 0, "res", 12, [["cd", 7], ["def", 32], ["hp_pct", 6]], [1, 1, 1], [0, 0, 0], 23, null, null, null, true],
+    [13, 85, "Epic", 0, "def", 60, [["atk_pct", 7], ["def_pct", 8], ["atk", 37], ["res", 7]], [1, 1, 1, 1], [0, 0, 0, 0], 30, null, null, null, false],
+    [14, 85, "Heroic", 0, "atk", 100, [["def", 30], ["cc", 5], ["eff", 6]], [1, 1, 1], [0, 0, 0], 23, null, null, null, true],
+    null
+  ],
+  "bulk_2": [
+    [0, 85, "Epic", 12, "hp", 1944, [["cd", 13], ["cc", 4], ["spd", 8], ["atk_pct", 21]], [2, 1, 2, 3], [6, 0, 4, 16], 76, null, null, null, false],
+    null,
+    [2, 85, "Epic", 0, "atk", 100, [["res", 6], ["cd", 7], ["eff", 6], ["spd", 3]], [1, 1, 1, 1], [0, 0, 0, 0], 30, null, null, null, false],
+    [3, 85, "Heroic", 0, "atk", 100, [["atk_pct", 8], ["hp_pct", 7], ["spd", 4]], [1, 1, 1], [0, 0, 0], 27, null, null, null, true],
+    [4, 85, "Epic", 0, "hp", 540, [["def", 34], ["atk", 46], ["cd", 4], ["res", 7]], [1, 1, 1, 1], [0, 0, 0, 0], 25, null, null, null, false],
+    [5, 85, "Heroic", 0, "hp", 540, [["res", 8], ["def_pct", 4], ["eff", 6]], [1, 1, 1], [0, 0, 0], 23, null, null, null, true],
+    [6, 85, "Epic", 0, "def", 60, [["spd", 2], ["cc", 5], ["cd", 5], ["def_pct", 7]], [1, 1, 1, 1], [0, 0, 0, 0], 29, null, null, null, false],
+    [7, 85, "Heroic", 0, "def", 60, [["cd", 7], ["hp_pct", 5], ["eff", 8]], [1, 1, 1], [0, 0, 0], 26, null, null, null, true],
+    [8, 88, "Epic", 15, "hp_pct", 65, [["def_pct", 24], ["spd", 5], ["eff", 14], ["res", 23]], [3, 1, 2, 3], [15, 0, 5, 14], 97, null, null, null, false],
+    [9, 85, "Epic", 0, "cc", 11, [["hp_pct", 8], ["cd", 5], ["spd", 2], ["def_pct", 5]], [1, 1, 1, 1], [0, 0, 0, 0], 27, null, null, null, false],
+    [10, 88, "Epic", 15, "atk_pct", 65, [["hp_pct", 19], ["cc", 14], ["cd", 12], ["spd", 5]], [3, 3, 2, 1], [10, 8, 4, 0], 91, null, null, null, false],
+    [11, 85, "Epic", 0, "atk_pct", 12, [["atk", 34], ["def_pct", 7], ["eff", 7], ["res", 4]], [1, 1, 1, 1], [0, 0, 0, 0], 26, null, null, null, false],
+    [12, 85, "Heroic", 0, "eff", 12, [["def", 30], ["res", 6], ["atk_pct", 8]], [1, 1, 1], [0, 0, 0], 22, null, null, null, true],
+    [13, 85, "Epic", 0, "atk_pct", 12, [["cc", 5], ["cd", 7], ["atk", 40], ["def", 33]], [1, 1, 1, 1], [0, 0, 0, 0], 29, null, null, null, false],
+    [14, 85, "Heroic", 0, "def", 60, [["spd", 4], ["res", 5], ["cc", 5]], [1, 1, 1], [0, 0, 0], 26, null, null, null, true],
+    null
+  ],
+  "enhance": [85, "Epic", 0, "helmet", "Immunity", "hp", 540, [["cd", 7], ["cc", 4], ["spd", 4], ["atk_pct", 5]], [1, 1, 1, 1], [0, 0, 0, 0], 32, null, true, false],
+  "enhance_2": [85, "Epic", 4, "helmet", "Immunity", "hp", 972, [["cd", 7], ["cc", 4], ["spd", 4], ["atk_pct", 13]], [1, 1, 1, 2], [0, 0, 0, 8], 44, null, true, false]
+}

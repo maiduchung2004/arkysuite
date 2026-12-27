@@ -11,11 +11,14 @@ TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py', 'planner.py'
          'auto-repeat-battle': ('app.py', 'i18n.py', 'arb.py'),
          'draft-helper': ('advisor.py', 'app.py', 'art.py', 'doubts.py', 'gamewin.py', 'i18n.py', 'mask.py', 'record.py', 'screens.py',
                           'speed.py', 'stove.py', 'tracker.py', 'train.py', 'vision.py', 'watch.py', 'widgets.py'),
-         'gear-check': ('app.py', 'i18n.py', 'score.py'),
+         'gear-check': ('app.py', 'i18n.py', 'score.py', 'inventory.py', 'gamewin.py', 'bulk.py'),
          'idle-forge': ('app.py', 'forge.py', 'i18n.py'),
          'auto-labyrinth': ('app.py', 'i18n.py', 'laby.py', 'laby_ui_style.py', 'routes.py')}
 code = [(f'{tool}/{name}', tool) for tool, names in TOOLS.items() for name in names] + [(f, 'shared') for f in glob.glob('shared/*.py')]
 datas = code + [
+    ('gear-check/inventory.npz', 'gear-check'),
+    ('gear-check/bulk.npz', 'gear-check'),
+    ('gear-check/enhance.npz', 'gear-check'),
     ('assets/*.png', 'assets'), ('assets/*.wav', 'assets'), ('assets/arkysuite.ico', 'assets'), ('assets/*.ttf', 'assets'),
     ('secret-shop/assets/*.png', 'secret-shop/assets'), ('secret-shop/assets/*.npz', 'secret-shop/assets'),
     ('secret-shop/assets/ui/*.png', 'secret-shop/assets/ui'),

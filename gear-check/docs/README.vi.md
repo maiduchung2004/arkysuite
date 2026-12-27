@@ -3,24 +3,41 @@
 [English](../README.md) | **Tiếng Việt**
 
 Nhập chỉ số của một món trang bị *Epic Seven* để xem điểm game hiện cho món đó (*Equipment Score*), điểm sau khi reforge và, nếu
-dưới +15, có nên cường hoá tiếp không. Tool chỉ tính trên các con số bạn nhập, không đụng tới game.
+dưới +15, có nên cường hoá tiếp không. Bạn cũng có thể đọc trang bị từ Steam.
 Là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắt ở bản 1.4.0), có tiếng Việt và tiếng Anh.
 
 ## Cách dùng
 
-1. Ở thẻ **Trang bị**, chọn cấp trang bị (85, 88 hoặc 90), độ hiếm, mức cường hoá và chỉ số chính; tool hiện giá trị chỉ số
-   chính. Ô cường hoá chỉ có +0, +3, +6, +9, +12 và +15, các mốc mà chỉ số phụ thay đổi. Món đồ ở giữa hai mốc (ví dụ +10) thì
-   chọn mốc ngay dưới (+9): số roll và lời khuyên vẫn như vậy, nhưng tool hiện chỉ số chính của +9, nên Điểm trang bị có thể thấp hơn số game
-   hiện tới 4 điểm.
-2. Chọn từng chỉ số phụ và nhập giá trị như game hiện (không gõ dấu %). *Số roll* cho biết mỗi chỉ số phụ đã được roll mấy lần.
-3. Thẻ **Điểm** cập nhật ngay khi bạn gõ:
-   - **Điểm trang bị** hiện tại (đúng số game hiện ở các mốc này), **Sau khi reforge** với đồ cấp 85 ở +15, và gear score của
-     Fribbels (chỉ tính chỉ số phụ) để so.
-   - Dưới +15, mục **Nếu cường hoá tiếp**: điểm thường gặp ở +15 (đồ cấp 85: sau khi reforge), khả năng đạt **Điểm mục tiêu**
-     (mặc định 85) và lời khuyên: *Nên cường hoá tiếp*, *Tuỳ bạn* hoặc *Nên dừng*.
-   - Ở +15: *Rất tốt*, *Tốt* hoặc *Yếu* so với mục tiêu.
+Trong game Steam hoặc BlueStacks tiếng Anh (chọn **Steam** ↔ **BlueStacks** ở góc trên bên phải), mở **Túi đồ** (Inventory), chọn một món rồi bấm **Đọc từ game**.
+Bạn cũng có thể chuyển giữa **1 trang bị** và **Bulk Enhancement** ở góc trên bên trái (khi đọc thấy màn còn lại, tool tự chuyển chế độ).
+**Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**, **90**), xem chi tiết số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn).
+**Tự đọc khi đổi màn/món** mặc định tắt. Khi bạn sửa dữ liệu, tool ngừng tự đọc.
+Gear Check so hai ảnh cách nhau khoảng 150 ms, không bấm, đổi cỡ cửa sổ game hay lưu ảnh.
+Dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ (từ 1280 × 720 cho Bulk Enhancement). Hiện tool đã đọc tách riêng độ hiếm và ô cho đồ Rare, Heroic và Epic (bộ chưa có mẫu sẽ để trống).
+Nếu chưa xác minh được, tool giữ nguyên số cũ. Khi đó bạn hãy nhập tay.
+Với mức cường hoá lẻ, tool kiểm tra đúng mức trong game rồi hiện mốc roll liền dưới.
 
-*Xoá* xoá chỉ số chính, các chỉ số phụ và mức cường hoá, giữ nguyên cấp và độ hiếm. Tool nhớ món đồ gần nhất và điểm mục tiêu của bạn.
+1. Ở thẻ **Trang bị**, chọn cấp trang bị (85, 88 hoặc 90), độ hiếm, mức cường hoá, ô trang bị và bộ (tuỳ chọn), rồi chỉ số
+   chính; tool hiện giá trị chỉ số chính (và tự điền cho Vũ khí, Mũ và Áo). Ô cường hoá chỉ có +0, +3, +6, +9, +12 và +15, các mốc
+   mà chỉ số phụ thay đổi. Món đồ ở giữa hai mốc (ví dụ +10) thì chọn mốc ngay dưới (+9): số roll và lời khuyên vẫn như vậy, nhưng
+   tool hiện chỉ số chính của +9, nên Điểm trang bị có thể thấp hơn số game hiện tới 4 điểm.
+2. Chọn từng chỉ số phụ và nhập giá trị như game hiện (không gõ dấu %). *Số roll* cho biết mỗi chỉ số phụ đã được roll mấy lần.
+   Tích *Mod* vào dòng đã đổi bằng Đá đổi chỉ số để bước kiểm tra số roll dùng khoảng giá trị của đá.
+3. Thẻ **Điểm** cập nhật ngay khi bạn gõ:
+   - **Điểm trang bị** hiện tại (đúng số game hiện ở các mốc này), **Sau khi reforge** với đồ cấp 85 ở +15, gear score của
+     Fribbels (chỉ tính chỉ số phụ), **Hiệu suất roll**, vai trò hợp nhất (Sát thương, Đấu sĩ, Hỗ trợ, Mở giao tranh) và mức độ
+     đồng bộ.
+   - Cảnh báo khi đồ bên phải (Dây chuyền, Nhẫn, Giày) có chỉ số chính cố định hoặc chỉ số lệch với bộ đang chọn.
+   - Dưới +15, mục **Nếu cường hoá tiếp**: điểm thường gặp ở +15 (đồ cấp 85: sau khi reforge), khả năng đạt **Điểm mục tiêu**
+     (mặc định 85, kèm 3 nút chọn nhanh 78, 85, 92), lời khuyên (*Nên cường hoá tiếp*, *Tuỳ bạn*, *Nên dừng*) và dòng **Săn Speed**
+     khi món đồ có dòng Speed (so với mốc **Speed**, mặc định 17).
+   - Ở +15: *Rất tốt*, *Tốt* hoặc *Yếu* so với mục tiêu, kèm gợi ý đổi 1 dòng lạc/cố định (1–2 roll) bằng Đá đổi cao cấp khi
+     tăng từ +4 điểm vai trò trở lên.
+
+Bấm nút **ⓘ** cạnh tiêu đề **Trang bị** hoặc **Điểm** để xem tóm tắt quy tắc và công thức tính.
+
+*Xoá* xoá ô trang bị, bộ, chỉ số chính, các chỉ số phụ, dấu Mod và mức cường hoá, giữ nguyên cấp, độ hiếm và các mục tiêu. Tool
+nhớ món đồ gần nhất và các mục tiêu của bạn.
 
 Viền đỏ đánh dấu ô nhập sai: chỉ số bị trùng, nhiều chỉ số phụ hơn độ hiếm và mức cường hoá cho phép, hoặc giá trị không thể có ở
 món đồ đó. Dòng dưới các chỉ số phụ cho biết cần kiểm tra gì, ví dụ *Speed 40 không khớp với trang bị Epic cấp 85 ở +15; hãy
@@ -47,8 +64,8 @@ Game không công bố cách tính *Equipment Score*. Công thức này ra đún
 | Speed | 2 |
 | Critical Hit Chance | 1,6 |
 | Critical Hit Damage | 8/7 (khoảng 1,14) |
-| Attack (cố định) | 0,095 |
-| Defense (cố định) | 2/15 (khoảng 0,133) |
+| Attack (cố định) | 2/21 |
+| Defense (cố định) | 0,134 |
 | Health (cố định) | 0,02 |
 
 | Chỉ số chính | Hệ số |
@@ -81,9 +98,10 @@ phụ đã có, khả năng như nhau. Tool giả lập các lần roll còn l�
 - Lời khuyên là xác suất, không phải lời hứa. Tool không tính chi phí cường hoá và không biết tướng của bạn cần chỉ số nào.
 - Giá trị roll và khả năng ra từng giá trị chỉ lấy từ phần giả lập trang bị của Fribbels optimizer. Nguồn này không có số cho đồ
   Good và Normal, nên tool dùng số của đồ Rare cho chúng, như Fribbels. Lúc đồ Good có chỉ số phụ thứ 2 thì chưa chắc chắn (một nguồn khác ghi là +3).
-- Tool không biết món đồ là vũ khí, mũ, giáp hay loại nào khác, nên chỉ số phụ mới khi giả lập có thể là chỉ số mà loại đó không
-  bao giờ có (ví dụ Attack trên giáp).
-- Tool không tính tới substat modification: với món đồ như vậy, số roll, điểm sau khi reforge và viền đỏ có thể sai.
+- Khi chọn ô trang bị, phần giả lập chặn các chỉ số phụ mà ô đó không thể ra (Defense / Defense % trên Vũ khí, Attack / Attack %
+  trên Áo). Khi chưa chọn ô, mọi chỉ số khác chỉ số chính đều có thể ra.
+- Khi tích *Mod*, bước kiểm tra số roll chấp nhận khoảng giá trị của Đá đổi thấp–cao cấp cho dòng đó; gợi ý đổi dòng ở +15 chỉ xét
+  dòng lạc/cố định có 1–2 roll khi tăng ít nhất +4 điểm vai trò.
 - Đồ cấp 90 là đồ đã reforge ở +15, nên không có phần giả lập.
 
 ## Cho nhà phát triển

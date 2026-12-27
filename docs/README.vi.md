@@ -38,7 +38,7 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 - **Bản Steam:** game để tiếng English, chạy ở chế độ cửa sổ.
 - **Giả lập:** đã thử với BlueStacks 5. Cách cài: xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 - **iPhone:** iOS 18 trở lên, game để tiếng English, và một máy tính Windows để cài app.
-- ¹ Gear Check không đọc game: bạn tự nhập chỉ số trang bị, nên dùng được với mọi bản game.
+- ¹ Nhập tay dùng được với mọi bản game. Gear Check còn đọc được một số món trong Túi đồ trên Steam khi game dùng tiếng Anh.
 - **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam, BlueStacks 5, điện thoại Android hoặc iPhone. Trên điện thoại Android và iPhone tool còn mới và chưa được chạy thử thật, nên hãy theo dõi lượt chạy đầu tiên.
 
 ## Ngôn ngữ trong game được hỗ trợ
@@ -48,8 +48,8 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | Tiếng Anh (English) | ✓ | ✓ |
 | Tiếng Hàn, Nhật, Trung phồn thể, Trung giản thể, Thái, Đức, Pháp, Tây Ban Nha, Bồ Đào Nha | — | ✓ |
 
-Nếu bạn chơi bằng ngôn ngữ khác, hãy đổi game sang tiếng Anh trước khi chạy tool. Gear Check không đọc game nên dùng được với mọi ngôn
-ngữ. Bản thân Arkysuite có tiếng Anh và tiếng Việt.
+Nếu bạn chơi bằng ngôn ngữ khác, hãy đổi game sang tiếng Anh trước khi đọc màn hình. Nhập tay trong Gear Check dùng được với mọi
+ngôn ngữ. Bản thân Arkysuite có tiếng Anh và tiếng Việt.
 
 ## Cài đặt
 

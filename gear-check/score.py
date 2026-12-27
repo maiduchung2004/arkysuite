@@ -14,7 +14,7 @@ NAMES = {'atk_pct': 'Attack %', 'def_pct': 'Defense %', 'hp_pct': 'Health %', 'e
 PERCENT = ('atk_pct', 'def_pct', 'hp_pct', 'eff', 'res', 'cc', 'cd')
 FLAT = ('atk', 'def', 'hp')
 SUB_WEIGHTS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 2, 'cc': 1.6, 'cd': 8 / 7,
-               'atk': 0.095, 'def': 2 / 15, 'hp': 0.02}
+               'atk': 2 / 21, 'def': 0.134, 'hp': 0.02}
 MAIN_WEIGHTS = {'atk_pct': 0.4, 'def_pct': 0.4, 'hp_pct': 0.4, 'eff': 0.4, 'res': 0.4, 'cc': 26 / 60, 'cd': 26 / 70,
                 'def': 26 / 310, 'atk': 0.0498, 'hp': 0.00928, 'spd': 0.586}
 FRIBBELS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 2, 'cc': 1.6, 'cd': 8 / 7,
@@ -62,6 +62,113 @@ REFORGE_PER_ROLL = {'atk': 11, 'def': 9, 'hp': 56}
 
 KEEP, MAYBE, STOP = 'keep', 'maybe', 'stop'
 KEEP_AT, MAYBE_AT = 50, 20
+SPEED_CHECK_AT = 5
+DEFAULT_SPEED_TARGET = 17
+TARGET_PRESETS = (('early', 78), ('mid', 85), ('late', 92))
+
+SLOTS = ('weapon', 'helmet', 'armor', 'necklace', 'ring', 'boots')
+SLOT_NAMES = {'weapon': 'Weapon', 'helmet': 'Helmet', 'armor': 'Armor',
+              'necklace': 'Necklace', 'ring': 'Ring', 'boots': 'Boots'}
+RIGHT_SLOTS = ('necklace', 'ring', 'boots')
+SLOT_MAINS = {
+    'weapon': ('atk',),
+    'helmet': ('hp',),
+    'armor': ('def',),
+    'necklace': ('atk_pct', 'def_pct', 'hp_pct', 'cc', 'cd', 'atk', 'def', 'hp'),
+    'ring': ('atk_pct', 'def_pct', 'hp_pct', 'eff', 'res', 'atk', 'def', 'hp'),
+    'boots': ('atk_pct', 'def_pct', 'hp_pct', 'spd', 'atk', 'def', 'hp'),
+}
+SLOT_FORBIDDEN_SUBS = {
+    'weapon': ('def', 'def_pct'),
+    'helmet': (),
+    'armor': ('atk', 'atk_pct'),
+    'necklace': (),
+    'ring': (),
+    'boots': (),
+}
+
+SETS = ('Speed', 'Destruction', 'Counter', 'Lifesteal', 'Immunity', 'Penetration', 'Torrent', 'Health', 'Defense',
+        'Attack', 'Critical', 'Hit', 'Resist', 'Injury', 'Protection', 'Revenge', 'Rage', 'Unity', 'Reversal',
+        'Riposte', 'Fervor', 'Weakening')
+ARCHETYPES = ('dps', 'bruiser', 'support', 'opener')
+ARCHETYPE_STATS = {
+    'dps': ('atk_pct', 'cc', 'cd', 'spd'),
+    'bruiser': ('hp_pct', 'def_pct', 'cc', 'cd', 'spd'),
+    'support': ('hp_pct', 'def_pct', 'res', 'spd'),
+    'opener': ('spd', 'eff', 'hp_pct', 'def_pct'),
+}
+MAIN_COMPAT = {
+    'cc': ('dps', 'bruiser'),
+    'cd': ('dps', 'bruiser'),
+    'eff': ('opener',),
+    'res': ('support',),
+    'atk_pct': ('dps', 'bruiser', 'opener'),
+    'hp_pct': ('bruiser', 'support', 'opener'),
+    'def_pct': ('bruiser', 'support', 'opener'),
+    'spd': ARCHETYPES,
+    'atk': ARCHETYPES,
+    'def': ARCHETYPES,
+    'hp': ARCHETYPES,
+    None: ARCHETYPES,
+}
+_ALL_ARCH = frozenset(ARCHETYPES)
+_OFF_ARCH = frozenset(('dps', 'bruiser'))
+_COUNTER_ARCH = frozenset(('bruiser', 'support', 'dps'))
+_DEF_ARCH = frozenset(('support', 'bruiser', 'opener'))
+_RES_ARCH = frozenset(('support', 'bruiser'))
+_HIT_ARCH = frozenset(('opener', 'dps', 'bruiser'))
+SET_ARCHETYPES = {
+    'Speed': _ALL_ARCH, 'Immunity': _ALL_ARCH, 'Revenge': _ALL_ARCH, 'Unity': _ALL_ARCH,
+    'Destruction': _OFF_ARCH, 'Critical': _OFF_ARCH, 'Penetration': _OFF_ARCH, 'Torrent': _OFF_ARCH,
+    'Attack': _OFF_ARCH, 'Rage': _OFF_ARCH, 'Lifesteal': _OFF_ARCH, 'Injury': _OFF_ARCH, 'Riposte': _OFF_ARCH,
+    'Counter': _COUNTER_ARCH,
+    'Health': _DEF_ARCH, 'Defense': _DEF_ARCH, 'Protection': _DEF_ARCH, 'Reversal': _DEF_ARCH,
+    'Resist': _RES_ARCH,
+    'Hit': _HIT_ARCH,
+}
+
+# Indexed by upgrade count u = rolls - 1 (0..4); Greater and Lesser bounds on level 90 gear.
+MOD_GREATER = {
+    'pct': ((4, 8), (7, 11), (9, 14), (12, 16), (14, 19)),
+    'cc': ((3, 5), (4, 7), (6, 9), (7, 10), (9, 12)),
+    'cd': ((4, 7), (6, 9), (8, 11), (10, 13), (12, 15)),
+    'spd': ((2, 4), (3, 5), (4, 6), (5, 7), (6, 8)),
+    'atk': ((33, 47), (52, 74), (71, 95), (90, 115), (109, 135)),
+    'def': ((28, 36), (43, 55), (58, 72), (73, 89), (88, 106)),
+    'hp': ((157, 206), (255, 326), (353, 446), (451, 566), (549, 686)),
+}
+MOD_LESSER_LO = {
+    'pct': (3, 5, 7, 9, 11),
+    'cc': (2, 3, 4, 5, 6),
+    'cd': (3, 4, 5, 6, 7),
+    'spd': (1, 2, 3, 4, 5),
+    'atk': (22, 36, 50, 64, 78),
+    'def': (19, 30, 41, 52, 63),
+    'hp': (110, 180, 250, 320, 390),
+}
+MOD_MIN_GAIN = 4.0
+
+
+def slot_main_valid(slot, main):
+    return not slot or not main or main in SLOT_MAINS[slot]
+
+
+def slot_sub_valid(slot, stat):
+    return not slot or not stat or stat not in SLOT_FORBIDDEN_SUBS[slot]
+
+
+def is_flat_right_main(slot, main):
+    return slot in RIGHT_SLOTS and main in FLAT
+
+
+def _mod_range(stat, rolls, level):
+    k = kind(stat)
+    u = min(max(rolls - 1, 0), 4)
+    lo = MOD_LESSER_LO[k][u]
+    hi = MOD_GREATER[k][u][1]
+    if level == 88:
+        hi = math.ceil(hi * 1.1)
+    return lo, hi
 
 
 def kind(stat):
@@ -156,23 +263,31 @@ def upgrades_done(rarity, enhance):
     return rolls_done(enhance) - (expected_subs(rarity, enhance) - START_SUBS[rarity])
 
 
-def infer_rolls(subs, rarity, enhance, level):
+def infer_rolls(subs, rarity, enhance, level, mod_index=None):
     """Returns (roll counts, odd); 1 = appeared, never upgraded. Picks the most likely split whose upgrades
     (n - 1) sum to upgrades_done; if none is valid, the least wrong one with odd = True."""
     if not subs:
         return [], False
     total = upgrades_done(rarity, MAX_ENHANCE if level == REFORGED_LEVEL else enhance)
-    if total == 0 and all(value_range(s, 1, level, rarity)[0] <= v <= value_range(s, 1, level, rarity)[1] for s, v in subs):
+    if mod_index is None and total == 0 and all(
+            value_range(s, 1, level, rarity)[0] <= v <= value_range(s, 1, level, rarity)[1] for s, v in subs):
         return [1] * len(subs), False
     options = []
-    for stat, value in subs:
+    for i, (stat, value) in enumerate(subs):
         values, probs = roll_table(stat, level, rarity)
         mean = sum(v * p for v, p in zip(values, probs))
         row = []
+        is_mod = mod_index is not None and i == mod_index
         for n in range(1, MAX_ROLLS + 1):
-            lo, hi = value_range(stat, n, level, rarity)
-            p = likelihood(stat, value, n, level, rarity)
-            row.append((n, lo <= value <= hi, max(lo - value, value - hi, 0) / mean, -math.log(p) if p > 0 else 0.0))
+            if is_mod:
+                lo, hi = _mod_range(stat, n, level)
+                ok = lo <= value <= hi
+                p = 1.0 / (hi - lo + 1) if ok else 0.0
+            else:
+                lo, hi = value_range(stat, n, level, rarity)
+                ok = lo <= value <= hi
+                p = likelihood(stat, value, n, level, rarity)
+            row.append((n, ok, max(lo - value, value - hi, 0) / mean, -math.log(p) if p > 0 else 0.0))
         options.append(row)
     best = None
     for combo in itertools.product(*options):
@@ -184,12 +299,17 @@ def infer_rolls(subs, rarity, enhance, level):
     return best[1], best[0][0]
 
 
-def misfits(subs, rarity, enhance, level):
+def misfits(subs, rarity, enhance, level, mod_index=None):
     """Returns indices in `subs`. Empty while infer_rolls still says odd: each value is possible but the set does
     not fit the enhancement."""
     most = 1 + upgrades_done(rarity, MAX_ENHANCE if level == REFORGED_LEVEL else enhance)
-    return [i for i, (stat, value) in enumerate(subs)
-            if not any(lo <= value <= hi for lo, hi in (value_range(stat, n, level, rarity) for n in range(1, most + 1)))]
+    out = []
+    for i, (stat, value) in enumerate(subs):
+        rng_fn = _mod_range if (mod_index is not None and i == mod_index) else (
+            lambda s, n, lv: value_range(s, n, lv, rarity))
+        if not any(lo <= value <= hi for lo, hi in (rng_fn(stat, n, level) for n in range(1, most + 1))):
+            out.append(i)
+    return out
 
 
 def reforge(subs, rolls):
@@ -217,7 +337,7 @@ def _roll_arrays(stat, level, rarity):
     return cached
 
 
-def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None):
+def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None, slot=None):
     """No reforge applied. Returns 3 (trials x 4) arrays: stat (index in STATS, -1 = none), value, roll count.
     rolls: from infer_rolls, to avoid recomputing."""
     if rolls is None:
@@ -230,6 +350,7 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
     for i, ((s, v), n) in enumerate(zip(subs[:MAX_SUBS], rolls)):
         stat[:, i], value[:, i], count[:, i] = STATS.index(s), v, n
     tables = [_roll_arrays(s, level, rarity) for s in STATS]
+    forbidden = [STATS.index(s) for s in SLOT_FORBIDDEN_SUBS.get(slot, ())]
 
     def draw(picked):
         got = np.zeros(trials)
@@ -244,25 +365,27 @@ def roll_out(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
             allowed = np.ones((trials, len(STATS)), bool)
             if main in STATS:
                 allowed[:, STATS.index(main)] = False
+            for idx in forbidden:
+                allowed[:, idx] = False
             if have:
                 allowed[every[:, None], stat[:, :have]] = False
             pick = np.argmax(rng.random((trials, len(STATS))) * allowed, axis=1)
             stat[:, have], value[:, have], count[:, have] = pick, draw(pick), 1
             have += 1
         else:
-            slot = rng.integers(0, have, trials)
-            value[every, slot] += draw(stat[every, slot])
-            count[every, slot] += 1
+            slot_pick = rng.integers(0, have, trials)
+            value[every, slot_pick] += draw(stat[every, slot_pick])
+            count[every, slot_pick] += 1
     return stat, value, count
 
 
-def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None):
+def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None, slot=None):
     """Returns a sorted score array; level 85 items include reforge and the level 90 main stat."""
     if rolls is None:
         rolls, _ = infer_rolls(subs, rarity, enhance, level)
     if level == REFORGED_LEVEL or enhance >= MAX_ENHANCE:
         return np.array([final_score(main, subs, rolls, level, MAX_ENHANCE)], float)
-    stat, value, count = roll_out(main, subs, rarity, enhance, level, trials, seed, rolls)
+    stat, value, count = roll_out(main, subs, rarity, enhance, level, trials, seed, rolls, slot=slot)
     used = stat >= 0
     safe = np.where(used, stat, 0)
     end = level
@@ -271,6 +394,115 @@ def simulate(main, subs, rarity, enhance, level, trials=5000, seed=0, rolls=None
         end = REFORGED_LEVEL
     base = MAIN_WEIGHTS[main] * main_value(main, end, MAX_ENHANCE) if main in MAIN_WEIGHTS else 0.0
     return np.sort(np.floor(np.round((value * _SUB_WEIGHT_ARR[safe] * used).sum(axis=1) + base, 6)))
+
+
+def simulate_speed(main, subs, rarity, enhance, level, target_speed=DEFAULT_SPEED_TARGET,
+                   trials=5000, seed=0, rolls=None, slot=None):
+    """Speed Check for an item with Speed substat below +15. Uses practical max 4/roll for max_speed."""
+    spd_idx = next((i for i, (s, _) in enumerate(subs) if s == 'spd'), None)
+    if spd_idx is None or level == REFORGED_LEVEL or enhance >= MAX_ENHANCE:
+        return None
+    if rolls is None:
+        rolls, _ = infer_rolls(subs, rarity, enhance, level)
+    cur_spd = subs[spd_idx][1]
+    cur_rolls = rolls[spd_idx]
+    rem_total = rolls_done(MAX_ENHANCE) - rolls_done(enhance)
+    new_subs_needed = MAX_SUBS - expected_subs(rarity, enhance)
+    rem_upgrades = max(0, rem_total - new_subs_needed)
+    max_speed = cur_spd + rem_upgrades * 4
+    if level == REFORGE_LEVEL:
+        max_speed += reforge_bonus('spd', cur_rolls + rem_upgrades)
+    stat, value, count = roll_out(main, subs, rarity, enhance, level, trials, seed, rolls, slot=slot)
+    final_spd = value[:, spd_idx].copy()
+    if level == REFORGE_LEVEL:
+        final_spd += _REFORGE_TABLE[STATS.index('spd'), np.clip(count[:, spd_idx], 0, MAX_ROLLS)]
+    return {'chance': float((final_spd >= target_speed).mean()),
+            'max_speed': int(max_speed),
+            'reforged': level == REFORGE_LEVEL}
+
+
+def roll_efficiency(subs, rolls, rarity, level, mod_index=None):
+    """0..100 efficiency of current rolls against min-max bounds (practical Speed cap 4); skips modified substat."""
+    actual = lo_sum = hi_sum = 0.0
+    used = 0
+    for i, ((stat, value), n) in enumerate(zip(subs, rolls)):
+        if mod_index is not None and i == mod_index:
+            continue
+        lo, hi = value_range(stat, n, level, rarity)
+        if stat == 'spd' and TABLE_OF[rarity] == 'Epic':
+            hi = n * 4 + (reforge_bonus('spd', n) if level == REFORGED_LEVEL else 0)
+        w = FRIBBELS[stat]
+        actual += w * value
+        lo_sum += w * lo
+        hi_sum += w * hi
+        used += 1
+    if not used or hi_sum <= lo_sum:
+        return None
+    pct = 100.0 * (actual - lo_sum) / (hi_sum - lo_sum)
+    return max(0, min(100, int(round(pct))))
+
+
+def archetype_analysis(main, subs, slot=None, gear_set=None):
+    """Scores item across DPS/Bruiser/Support/Opener archetypes (Fribbels weights) and checks synergy."""
+    scores = {a: int(round(sum(FRIBBELS[s] * v for s, v in subs if s in ARCHETYPE_STATS[a])))
+              for a in ARCHETYPES}
+    combat = int(round(sum(FRIBBELS[s] * v for s, v in subs if s not in ('eff', 'res'))))
+    compat = MAIN_COMPAT.get(main, ARCHETYPES)
+    best = max(compat, key=lambda a: (scores[a],
+                                      1 if (gear_set and a in SET_ARCHETYPES.get(gear_set, ())) else 0,
+                                      -ARCHETYPES.index(a)))
+    total_gs = sum(FRIBBELS[s] * v for s, v in subs)
+    useful = sum(FRIBBELS[s] * v for s, v in subs if s in ARCHETYPE_STATS[best])
+    ratio = (useful / total_gs) if total_gs > 0 else 0.0
+    set_clash = gear_set in SET_ARCHETYPES and best not in SET_ARCHETYPES[gear_set]
+    synergy = 'low' if (ratio < 0.65 or set_clash) else 'mid' if ratio < 0.85 else 'high'
+    return {
+        'best': best,
+        'scores': scores,
+        'combat': combat,
+        'synergy': synergy,
+        'ratio': ratio,
+        'set_clash': set_clash,
+        'flat_right': is_flat_right_main(slot, main),
+    }
+
+
+def suggest_mod(main, subs, rolls, level, slot=None, gear_set=None, mod_index=None):
+    """At +15, suggests replacing a 1-2 roll off-stat or flat stat using a Greater Mod Gem."""
+    if mod_index is not None or not subs or len(subs) != len(rolls):
+        return None
+    eval_subs = reforge(subs, rolls) if level == REFORGE_LEVEL else list(subs)
+    arch = archetype_analysis(main, eval_subs, slot=slot, gear_set=gear_set)['best']
+    wanted = ARCHETYPE_STATS[arch]
+    present = {s for s, _ in eval_subs}
+    best = None
+    for i, ((stat, _), n) in enumerate(zip(eval_subs, rolls)):
+        if n > 2:
+            continue
+        if stat in wanted and stat not in FLAT:
+            continue
+        u = min(max(n - 1, 0), 4)
+        for cand in wanted:
+            if cand == main or cand in present or not slot_sub_valid(slot, cand):
+                continue
+            lo, hi = MOD_GREATER[kind(cand)][u]
+            gain = FRIBBELS[cand] * ((lo + hi) / 2.0)
+            if gain >= MOD_MIN_GAIN and (best is None or gain > best['gain_raw']):
+                best = {
+                    'index': i,
+                    'old_stat': stat,
+                    'rolls': n,
+                    'new_stat': cand,
+                    'lo': lo,
+                    'hi': hi,
+                    'archetype': arch,
+                    'gain': int(round(gain)),
+                    'gain_raw': gain,
+                }
+    if best is None:
+        return None
+    best.pop('gain_raw', None)
+    return best
 
 
 def percentile(scores, q):

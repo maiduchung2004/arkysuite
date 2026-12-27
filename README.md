@@ -37,7 +37,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 - **Steam:** the game in English and in windowed mode.
 - **Emulator:** tested with BlueStacks 5. Setup: see [Emulators](secret-shop/README.md#emulators).
 - **iPhone:** iOS 18 or later, the game in English, and a Windows PC to install the app.
-- ¹ Gear Check does not read the game: you type the item's stats, so it works whichever version you play.
+- ¹ Manual entry works with every version. Gear Check can also read some items from Inventory on Steam in English.
 - **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5, Android phones or iPhone. On Android phones and iPhone it is new and has not been tried in a real run yet, so watch the first run.
 
 ## Supported game languages
@@ -47,8 +47,8 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 | English | ✓ | ✓ |
 | Korean, Japanese, Traditional Chinese, Simplified Chinese, Thai, German, French, Spanish, Portuguese | — | ✓ |
 
-If you play in another language, change the game to English before you start a tool. Gear Check does not read the game, so any language
-works. Arkysuite itself is in English and Vietnamese.
+If you play in another language, change the game to English before using screen reading. Manual entry in Gear Check works
+in any language. Arkysuite itself is in English and Vietnamese.
 
 ## Install
 

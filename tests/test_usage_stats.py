@@ -115,8 +115,10 @@ class UsageStatsTest(unittest.TestCase):
         self.assertTrue(usage_stats.record('secret-shop', 'emulator', data_dir=self.dir, sender=sender, now=ts + 120, background=False))
         self.assertTrue(usage_stats.record('secret-shop', 'steam', data_dir=self.dir, sender=sender, now=ts + 86400, background=False))
         self.assertFalse(usage_stats.record('draft-helper', 'android', data_dir=self.dir, sender=sender, now=ts, background=False))
-        self.assertFalse(usage_stats.record('gear-check', 'steam', data_dir=self.dir, sender=sender, now=ts, background=False))
-        self.assertEqual(len(calls), 3)
+        for platform in ('manual', 'steam', 'emulator'):
+            self.assertTrue(usage_stats.record('gear-check', platform, data_dir=self.dir, sender=sender, now=ts, background=False))
+        self.assertFalse(usage_stats.record('gear-check', 'ios', data_dir=self.dir, sender=sender, now=ts, background=False))
+        self.assertEqual(len(calls), 6)
 
     def test_failure_cooldown_and_no_cross_day_backfill(self):
         usage_stats.set_enabled(True, self.dir)
@@ -462,6 +464,8 @@ class UsageStatsTest(unittest.TestCase):
             self.assertEqual(calls, [], 'auto-restore on startup must not count as activity')
             gc.recalc(user=True)
             self.assertEqual(calls, [('gear-check', 'manual')])
+            self.assertIn('emulator', usage_stats.TOOLS['gear-check'])
+            self.assertIn('steam', usage_stats.TOOLS['gear-check'])
             root.destroy()
         finally:
             usage_stats.record = orig_record

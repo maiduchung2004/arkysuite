@@ -3,24 +3,41 @@
 **English** | [Tiếng Việt](docs/README.vi.md)
 
 Type the stats of an *Epic Seven* item to get the score the game shows for it (*Equipment Score*), the score after reforge and,
-below +15, whether it is worth enhancing further. It only works with the numbers you type and does not touch the game.
+below +15, whether it is worth enhancing further. You can also read an item from Steam.
 Part of [Arkysuite](../README.md#install) (introduced in 1.4.0), in English and Vietnamese.
 
 ## Use
 
-1. In the **Item** card choose the item's gear level (85, 88 or 90), rarity, enhancement and main stat; the tool shows the main
-   stat value. The enhancement list has only +0, +3, +6, +9, +12 and +15, the steps where substats change. Between two steps
-   (for example +10) choose the step below (+9): rolls and advice stay the same, but the tool shows the main stat of +9, so the
-   Equipment Score can be up to 4 points lower than the game's.
-2. Choose each substat and type its value as the game shows it (without %). *Rolls* shows how many times each substat was rolled.
-3. The **Score** card updates as you type:
-   - **Equipment Score** now (the game's number at these steps), **After reforge** for a level 85 item at +15, and the
-     Fribbels gear score (substats only) to compare.
-   - Below +15, **If you keep enhancing**: the usual score at +15 (after reforge for level 85), the chance to reach your
-     **Target score** (85 by default) and the advice: *Keep enhancing*, *Borderline* or *Stop here*.
-   - At +15: *Great*, *Good* or *Weak* against your target.
+In the English Steam or BlueStacks client (switch **Steam** ↔ **BlueStacks** at the top right), open **Inventory**, select an item and press **Read from game**.
+You can also switch between **Single item** and **Bulk Enhancement** at the top left (the reader switches modes automatically when it detects the other screen).
+**Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**, **90**), inspect each slot's exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely).
+**Auto-read on screen or item change** starts off. Editing the form stops it.
+Gear Check compares two pictures about 150 ms apart. It never clicks, resizes the game or saves the pictures.
+Use a 16:9 window at least 960 × 540 for Inventory (1280 × 720 or larger for Bulk Enhancement). Recognition currently covers Rare, Heroic and Epic items (rarity and slot read separately; unknown sets are left blank until sampled).
+If verification fails, the previous values stay on screen. Enter the item manually in that case.
+Between roll steps the reader checks the actual enhancement and shows the step below it.
 
-*Clear* empties the main stat, substats and enhancement, and keeps level and rarity. The tool remembers the last item and your target.
+1. In the **Item** card choose the item's gear level (85, 88 or 90), rarity, enhancement, optional slot and set, and main stat;
+   the tool shows the main stat value (and fills it automatically for Weapon, Helmet and Armor). The enhancement list has only +0,
+   +3, +6, +9, +12 and +15, the steps where substats change. Between two steps (for example +10) choose the step below (+9): rolls
+   and advice stay the same, but the tool shows the main stat of +9, so the Equipment Score can be up to 4 points lower than the
+   game's.
+2. Choose each substat and type its value as the game shows it (without %). *Rolls* shows how many times each substat was rolled.
+   Tick *Mod* on a substat replaced with a Modification Gem so the roll check allows its gem range.
+3. The **Score** card updates as you type:
+   - **Equipment Score** now (the game's number at these steps), **After reforge** for a level 85 item at +15, the Fribbels gear
+     score (substats only), **Roll efficiency**, the best-fit archetype (DPS, Bruiser, Support or Opener) and synergy level.
+   - Warnings when a right-side item (Necklace, Ring or Boots) has a flat main stat or when substats clash with the chosen set.
+   - Below +15, **If you keep enhancing**: the usual score at +15 (after reforge for level 85), the chance to reach your
+     **Target score** (85 by default, with quick presets for 78, 85 and 92), the advice (*Keep enhancing*, *Borderline* or
+     *Stop here*) and a **Speed check** when the item has Speed (against your **Speed** target, 17 by default).
+   - At +15: *Great*, *Good* or *Weak* against your target, plus a Greater Mod Gem suggestion when replacing one 1–2 roll off-stat
+     gains 4 or more archetype points.
+
+Use the **ⓘ** button next to **Item** or **Score** for a quick summary of the rules and formulas.
+
+*Clear* empties the slot, set, main stat, substats, mod mark and enhancement, and keeps level, rarity and your targets. The tool
+remembers the last item and your targets.
 
 A red border marks wrong input: a repeated stat, more substats than the rarity and enhancement allow, or a value that cannot belong
 to that item. The line under the substats says what to check, for example *Speed 40 does not fit a level 85 Epic item at +15;
@@ -49,8 +66,8 @@ screenshots (levels 85, 88 and 90, +0 to +15, every main stat): each stat value 
 | Speed | 2 |
 | Critical Hit Chance | 1.6 |
 | Critical Hit Damage | 8/7 (about 1.14) |
-| Attack (flat) | 0.095 |
-| Defense (flat) | 2/15 (about 0.133) |
+| Attack (flat) | 2/21 |
+| Defense (flat) | 0.134 |
 | Health (flat) | 0.02 |
 
 | Main stat | Weight |
@@ -83,8 +100,10 @@ item's level and rarity, then adds the reforge bonus for level 85.
 - The advice is a probability, not a promise. It does not count the cost of enhancing or know which stats your hero needs.
 - Roll values and chances come only from the item simulator of the Fribbels optimizer. It has no values for Good and Normal
   items, so the tool uses the Rare values for them, as Fribbels does. When Good items get their 2nd substat is less certain (one other source says +3).
-- The tool does not know the item's slot, so a simulated new substat can be one the slot never gets (for example Attack on armor).
-- Substat modification is not modelled: for such an item the rolls, the score after reforge and the red borders can be wrong.
+- When you pick a slot, the simulation excludes substats that slot cannot roll (Defense / Defense % on Weapon, Attack / Attack % on
+  Armor). Without a slot, any substat not matching the main stat can be drawn.
+- Ticking *Mod* lets roll checks accept the Lesser–Greater Modification Gem range for that line; modifying a substat at +15 is
+  suggested only for 1–2 roll off-stats or flat stats when the archetype gain is at least +4.
 - Level 90 items are reforged items at +15, so they get no simulation.
 
 ## For developers

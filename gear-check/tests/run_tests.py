@@ -9,14 +9,20 @@ import time
 import tkinter as tk
 import unittest
 import zipfile
+from pathlib import Path
 from unittest import mock
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(HERE)), 'tests'))
+import _common  # noqa: E402,F401
 import app      # noqa: E402
+import bulk     # noqa: E402
+import gamewin  # noqa: E402
+import inventory  # noqa: E402
 import i18n     # noqa: E402
 import numfmt   # noqa: E402
 import report   # noqa: E402
@@ -27,10 +33,10 @@ from fakes import sandbox_report    # noqa: E402
 sys.stdout.reconfigure(encoding='utf-8')
 
 
-def item(level=85, rarity='Epic', enhance=0, main='atk', subs=()):
+def item(level=85, rarity='Epic', enhance=0, main='atk', subs=(), slot=None, gear_set=None, mod=None):
     rows = [{'stat': s, 'value': v} for s, v in subs]
-    return {'level': level, 'rarity': rarity, 'enhance': enhance, 'main': main,
-            'subs': rows + [{'stat': None, 'value': None}] * (app.ROWS - len(rows))}
+    return {'level': level, 'rarity': rarity, 'enhance': enhance, 'slot': slot, 'set': gear_set, 'main': main,
+            'mod': mod, 'subs': rows + [{'stat': None, 'value': None}] * (app.ROWS - len(rows))}
 
 
 def fresh(stat, value, rarity):
@@ -77,6 +83,8 @@ class Score(unittest.TestCase):
         self.assertEqual(score.game_score(None, [('atk', 40)], 85, 0), 3)
         self.assertEqual(score.game_score(None, [('def', 30)], 85, 0), 4)
         self.assertEqual(score.game_score(None, [('hp', 200), ('eff', 10)], 85, 0), 14)
+        # Real BlueStacks Lv85 Heroic +0 item (bulk slot 14): def 30 needs weight 0.134 for game score 23.
+        self.assertEqual(score.game_score('atk', [('def', 30), ('cc', 5), ('eff', 6)], 85, 0), 23)
 
     def test_roll_ranges(self):
         self.assertEqual(score.roll_range('spd', 85), (2, 5))
@@ -241,6 +249,76 @@ class Score(unittest.TestCase):
     def test_chance_is_exact(self):
         self.assertEqual(score.chance(np.arange(5000.0), 4000), 0.2)
 
+    def test_slot_restrictions_in_simulation(self):
+        stat, _, _ = score.roll_out('atk', [('spd', 4)], 'Good', 0, 85, trials=1000, seed=5, slot='weapon')
+        self.assertFalse((stat == score.STATS.index('def')).any())
+        self.assertFalse((stat == score.STATS.index('def_pct')).any())
+        stat, _, _ = score.roll_out('def', [('spd', 4)], 'Good', 0, 85, trials=1000, seed=5, slot='armor')
+        self.assertFalse((stat == score.STATS.index('atk')).any())
+        self.assertFalse((stat == score.STATS.index('atk_pct')).any())
+        self.assertTrue(score.is_flat_right_main('necklace', 'atk'))
+        self.assertTrue(score.is_flat_right_main('ring', 'hp'))
+        self.assertTrue(score.is_flat_right_main('boots', 'def'))
+        self.assertFalse(score.is_flat_right_main(None, 'atk'))
+        self.assertFalse(score.is_flat_right_main('weapon', 'atk'))
+
+    def test_roll_efficiency(self):
+        lo_subs = [('atk_pct', 4), ('def_pct', 4), ('hp_pct', 4), ('eff', 4)]
+        hi_subs = [('atk_pct', 8), ('def_pct', 8), ('hp_pct', 8), ('spd', 4)]
+        self.assertEqual(score.roll_efficiency(lo_subs, [1, 1, 1, 1], 'Epic', 85), 0)
+        self.assertEqual(score.roll_efficiency(hi_subs, [1, 1, 1, 1], 'Epic', 85), 100)
+        # Modified substat is excluded from efficiency calculation.
+        mixed = [('atk_pct', 8), ('def_pct', 8), ('hp_pct', 8), ('atk', 22)]
+        self.assertEqual(score.roll_efficiency(mixed, [1, 1, 1, 1], 'Epic', 85, mod_index=3), 100)
+
+    def test_archetype_and_synergy(self):
+        dps = score.archetype_analysis('cd', [('atk_pct', 20), ('cc', 12), ('cd', 14), ('spd', 8)],
+                                       slot='necklace', gear_set='Destruction')
+        self.assertEqual((dps['best'], dps['synergy'], dps['set_clash']), ('dps', 'high', False))
+        sup = score.archetype_analysis('hp_pct', [('hp_pct', 18), ('def_pct', 14), ('res', 18), ('spd', 8)],
+                                       slot='ring', gear_set='Resist')
+        self.assertEqual((sup['best'], sup['synergy'], sup['set_clash']), ('support', 'high', False))
+        clash = score.archetype_analysis('hp_pct', [('hp_pct', 18), ('def_pct', 14), ('res', 18), ('spd', 8)],
+                                         slot='ring', gear_set='Destruction')
+        self.assertEqual((clash['set_clash'], clash['synergy']), (True, 'low'))
+        flat_r = score.archetype_analysis('atk', [('atk_pct', 12), ('cc', 10), ('cd', 14), ('spd', 8)], slot='ring')
+        self.assertTrue(flat_r['flat_right'])
+        no_slot = score.archetype_analysis('atk', [('atk_pct', 12), ('cc', 10), ('cd', 14), ('spd', 8)], slot=None)
+        self.assertFalse(no_slot['flat_right'])
+
+    def test_simulate_speed(self):
+        high = score.simulate_speed('hp', [('spd', 4), ('cc', 4), ('cd', 5), ('atk_pct', 6)],
+                                    'Epic', 0, 85, target_speed=17, trials=1000, seed=0)
+        low = score.simulate_speed('hp', [('spd', 2), ('cc', 4), ('cd', 5), ('atk_pct', 6)],
+                                   'Epic', 0, 85, target_speed=17, trials=1000, seed=0)
+        self.assertIsNotNone(high)
+        self.assertEqual(high['max_speed'], 28)
+        self.assertGreater(high['chance'], low['chance'])
+        self.assertIsNone(score.simulate_speed('hp', [('cc', 4), ('cd', 5), ('atk_pct', 6), ('eff', 6)],
+                                               'Epic', 0, 85, target_speed=17))
+        self.assertIsNone(score.simulate_speed('hp', [('spd', 20), ('cc', 4), ('cd', 5), ('atk_pct', 6)],
+                                               'Epic', 15, 85, target_speed=17))
+
+    def test_suggest_mod_and_mod_infer(self):
+        # 3 strong DPS lines + 1-roll Effectiveness -> suggests replacing Effectiveness with Speed.
+        subs = [('atk_pct', 28), ('cc', 14), ('cd', 15), ('eff', 6)]
+        rolls = [4, 2, 2, 1]
+        ms = score.suggest_mod('hp', subs, rolls, 85, slot='helmet', gear_set='Speed')
+        self.assertIsNotNone(ms)
+        self.assertEqual((ms['old_stat'], ms['new_stat'], ms['rolls'], ms['archetype']), ('eff', 'spd', 1, 'dps'))
+        # Already modified -> no second suggestion.
+        self.assertIsNone(score.suggest_mod('hp', subs, rolls, 85, mod_index=3))
+        # Heavily rolled off-stat (3 rolls) -> not suggested.
+        self.assertIsNone(score.suggest_mod('hp', [('atk_pct', 14), ('cc', 9), ('cd', 10), ('eff', 22)],
+                                            [2, 2, 2, 3], 85))
+        # All 4 lines already synergize -> no suggestion.
+        self.assertIsNone(score.suggest_mod('hp', [('atk_pct', 16), ('cc', 12), ('cd', 14), ('spd', 10)],
+                                            [3, 2, 2, 2], 85))
+        # Modified Lv90 line (Lesser gem low roll 3% on CC) is accepted when mod_index is set.
+        mod_lv90 = [('spd', 22), ('cc', 3), ('atk_pct', 8), ('cd', 7)]
+        self.assertTrue(score.infer_rolls(mod_lv90, 'Epic', 15, 90)[1])
+        self.assertFalse(score.infer_rolls(mod_lv90, 'Epic', 15, 90, mod_index=1)[1])
+
 
 class Evaluate(unittest.TestCase):
     def setUp(self):
@@ -347,8 +425,392 @@ class Evaluate(unittest.TestCase):
                 got = app.evaluate(item(main='hp', subs=subs), 70)
             self.assertEqual((got['pct'], got['advice']), (shown, advice), (hits, total))
 
+    def test_slot_validation_and_missing_hints(self):
+        bad_main = app.evaluate(item(slot='weapon', main='def', subs=[('spd', 4)]), 85)
+        self.assertEqual((bad_main['state'], bad_main['hint'][0], bad_main['marks']),
+                         ('bad', 'hint_slot_main', {'slot', 'main'}))
+        bad_sub = app.evaluate(item(slot='armor', main='def', subs=[('atk_pct', 6)]), 85)
+        self.assertEqual((bad_sub['state'], bad_sub['hint'][0], bad_sub['marks']),
+                         ('bad', 'hint_slot_sub', {'slot', 'stat0'}))
+        self.assertEqual(app.evaluate(item(main=None, subs=[('spd', 4), ('cc', 4), ('cd', 5), ('eff', 6)]), 85)['hint'],
+                         ('hint_fill_main', {'n': 4}))
+        self.assertEqual(app.evaluate(item(rarity='Good', enhance=0, main=None, subs=[]), 85)['hint'],
+                         ('hint_fill_one', {'n': 1}))
+        self.assertEqual(app.evaluate(item(rarity='Good', enhance=0, main='hp', subs=[]), 85)['hint'],
+                         ('hint_fill_subs_one', {'n': 1}))
+        no_target = app.evaluate(item(main='hp', subs=[('spd', 4), ('cc', 4), ('cd', 5), ('eff', 6)]), None)
+        self.assertEqual(no_target['state'], 'ok')
+        self.assertNotIn('advice', no_target)
+        self.assertNotIn('chance', no_target)
+
+
+class Inventory(unittest.TestCase):
+    def test_private_images(self):
+        import build_assets
+        reader = inventory.Reader()
+        samples = list(build_assets.samples())
+        if not samples:
+            self.skipTest('Private inventory captures missing')
+        for path, truth in samples:
+            with self.subTest(path=path.name):
+                frame = build_assets.load(path)
+                self.assertEqual(reader.read(frame), truth if truth.level in score.LEVELS else None)
+                self.assertEqual(truth.valid(), truth.level in score.LEVELS)
+        for tool, screen in [
+            ('idle-forge', 'main'),
+            ('idle-forge', 'storage'),
+            ('secret-shop', 'shop_bottom'),
+            ('secret-shop', 'shop_top'),
+            ('auto-repeat-battle', 'battle'),
+            ('auto-repeat-battle', 'stage_info'),
+            ('auto-repeat-battle', 'lobby'),
+            ('draft-helper', 'draft'),
+            ('draft-helper', 'pick'),
+            ('auto-labyrinth', 'map'),
+            ('auto-labyrinth', 'battle'),
+            ('auto-labyrinth', 'lobby'),
+        ]:
+            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1053' / (screen + '_1280x720.png')
+            if path.exists():
+                self.assertIsNone(reader.read(build_assets.load(path)), str(path))
+
+    def test_decoupled_title_reads_unseen_combo(self):
+        import build_assets
+        samples = list(build_assets.samples())
+        if not samples:
+            self.skipTest('Private inventory captures missing')
+        reader = inventory.Reader()
+        rarity_tmpls, slot_tmpls = [], []
+        for path, item in samples:
+            if (item.rarity, item.slot) == ('Rare', 'ring'):
+                continue
+            words = inventory.split_title_words(inventory.regions(build_assets.load(path), reader.label)['title'])
+            if len(words) >= 2:
+                rarity_tmpls.append((item.rarity, words[-2][4]))
+                slot_tmpls.append((item.slot, words[-1][4]))
+        reader.groups['rarity'] = rarity_tmpls
+        reader.groups['slot'] = slot_tmpls
+        ring4_path, truth = next((p, t) for p, t in samples if p.name.startswith('inventory_ring_4_'))
+        self.assertEqual(reader.read(build_assets.load(ring4_path)), truth)
+
+    def test_unseen_set_keeps_verified_item(self):
+        import build_assets
+        samples = list(build_assets.samples())
+        if not samples:
+            self.skipTest('Private inventory captures missing')
+        reader = inventory.Reader()
+        reader.groups['set'] = [(k, v) for k, v in reader.groups['set'] if k != 'Hit']
+        ring4_path, truth = next((p, t) for p, t in samples if p.name.startswith('inventory_ring_4_'))
+        self.assertEqual(reader.read(build_assets.load(ring4_path)), truth._replace(gear_set=None))
+
+    def test_scaled_badge_reads_hidden_digits(self):
+        import build_assets
+        samples = list(build_assets.samples())
+        if not samples:
+            self.skipTest('Private inventory captures missing')
+        reader = inventory.Reader()
+        base = [(k, v) for k, v in reader.groups['badge'] if k not in ('4', '5')]
+        for digit in ('4', '5'):
+            glyphs = [v for k, v in reader.groups['glyph'] if k == digit]
+            base.extend((digit, inventory.scale_glyph_for_badge(v)) for v in glyphs[:6])
+        reader.badge = inventory.BadgeReader(base)
+        for prefix, expected in (('inventory_helmet_3_', 4), ('inventory_weapon_3_', 15)):
+            path, truth = next((p, t) for p, t in samples if p.name.startswith(prefix))
+            self.assertEqual(reader.read(build_assets.load(path)), truth)
+            self.assertEqual(truth.enhance, expected)
+        self.assertIsNone(reader.badge.read(np.zeros((18, 34), np.uint8)))
+        self.assertIsNone(reader.badge.read(np.full((18, 34), 255, np.uint8)))
+
+    def test_pair_rejects_changes_and_bad_scores(self):
+        gear = inventory.Reading(85, 'Rare', 0, 'ring', 'Hit', 'eff', 12,
+                                 [['def', 27], ['hp_pct', 5]], 13, None, False, False)
+        window = mock.Mock(count=1)
+        window.minimized.return_value = False
+        window.capture_client.return_value = np.zeros((540, 960, 3), np.uint8)
+        for first, second, expected in [(gear, gear, gear), (gear, gear._replace(locked=True), None),
+                                        (gear._replace(points=14), gear, None), (None, gear, None)]:
+            with mock.patch.object(inventory.time, 'sleep') as wait:
+                self.assertEqual(inventory.read_pair(window, mock.Mock(side_effect=[first, second])), expected)
+                wait.assert_called_once_with(.15)
+        window.count = 2
+        window.capture_client.reset_mock()
+        self.assertIsNone(inventory.read_pair(window, mock.Mock()))
+        window.capture_client.assert_not_called()
+
+
+class GameWin(unittest.TestCase):
+    def test_bluestacks_find_capture_waiting_and_close(self):
+        win = gamewin.BlueStacksWindow()
+        self.assertEqual(win.waiting(), 'read_emu_wait')
+        with mock.patch.object(_common.adb_game, 'detect_emulators', return_value=[]):
+            self.assertFalse(win.find())
+            self.assertEqual(win.problem, 'adb_no_emulator')
+            self.assertEqual(win.waiting(), 'read_emu_wait')
+
+        fake_adb = mock.Mock()
+        fake_adb.find.return_value = False
+        fake_adb.problem = 'adb_off_bluestacks'
+        with mock.patch.object(_common.adb_game, 'detect_emulators', return_value=[{'name': 'BlueStacks'}]), \
+                mock.patch.object(_common.adb_game, 'AdbGame', return_value=fake_adb):
+            self.assertFalse(win.find())
+            self.assertEqual(win.waiting(), 'read_emu_adb_off')
+            fake_adb.find.assert_called_once_with(emulators=[{'name': 'BlueStacks'}], require_known_owner=True)
+
+        fake_adb.find.return_value = True
+        fake_adb.problem = None
+        fake_adb.alive.return_value = True
+        sample = np.zeros((720, 1280, 3), np.uint8)
+        fake_adb.capture_raw.return_value = sample
+        with mock.patch.object(_common.adb_game, 'detect_emulators', return_value=[{'name': 'BlueStacks'}]):
+            self.assertTrue(win.find())
+        self.assertTrue(win.alive())
+        self.assertIs(win.capture(), sample)
+
+        fake_adb.capture_raw.return_value = None
+        fake_adb.minimized.return_value = True
+        self.assertIsNone(win.capture())
+        self.assertEqual(win.problem, 'minimized')
+        self.assertTrue(win.alive())
+
+        fake_adb.minimized.return_value = False
+        self.assertIsNone(win.capture())
+        self.assertEqual(win.problem, 'capture_failed')
+        self.assertFalse(win.alive())
+        fake_adb.close.assert_called_once()
+
+    def test_capture_pair_supports_emulator_and_min_width(self):
+        emu = mock.Mock(spec=['find', 'capture', 'waiting', 'close'])
+        emu.find.return_value = False
+        emu.waiting.return_value = 'read_emu_adb_off'
+        self.assertEqual(inventory.capture_pair(emu), 'read_emu_adb_off')
+        emu.find.return_value = True
+        emu.capture.return_value = np.zeros((540, 960, 3), np.uint8)
+        self.assertEqual(inventory.capture_pair(emu, min_width=1280, small_key='read_bulk_small'), 'read_bulk_small')
+        frame = np.zeros((720, 1280, 3), np.uint8)
+        emu.capture.side_effect = [frame, frame]
+        with mock.patch.object(inventory.time, 'sleep') as wait:
+            first, second = inventory.capture_pair(emu, min_width=1280, small_key='read_bulk_small')
+            wait.assert_called_once_with(.15)
+        self.assertIs(first, frame)
+        self.assertIs(second, frame)
+
+
+class Bulk(unittest.TestCase):
+    def test_unit_digit_level_resolution(self):
+        subs = [('spd', 4), ('cc', 5), ('cd', 6), ('atk_pct', 8)]
+        pts85 = score.game_score('hp', subs, 85, 3)
+        pts88 = score.game_score('hp', subs, 88, 3)
+        self.assertEqual(
+            bulk.resolve_level_from_unit_digit('5', 'hp', 3, score.main_shown('hp', 85, 3), subs, pts85), 85)
+        self.assertEqual(
+            bulk.resolve_level_from_unit_digit('8', 'hp', 3, score.main_shown('hp', 88, 3), subs, pts88), 88)
+        self.assertIsNone(
+            bulk.resolve_level_from_unit_digit('5', 'hp', 3, score.main_shown('hp', 85, 3), subs, pts85,
+                                               allowed_levels=(88, 90)))
+        self.assertIsNone(
+            bulk.resolve_level_from_unit_digit('5', 'hp', 3, score.main_shown('hp', 85, 3), subs, pts85 + 1))
+        self.assertIsNone(
+            bulk.resolve_level_from_unit_digit('0', 'hp', 12, score.main_shown('hp', 90, 15), subs,
+                                               score.game_score('hp', subs, 90, 15)))
+        subs90 = [('spd', 18), ('cc', 5), ('cd', 7), ('atk_pct', 8)]
+        pts90 = score.game_score('hp', subs90, 90, 15)
+        self.assertEqual(
+            bulk.resolve_level_from_unit_digit('0', 'hp', 15, score.main_shown('hp', 90, 15), subs90, pts90), 90)
+
+    def test_bulk_cell_grid_and_enhance_validation(self):
+        subs = [('spd', 6), ('hp_pct', 8), ('def', 28)]
+        pts = score.game_score('hp', subs, 85, 4)
+        cell = bulk.BulkCell(0, 85, 'Heroic', 4, 'hp', score.main_shown('hp', 85, 4), subs,
+                             [2, 1, 1], [3, 0, 0], pts, slot='helmet', gear_set='Critical', sub4_locked=True)
+        self.assertTrue(cell.valid())
+        grid = bulk.BulkGrid((cell,) + (None,) * (bulk.GRID_SLOTS - 1))
+        self.assertTrue(grid.valid())
+        self.assertFalse(bulk.BulkGrid((None,) * bulk.GRID_SLOTS).valid())
+        self.assertFalse(cell._replace(sub4_locked=False).valid())
+        self.assertFalse(cell._replace(rolls=[1, 2, 1]).valid())
+
+        enh = bulk.EnhanceReading(85, 'Heroic', 4, 'helmet', 'Critical', 'hp',
+                                  score.main_shown('hp', 85, 4), subs, [2, 1, 1], [3, 0, 0], pts,
+                                  None, False, False)
+        self.assertTrue(enh.valid())
+        self.assertFalse(enh._replace(rolls=[1, 1, 2]).valid())
+
+    def test_evaluate_uses_exact_rolls_and_real_enhance(self):
+        # At +10 with 4 subs, exact rolls override inferred split and score uses real +10 main stat.
+        subs = [('cd', 5), ('hp_pct', 7), ('def_pct', 15), ('hp', 545)]
+        it = item(level=85, rarity='Epic', enhance=9, main='def', subs=subs, slot='armor', gear_set='Counter')
+        view = app.evaluate(it, 85, exact_rolls=[1, 1, 2, 3], real_enhance=10)
+        self.assertEqual(view['state'], 'ok')
+        self.assertFalse(view['odd'])
+        self.assertTrue(view['exact_rolls'])
+        self.assertEqual(view['enhance'], 10)
+        self.assertEqual(view['rolls'], {0: 1, 1: 1, 2: 2, 3: 3})
+        self.assertEqual(view['score'], score.game_score('def', subs, 85, 10))
+
+    def _private_bulk_files(self, name):
+        import re
+        cal = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053'
+        pat = re.compile(rf'^{name}_\d+x\d+\.png$')
+        return sorted(p for p in cal.glob(f'{name}_*.png') if pat.match(p.name)) if cal.is_dir() else []
+
+    def test_bulk_private_images(self):
+        import build_assets
+        fx = json.loads((Path(app.HERE) / 'tests' / 'fixtures' / 'bulk.json').read_text(encoding='utf-8'))
+        reader = bulk.BulkReader()
+        self.assertTrue(reader.ready)
+        checked = 0
+        for name in ('bulk', 'bulk_2'):
+            for path in self._private_bulk_files(name):
+                checked += 1
+                with self.subTest(path=path.name):
+                    res = reader.read(build_assets.load(path))
+                    if '960x540' in path.name:
+                        self.assertIsNone(res)
+                        continue
+                    self.assertIsNotNone(res)
+                    self.assertTrue(res.valid())
+                    for idx, (cell, truth) in enumerate(zip(res.cells, fx[name])):
+                        if cell is None:
+                            if truth is not None:
+                                for full_size in ('1620x1080', '1728x1080', '1800x1080', '1920x1080', '2160x1080',
+                                                  '2340x1080', '2400x1080', '2520x1080'):
+                                    self.assertNotIn(full_size, path.name, (path.name, idx))
+                            continue
+                        got = list(cell[:10]) + [cell.slot, cell.gear_set, cell.mod, cell.sub4_locked]
+                        self.assertEqual(got, truth, (path.name, idx))
+        if not checked:
+            self.skipTest('Private bulk captures missing')
+        for tool, screen in [
+            ('idle-forge', 'main'), ('idle-forge', 'storage'),
+            ('secret-shop', 'shop_bottom'), ('secret-shop', 'shop_top'),
+            ('auto-repeat-battle', 'battle'), ('auto-repeat-battle', 'stage_info'), ('auto-repeat-battle', 'lobby'),
+            ('draft-helper', 'draft'), ('draft-helper', 'pick'),
+            ('auto-labyrinth', 'map'), ('auto-labyrinth', 'battle'), ('auto-labyrinth', 'lobby'),
+        ]:
+            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1053' / (screen + '_1280x720.png')
+            if path.exists():
+                self.assertIsNone(reader.read(build_assets.load(path)), str(path))
+
+    def test_enhance_private_images(self):
+        import build_assets
+        fx = json.loads((Path(app.HERE) / 'tests' / 'fixtures' / 'bulk.json').read_text(encoding='utf-8'))
+        reader = bulk.EnhanceReader()
+        self.assertTrue(reader.ready)
+        checked = 0
+        for name in ('enhance', 'enhance_2'):
+            for path in self._private_bulk_files(name):
+                checked += 1
+                with self.subTest(path=path.name):
+                    res = reader.read(build_assets.load(path))
+                    if '960x540' in path.name:
+                        self.assertIsNone(res)
+                    else:
+                        self.assertIsNotNone(res)
+                        self.assertTrue(res.valid())
+                        self.assertEqual(list(res), fx[name])
+        if not checked:
+            self.skipTest('Private enhance captures missing')
+        for tool, screen in [
+            ('idle-forge', 'main'), ('idle-forge', 'storage'),
+            ('secret-shop', 'shop_bottom'), ('secret-shop', 'shop_top'),
+            ('auto-repeat-battle', 'battle'), ('auto-repeat-battle', 'stage_info'), ('auto-repeat-battle', 'lobby'),
+            ('draft-helper', 'draft'), ('draft-helper', 'pick'),
+            ('auto-labyrinth', 'map'), ('auto-labyrinth', 'battle'), ('auto-labyrinth', 'lobby'),
+        ]:
+            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1053' / (screen + '_1280x720.png')
+            if path.exists():
+                self.assertIsNone(reader.read(build_assets.load(path)), str(path))
+
+    def test_inventory_rejects_bulk_and_enhance(self):
+        import build_assets
+        reader = inventory.Reader()
+        checked = 0
+        for name in ('bulk', 'bulk_2', 'enhance', 'enhance_2'):
+            for path in self._private_bulk_files(name):
+                checked += 1
+                with self.subTest(path=path.name):
+                    self.assertIsNone(reader.read(build_assets.load(path)))
+        if not checked:
+            self.skipTest('Private bulk/enhance captures missing')
+
 
 class Interface(unittest.TestCase):
+    def test_steam_read_preserves_manual_input_on_failure(self):
+        a = self.a
+        self.assertFalse(a.auto.get())
+        record = mock.Mock()
+        gear = inventory.Reading(85, 'Heroic', 4, 'helmet', 'Critical', 'hp', 972,
+                                 [['def', 28], ['spd', 6], ['hp_pct', 8]], 32, None, False, False)
+        a.apply_read(gear, record)
+        self.assertEqual(a.read_item()['enhance'], 3)
+        record.assert_called_once_with('steam')
+        before = a.read_item()
+        a.auto.set(True)
+        a.apply_read(gear, record)
+        a.apply_read('read_failed', record)
+        self.assertEqual(a.read_item(), before)
+        record.assert_called_once_with('steam')
+        a.set_language('vi')
+        self.assertEqual(a.read_note.cget('text'), i18n.t('read_failed'))
+        a.apply_read(gear._replace(gear_set=None), record)
+        self.assertEqual(a.set_box.get(), app.NO_DATA)
+        self.assertIsNone(a.read_item()['set'])
+        self.assertEqual(record.call_count, 2)
+
+    def test_source_and_mode_switch_and_bulk_flow(self):
+        a = self.a
+        self.assertEqual((a.cfg['source'], a.cfg['mode']), ('steam', 'single'))
+        a.source_var.set('emulator')
+        a.change_source()
+        self.assertEqual(a.cfg['source'], 'emulator')
+        self.assertEqual(a.read_note.cget('text'), i18n.t('read_ready_emu'))
+        a.apply_read('read_emu_adb_off', mock.Mock(), platform='emulator')
+        self.assertEqual(a.read_note.cget('text'), i18n.t('read_emu_adb_off'))
+
+        record = mock.Mock()
+        s1 = [('spd', 6), ('hp_pct', 8), ('def', 28)]
+        c1 = bulk.BulkCell(0, 85, 'Heroic', 4, 'hp', score.main_shown('hp', 85, 4), s1,
+                           [2, 1, 1], [3, 0, 0], score.game_score('hp', s1, 85, 4), sub4_locked=True)
+        s2 = [('atk_pct', 16), ('cd', 27), ('cc', 5), ('hp_pct', 16)]
+        c2 = bulk.BulkCell(5, 88, 'Epic', 15, 'spd', score.main_shown('spd', 88, 15), s2,
+                           [2, 4, 1, 2], [0, 0, 0, 0], score.game_score('spd', s2, 88, 15), sub4_locked=False)
+        grid = bulk.BulkGrid((c1, None, None, None, None, c2) + (None,) * 10)
+        self.assertTrue(grid.valid())
+
+        # Reading a Bulk grid while in Single mode auto-switches to Bulk mode and records emulator usage.
+        a.apply_read(grid, record, platform='emulator')
+        self.assertEqual(a.cfg['mode'], 'bulk')
+        self.assertEqual(a.bulk_selected, 0)
+        record.assert_called_once_with('emulator')
+        self.assertIn('Slot #1', a.bulk_head_lbl.cget('text'))
+
+        # Filtering out level 85 marks slot 1 as Filtered.
+        a.bulk_level_vars[85].set(False)
+        a.on_bulk_levels_changed()
+        self.assertEqual(a.bulk_tiles[0]['bot'].cget('text'), i18n.t('bulk_filtered'))
+        self.assertEqual(a.bulk_tiles[5]['top'].cget('text'), 'Lv88 +15 · Epic')
+        a.select_bulk_cell(5)
+        self.assertIn('Slot #6', a.bulk_head_lbl.cget('text'))
+
+        # Open in Single transfers the selected item and exact rolls, and keeps them across target edits.
+        a.open_selected_in_single()
+        self.assertEqual(a.cfg['mode'], 'single')
+        self.assertEqual(a.exact_rolls, [2, 4, 1, 2])
+        self.assertEqual(a.real_enhance, 15)
+        a.target_var.set('92')
+        self.wait_calc()
+        self.assertEqual(a.exact_rolls, [2, 4, 1, 2])
+        self.assertTrue(a.view['exact_rolls'])
+
+        # Reading an Inventory item while in Bulk mode auto-switches back to Single mode.
+        a.mode_var.set('bulk')
+        a.change_mode()
+        gear = inventory.Reading(85, 'Heroic', 4, 'helmet', 'Critical', 'hp', 972,
+                                 [['def', 28], ['spd', 6], ['hp_pct', 8]], 32, None, False, False)
+        a.apply_read(gear, record, platform='emulator')
+        self.assertEqual(a.cfg['mode'], 'single')
+        self.assertEqual(record.call_count, 2)
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.path = os.path.join(self.tmp.name, 'settings.json')
@@ -796,7 +1258,24 @@ class Interface(unittest.TestCase):
             for lang, s in text.items():
                 self.assertNotRegex(s, r'\d\s+%', (key, lang))
                 self.assertNotRegex(s, r'×\d+,\d', (key, lang))
-        self.assertIn('Crit Chance ×1.6, Crit Damage ×1.14', i18n.STRINGS['footnote']['vi'])
+        self.assertIn('Crit Chance ×1.6, Crit Damage ×1.14', i18n.STRINGS['help_score']['vi'])
+
+    def test_slot_auto_main_presets_and_clear_lv90(self):
+        a = self.a
+        a.slot_box.set('Weapon')
+        a.on_slot_selected()
+        self.assertEqual(a.main_box.get(), 'Attack')
+        a.set_target_preset(78)
+        self.assertEqual((a.target_var.get(), a.cfg['target_score']), ('78', 78))
+        a.speed_target_var.set('20')
+        a.recalc()
+        self.assertEqual(a.cfg['target_speed'], 20)
+        a.level_box.set('90')
+        a.clear()
+        self.assertEqual((a.enhance_box.get(), a.slot_box.get(), a.set_box.get(), a.main_box.get()),
+                         ('+15', app.NO_DATA, app.NO_DATA, ''))
+        self.assertTrue(a.enhance_box.instate(['disabled']))
+        self.assertEqual((a.target_var.get(), a.speed_target_var.get()), ('78', '20'))
 
 
 def raised(message, depth=0):
@@ -989,8 +1468,10 @@ class Report(unittest.TestCase):
         self.assertEqual(got.get('files'), [('settings.txt', app.REPORT_SETTINGS)])
         with open(app.REPORT_SETTINGS, encoding='utf-8') as f:
             self.assertEqual(f.read().split('\n'),
-                             ['topmost: false', 'target: none', 'level: 85',
-                              'rarity: Epic', 'enhance: 0', 'main: hp', 'sub1_stat: spd', 'sub1_value: 4']
+                             ['topmost: false', 'source: steam', 'mode: single', 'bulk_levels: 85,88,90',
+                              'target: none', 'target_speed: 17', 'level: 85',
+                              'rarity: Epic', 'enhance: 0', 'slot: none', 'set: none', 'mod: none', 'main: hp',
+                              'sub1_stat: spd', 'sub1_value: 4']
                              + [f'sub{i}_{part}: none' for i in range(2, 5) for part in ('stat', 'value')] + [''])
         a.cfg['language'] = 'en'
         app.log_error('Traceback (most recent call last):\n  File "' + os.path.join(os.environ['USERPROFILE'], 'x.py')
@@ -1008,6 +1489,12 @@ class Report(unittest.TestCase):
         self.assertIn('\nLast log lines:\n--- ', details)
 
     def test_window_fits_at_100_and_150_percent(self):
+        filled_cases = (
+            item(level=85, rarity='Epic', enhance=6, slot='ring', gear_set='Destruction', main='atk',
+                 subs=[('spd', 10), ('eff', 6), ('res', 6), ('hp', 170)]),
+            item(level=85, rarity='Epic', enhance=15, slot='ring', gear_set='Destruction', main='atk',
+                 subs=[('atk_pct', 28), ('cc', 14), ('cd', 15), ('eff', 6)]),
+        )
         for scaling, scale in ((96 / 72, 1.0), (2.0, 1.5)):
             root = tk.Tk()
             root.withdraw()
@@ -1027,6 +1514,28 @@ class Report(unittest.TestCase):
                         what = (scale, lang, text)
                         self.assertLessEqual(b.pill.winfo_reqwidth() + px(24) + b.icons.frame.winfo_reqwidth(), room, what)
                         self.assertLessEqual(root.winfo_reqwidth(), px(app.TOOL_SIZE[0]), what)
+                        self.assertLessEqual(root.winfo_reqheight(), px(app.TOOL_SIZE[1]), what)
+                    for case in filled_cases:
+                        b.show_item(case)
+                        b.target_var.set('92')
+                        b.recalc()
+                        root.update_idletasks()
+                        what = (scale, lang, 'single', case['enhance'])
+                        self.assertLessEqual(root.winfo_reqwidth(), px(app.TOOL_SIZE[0]), what)
+                        self.assertLessEqual(root.winfo_reqheight(), px(app.TOOL_SIZE[1]), what)
+                    b.show_mode('bulk')
+                    s1 = [('spd', 6), ('hp_pct', 8), ('def', 28)]
+                    c1 = bulk.BulkCell(0, 85, 'Heroic', 4, 'hp', score.main_shown('hp', 85, 4), s1,
+                                       [2, 1, 1], [3, 0, 0], score.game_score('hp', s1, 85, 4), sub4_locked=True)
+                    b.bulk_grid = bulk.BulkGrid((c1,) + (None,) * (bulk.GRID_SLOTS - 1))
+                    b.bulk_selected = 0
+                    b.evaluate_bulk()
+                    b.render()
+                    root.update_idletasks()
+                    what = (scale, lang, 'bulk')
+                    self.assertLessEqual(root.winfo_reqwidth(), px(app.TOOL_SIZE[0]), what)
+                    self.assertLessEqual(root.winfo_reqheight(), px(app.TOOL_SIZE[1]), what)
+                    b.show_mode('single')
             finally:
                 root.destroy()
 
@@ -1071,15 +1580,15 @@ class Docs(unittest.TestCase):
         has('en', 'When they fit no enhancement at all, the red border is on the values.')
         has('vi', 'Khi chúng không khớp với mức cường hoá nào, viền đỏ nằm ở các giá trị.')
         target = app.DEFAULTS['target_score']
-        has('en', f'**Target score** ({target} by default)')
-        has('vi', f'**Điểm mục tiêu** (mặc định {target})')
+        has('en', f'**Target score** ({target} by default, with quick presets for 78, 85 and 92)')
+        has('vi', f'**Điểm mục tiêu** (mặc định {target}, kèm 3 nút chọn nhanh 78, 85, 92)')
         has('en', 'The enhancement list has only +0, +3, +6, +9, +12 and +15')
         has('vi', 'Ô cường hoá chỉ có +0, +3, +6, +9, +12 và +15')
         for lang, sep in (('en', '.'), ('vi', ',')):
             for stat, name in (('atk', 'Attack'), ('hp', 'Health'), ('spd', 'Speed')):
                 has(lang, f'| {name} | {str(score.MAIN_WEIGHTS[stat]).replace(".", sep)} |')
             has(lang, f'| Speed | {score.SUB_WEIGHTS["spd"]} |')
-            has(lang, '| 0{}095 |'.format(sep))
+            has(lang, '| 2/21 |')
             self.assertNotIn('The main stat does not count', texts[lang])
             self.assertNotIn('Chỉ số chính không được tính', texts[lang])
 

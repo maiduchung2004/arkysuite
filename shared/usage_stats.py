@@ -18,7 +18,7 @@ TOOLS = {
     'idle-forge': ('steam', 'emulator'),
     'auto-labyrinth': ('steam', 'emulator'),
     'draft-helper': ('steam', 'emulator'),
-    'gear-check': ('manual',),
+    'gear-check': ('steam', 'emulator', 'manual'),
 }
 RETRY_COOLDOWN = 15 * 60
 STATE_FILE = 'usage_stats.json'
