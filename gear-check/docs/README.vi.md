@@ -10,10 +10,10 @@ Là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắ
 
 Trong game Steam hoặc BlueStacks tiếng Anh (chọn **Steam** ↔ **BlueStacks** ở góc trên bên phải), mở **Túi đồ** (Inventory), chọn một món rồi bấm **Đọc từ game**.
 Bạn cũng có thể chuyển giữa **1 trang bị** và **Bulk Enhancement** ở góc trên bên trái (khi đọc thấy màn còn lại, tool tự chuyển chế độ).
-**Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**, **90**), xem chi tiết số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn).
+**Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**, **Khác**), xem chi tiết bộ trang bị, số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn). Cả 3 bộ đọc đều nhận diện mọi cấp trang bị (1–90) và đủ 24 icon bộ chính thức; giả lập +15 và kiểm tra số roll chỉ áp dụng cho cấp 85 và 88.
 **Tự đọc khi đổi màn/món** mặc định tắt. Khi bạn sửa dữ liệu, tool ngừng tự đọc.
 Gear Check so hai ảnh cách nhau khoảng 150 ms, không bấm, đổi cỡ cửa sổ game hay lưu ảnh.
-Dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ (từ 1280 × 720 cho Bulk Enhancement). Hiện tool đã đọc tách riêng độ hiếm và ô cho đồ Rare, Heroic và Epic (bộ chưa có mẫu sẽ để trống).
+Dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ (từ 1280 × 720 cho Bulk Enhancement). Tool đã đọc được đồ Rare, Heroic và Epic, đủ 24 icon bộ chính thức và mọi cấp trang bị từ 1 đến 90 (giả lập +15 chỉ áp dụng cho cấp 85 và 88).
 Nếu chưa xác minh được, tool giữ nguyên số cũ. Khi đó bạn hãy nhập tay.
 Với mức cường hoá lẻ, tool kiểm tra đúng mức trong game rồi hiện mốc roll liền dưới.
 
@@ -23,25 +23,26 @@ Với mức cường hoá lẻ, tool kiểm tra đúng mức trong game rồi hi
    tool hiện chỉ số chính của +9, nên Điểm trang bị có thể thấp hơn số game hiện tới 4 điểm.
 2. Chọn từng chỉ số phụ và nhập giá trị như game hiện (không gõ dấu %). *Số roll* cho biết mỗi chỉ số phụ đã được roll mấy lần.
    Tích *Mod* vào dòng đã đổi bằng Đá đổi chỉ số để bước kiểm tra số roll dùng khoảng giá trị của đá.
-3. Thẻ **Điểm** cập nhật ngay khi bạn gõ:
-   - **Điểm trang bị** hiện tại (đúng số game hiện ở các mốc này), **Sau khi reforge** với đồ cấp 85 ở +15, gear score của
-     Fribbels (chỉ tính chỉ số phụ), **Hiệu suất roll**, vai trò hợp nhất (Sát thương, Đấu sĩ, Hỗ trợ, Mở giao tranh) và mức độ
-     đồng bộ.
-   - Cảnh báo khi đồ bên phải (Dây chuyền, Nhẫn, Giày) có chỉ số chính cố định hoặc chỉ số lệch với bộ đang chọn.
-   - Dưới +15, mục **Nếu cường hoá tiếp**: điểm thường gặp ở +15 (đồ cấp 85: sau khi reforge), khả năng đạt **Điểm mục tiêu**
-     (mặc định 85, kèm 3 nút chọn nhanh 78, 85, 92), lời khuyên (*Nên cường hoá tiếp*, *Tuỳ bạn*, *Nên dừng*) và dòng **Săn Speed**
-     khi món đồ có dòng Speed (so với mốc **Speed**, mặc định 17).
-   - Ở +15: *Rất tốt*, *Tốt* hoặc *Yếu* so với mục tiêu, kèm gợi ý đổi 1 dòng lạc/cố định (1–2 roll) bằng Đá đổi cao cấp khi
-     tăng từ +4 điểm vai trò trở lên.
+3. Cột bên phải cập nhật ngay khi bạn gõ:
+   - Ba ô số lớn: **Điểm trang bị** (đúng số game hiện, kèm *Reforge* với đồ cấp 85 +15), **Dự đoán +15** / **Điểm cuối**
+     (kèm khoảng 80% kết quả), và **Đạt {mục tiêu}** / **Đánh giá** (*Nên cường hoá tiếp*, *Tuỳ bạn*, *Nên dừng*, hoặc *Rất tốt* / *Tốt* / *Yếu*).
+   - Thẻ **Đánh giá nhanh**: *Vừa nhảy* (khi đập từng mốc), vai trò hợp nhất kèm số dòng hợp (`X/4`), tối đa 3 lưu ý ngắn cho
+     newbie, cảnh báo đáng thử đập Speed, và gợi ý Đá đổi cao cấp ở +15 (khi tăng từ +4 điểm trở lên).
+   - Thẻ **Chất lượng dòng phụ**: số roll (`×n`), thanh kéo Min → Max và mức (`Min/Thấp/TB/Cao/Max`) của từng dòng.
+   - Mục **Xem thêm · Chi tiết & Mod Gem** (mặc định thu gọn): điểm Fribbels, hiệu suất roll %, điểm vai trò, dòng Săn Speed đầy đủ,
+     ghi chú giả lập và phần **Xem thử Mod Gem** (khoảng Thường/Cao cấp, khoảng Điểm mới và cảnh báo lỗ điểm khi dòng đã nhảy ≥ 2 lần).
 
-Bấm nút **ⓘ** cạnh tiêu đề **Trang bị** hoặc **Điểm** để xem tóm tắt quy tắc và công thức tính.
+Thẻ **Mục tiêu** ngay dưới **Trang bị** gồm **Điểm mục tiêu** (mặc định 85, kèm 3 nút chọn nhanh **Đầu 78**, **Giữa 85**, **Cuối 92**),
+mốc **Speed** (mặc định 17), và chú thích màu 1 dòng (`≥50% Nên đập` · `20–49% Tuỳ bạn` · `<20% Nên dừng`).
+
+Bấm nút **ⓘ** cạnh tiêu đề **Trang bị** hoặc **Đánh giá nhanh** để xem tóm tắt quy tắc và công thức tính.
 
 *Xoá* xoá ô trang bị, bộ, chỉ số chính, các chỉ số phụ, dấu Mod và mức cường hoá, giữ nguyên cấp, độ hiếm và các mục tiêu. Tool
 nhớ món đồ gần nhất và các mục tiêu của bạn.
 
 Viền đỏ đánh dấu ô nhập sai: chỉ số bị trùng, nhiều chỉ số phụ hơn độ hiếm và mức cường hoá cho phép, hoặc giá trị không thể có ở
 món đồ đó. Dòng dưới các chỉ số phụ cho biết cần kiểm tra gì, ví dụ *Speed 40 không khớp với trang bị Epic cấp 85 ở +15; hãy
-kiểm tra lại.* Khi chưa sửa, thẻ **Điểm** hiện *Kiểm tra lại các chỉ số trước.* thay cho khả năng, lời khuyên và đánh giá (giá
+kiểm tra lại.* Khi chưa sửa, thẻ **Đánh giá nhanh** hiện *Kiểm tra lại các chỉ số trước.* thay cho khả năng, lời khuyên và đánh giá (giá
 trị không khớp thì thẻ vẫn hiện các điểm). Cách sửa:
 
 - Kiểm tra mức cường hoá trước: *Xoá* đưa nó về +0.

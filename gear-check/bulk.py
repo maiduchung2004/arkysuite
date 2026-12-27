@@ -119,11 +119,15 @@ def crop_ink(mask, thr=80):
     return mask[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1]
 
 
-def glyph_feature(raw, thr=80):
+def glyph_feature(raw, thr=80, normalize=False):
     crop = crop_ink(raw, thr=thr)
     if crop is None:
         return None
-    return cv2.resize(crop, (16, 22), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+    resized = cv2.resize(crop, (16, 22), interpolation=cv2.INTER_AREA).astype(np.float32)
+    if not normalize:
+        return resized / 255.0
+    mx = float(resized.max())
+    return resized / mx if mx > 1.0 else None
 
 
 def scale_glyph(raw, target_h, thr=80):
@@ -141,13 +145,15 @@ def scale_glyph(raw, target_h, thr=80):
 class DigitReader:
     """Two-pass glyph reader: nearest-neighbour MSE + bordered TM_CCOEFF_NORMED."""
 
-    def __init__(self, templates, *, thr=80, max_dist=0.14, min_cc=0.62, split_w=None):
+    def __init__(self, templates, *, thr=80, max_dist=0.14, min_cc=0.62, split_w=None, normalize=False):
         self.templates = [(k, t) for k, t in templates if crop_ink(t, thr=thr) is not None]
         self.thr = thr
         self.max_dist = max_dist
         self.min_cc = min_cc
         self.split_w = split_w
-        self.features = np.stack([glyph_feature(t, thr=thr) for _, t in self.templates]) if self.templates else None
+        self.normalize = normalize
+        self.features = (np.stack([glyph_feature(t, thr=thr, normalize=normalize) for _, t in self.templates])
+                         if self.templates else None)
 
     def _split(self, raw):
         boxes = char_spans(raw, thr=self.thr)
@@ -169,7 +175,7 @@ class DigitReader:
     def _read_char_soft(self, cell):
         if self.features is None:
             return None
-        f = glyph_feature(cell, thr=self.thr)
+        f = glyph_feature(cell, thr=self.thr, normalize=self.normalize)
         if f is None:
             return None
         dists = np.mean((self.features - f) ** 2, axis=(1, 2))
@@ -192,12 +198,24 @@ class DigitReader:
     def read_char(self, cell):
         return self._read_char_soft(cell)
 
-    def read(self, raw):
+    def read(self, raw, *, skip_comma=False):
         boxes = self._split(raw)
         if not boxes:
             return None
+        line_top = line_h = 0
+        if skip_comma:
+            ys = np.where((raw > self.thr).any(axis=1))[0]
+            if len(ys):
+                line_top = int(ys.min())
+                line_h = int(ys.max()) - line_top + 1
         chars = []
         for a, b in boxes:
+            if skip_comma and line_h > 0 and b - a <= 10:
+                cys = np.where((raw[:, a:b] > self.thr).any(axis=1))[0]
+                if len(cys):
+                    cy0, cy1 = int(cys.min()), int(cys.max())
+                    if (cy1 - cy0 + 1) <= 0.55 * line_h and cy0 >= line_top + 0.45 * line_h:
+                        continue
             ch = self.read_char(raw[:, a:b])
             if ch is None:
                 return None
@@ -255,13 +273,14 @@ def _rolls_valid(subs, rolls, rarity, enhance, level, mod=None):
         return False
     if sum(n - 1 for n in rolls) != total:
         return False
-    for i, ((stat, value), n) in enumerate(zip(subs, rolls)):
-        if mod is not None and i == mod:
-            lo, hi = score._mod_range(stat, n, level)
-        else:
-            lo, hi = score.value_range(stat, n, level, rarity)
-        if not lo <= value <= hi:
-            return False
+    if level in score.LEVELS:
+        for i, ((stat, value), n) in enumerate(zip(subs, rolls)):
+            if mod is not None and i == mod:
+                lo, hi = score._mod_range(stat, n, level)
+            else:
+                lo, hi = score.value_range(stat, n, level, rarity)
+            if not lo <= value <= hi:
+                return False
     return True
 
 
@@ -299,6 +318,55 @@ def resolve_level_from_unit_digit(unit_digit, main, enhance, shown, subs, points
     return level
 
 
+def resolve_level(tens_digit, ones_digit, main, enhance, shown, subs, points, allowed_levels=None):
+    """Resolve full level (1..90) from tens+ones digits, handling lock-covered tens digits."""
+    ones = str(ones_digit).strip() if ones_digit is not None else ''
+    if len(ones) != 1 or not ones.isdigit():
+        return None
+    tens = str(tens_digit).strip() if tens_digit is not None else ''
+    full_level = int(tens + ones) if (len(tens) == 1 and tens in '123456789') else None
+    if type(enhance) is not int or not 0 <= enhance <= score.MAX_ENHANCE:
+        return None
+    if main not in score.STATS or not _subs_valid(None, main, subs, None):
+        return None
+    if full_level in score.LEVELS or (full_level is None and ones in UNIT_DIGIT_LEVEL):
+        lv = resolve_level_from_unit_digit(ones, main, enhance, shown, subs, points, allowed_levels=score.LEVELS)
+        if lv is not None and (full_level is None or full_level == lv):
+            return lv if (allowed_levels is None or lv in allowed_levels) else None
+    if not (type(shown) is int and shown > 0
+            and abs(score.game_score_from_shown(main, shown, subs) - points) <= 1):
+        return None
+    if full_level is not None and score.MIN_LEVEL <= full_level <= score.MAX_LEVEL:
+        if full_level == score.REFORGED_LEVEL and enhance != score.MAX_ENHANCE:
+            return None
+        return full_level if (allowed_levels is None or full_level in allowed_levels) else None
+    if full_level is None:
+        inferred = 80 if (ones == '0' and score.main_shown(main, 85, enhance) == shown) else (70 + int(ones))
+        return inferred if (allowed_levels is None or inferred in allowed_levels) else None
+    return None
+
+
+def _gains_valid(subs, rolls, gains, rarity, level, mod=None):
+    if gains is None:
+        return True
+    if len(gains) != len(subs):
+        return False
+    for i, ((stat, value), n, gain) in enumerate(zip(subs, rolls, gains)):
+        if mod is not None and i == mod:
+            continue
+        if type(gain) is not int or gain < 0:
+            return False
+        if gain > 0:
+            if n <= 1:
+                return False
+            if level in score.LEVELS:
+                lo1, hi1 = score.value_range(stat, 1, level, rarity)
+                lo_g, hi_g = score.value_range(stat, n - 1, level, rarity)
+                if not (lo1 <= value - gain <= hi1 and lo_g <= gain <= hi_g):
+                    return False
+    return True
+
+
 class EnhanceReading(NamedTuple):
     level: int
     rarity: str
@@ -316,7 +384,8 @@ class EnhanceReading(NamedTuple):
     equipped: bool
 
     def valid(self):
-        if (self.level not in score.LEVELS or self.rarity not in score.RARITIES
+        if (type(self.level) is not int or not score.MIN_LEVEL <= self.level <= score.MAX_LEVEL
+                or self.rarity not in score.RARITIES
                 or self.slot not in score.SLOTS or self.main not in score.SLOT_MAINS[self.slot]
                 or (self.gear_set is not None and self.gear_set not in score.SETS)
                 or type(self.enhance) is not int or not 0 <= self.enhance <= score.MAX_ENHANCE
@@ -329,8 +398,13 @@ class EnhanceReading(NamedTuple):
             return False
         if not _rolls_valid(self.subs, self.rolls, self.rarity, self.enhance, self.level, self.mod):
             return False
-        return (score.main_shown(self.main, self.level, self.enhance) == self.shown
-                and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
+        if not _gains_valid(self.subs, self.rolls, self.gains, self.rarity, self.level, self.mod):
+            return False
+        if self.level in score.LEVELS:
+            return (score.main_shown(self.main, self.level, self.enhance) == self.shown
+                    and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
+        return (type(self.shown) is int and self.shown > 0
+                and abs(score.game_score_from_shown(self.main, self.shown, self.subs) - self.points) <= 1)
 
     def to_item(self):
         return {
@@ -364,7 +438,8 @@ class BulkCell(NamedTuple):
 
     def valid(self):
         if (type(self.index) is not int or not 0 <= self.index < GRID_SLOTS
-                or self.level not in score.LEVELS or self.rarity not in score.RARITIES
+                or type(self.level) is not int or not score.MIN_LEVEL <= self.level <= score.MAX_LEVEL
+                or self.rarity not in score.RARITIES
                 or (self.slot is not None and (self.slot not in score.SLOTS or self.main not in score.SLOT_MAINS[self.slot]))
                 or (self.gear_set is not None and self.gear_set not in score.SETS)
                 or self.main not in score.STATS
@@ -379,8 +454,13 @@ class BulkCell(NamedTuple):
             return False
         if not _rolls_valid(self.subs, self.rolls, self.rarity, self.enhance, self.level, self.mod):
             return False
-        return (score.main_shown(self.main, self.level, self.enhance) == self.shown
-                and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
+        if not _gains_valid(self.subs, self.rolls, self.gains, self.rarity, self.level, self.mod):
+            return False
+        if self.level in score.LEVELS:
+            return (score.main_shown(self.main, self.level, self.enhance) == self.shown
+                    and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
+        return (type(self.shown) is int and self.shown > 0
+                and abs(score.game_score_from_shown(self.main, self.shown, self.subs) - self.points) <= 1)
 
     def to_item(self):
         return {
@@ -447,6 +527,8 @@ class BulkReader:
         self.orange_digits = DigitReader(g['orange_glyph'], thr=70, max_dist=0.22, min_cc=0.48)
         self.main_icons = g['main_icon']
         self.sub_icons = g['sub_icon']
+        masks = dict(g.get('set_icon_mask', ()))
+        self.set_icons = [(k, bgr, masks[k]) for k, bgr in g.get('set_icon_bgr', ()) if k in masks]
 
     def _read_card(self, card, idx, allowed_levels):
         # Equipment Score in dark bottom strip of the icon box.
@@ -456,10 +538,10 @@ class BulkReader:
             return None
         points = int(score_text)
 
-        # Level ones-digit (uncovered by lock on left side).
-        lv_mask = gold_mask(card[20:46, 35:49])
-        lv_digit = self.level_digits.read_char(lv_mask)
-        if lv_digit not in UNIT_DIGIT_LEVEL:
+        # Level digits (borderless y=27..46; tens digit may be covered by lock icon).
+        tens_digit = self.level_digits.read_char(gold_mask(card[27:46, 22:35]))
+        lv_digit = self.level_digits.read_char(gold_mask(card[27:46, 36:49]))
+        if lv_digit is None or not lv_digit.isdigit():
             return None
 
         # Enhancement badge (+3, +12, +15...).
@@ -481,7 +563,7 @@ class BulkReader:
         if main_base is None:
             return None
         m_mask = bright_neutral_mask(card[6:48, 174:288], min_val=145, max_sat=45)
-        m_text = self.main_digits.read(m_mask)
+        m_text = self.main_digits.read(m_mask, skip_comma=True)
         if not m_text:
             return None
         is_pct = m_text.endswith('%')
@@ -552,20 +634,21 @@ class BulkReader:
 
         if not subs:
             return None
-        level = resolve_level_from_unit_digit(lv_digit, main, enhance, shown, subs, points,
-                                              allowed_levels=allowed_levels)
+        level = resolve_level(tens_digit, lv_digit, main, enhance, shown, subs, points,
+                              allowed_levels=allowed_levels)
         if level is None:
             return None
+        gear_set = inv.match_set_icon(self.set_icons, card[78:144, 74:140], min_score=0.68, min_margin=0.08)
         # Sample icon bottom border color for rarity fallback.
         col = card[115:132, 55:75].mean(axis=1)
         sat = col.max(axis=1) - col.min(axis=1)
         border_bgr = tuple(float(x) for x in col[int(np.argmax(sat))])
         rarity = _infer_bulk_rarity(len(subs), enhance, border_bgr)
         cell = BulkCell(idx, level, rarity, enhance, main, shown, subs, rolls, gains, points,
-                        slot=None, gear_set=None, mod=None, sub4_locked=sub4_locked)
+                        slot=None, gear_set=gear_set, mod=None, sub4_locked=sub4_locked)
         return cell if cell.valid() else None
 
-    def read(self, frame, allowed_levels=score.LEVELS):
+    def read(self, frame, allowed_levels=None):
         if not self.ready or frame is None:
             return None
         c = canon_16x9(frame, min_w=BULK_MIN_W)
@@ -598,22 +681,29 @@ class EnhanceReader:
         self.anchor_score = g['anchor_score']
         self.anchor_enhance = g['anchor_enhance']
         self.groups = g
-        self.main_digits = DigitReader(g['main_glyph'], thr=90, max_dist=0.16, min_cc=0.58)
-        self.sub_digits = DigitReader(g['sub_glyph'], thr=75, max_dist=0.18, min_cc=0.55)
-        self.score_digits = DigitReader(g['score_glyph'], thr=80, max_dist=0.16, min_cc=0.58)
-        self.badge_digits = DigitReader(g['badge_glyph'], thr=110, max_dist=0.18, min_cc=0.52)
-        self.level_digits = DigitReader(g['level_glyph'], thr=80, max_dist=0.20, min_cc=0.52)
-        self.orange_digits = DigitReader(g['orange_glyph'], thr=70, max_dist=0.22, min_cc=0.48)
+        self.main_digits = DigitReader(g['main_glyph'], thr=90, max_dist=0.16, min_cc=0.58, normalize=True)
+        self.sub_digits = DigitReader(g['sub_glyph'], thr=75, max_dist=0.18, min_cc=0.55, normalize=True)
+        self.score_digits = DigitReader(g['score_glyph'], thr=80, max_dist=0.16, min_cc=0.58, normalize=True)
+        self.badge_digits = DigitReader(g['badge_glyph'], thr=110, max_dist=0.18, min_cc=0.52, split_w=21, normalize=True)
+        self.level_digits = DigitReader(g['level_glyph'], thr=80, max_dist=0.20, min_cc=0.52, normalize=True)
+        self.orange_digits = DigitReader(g['orange_glyph'], thr=70, max_dist=0.22, min_cc=0.48, normalize=True)
+        masks = dict(g.get('set_icon_mask', ()))
+        self.set_icons = [(k, bgr, masks[k]) for k, bgr in g.get('set_icon_bgr', ()) if k in masks]
 
-    def _match_word(self, group, raw, min_sim=0.68):
+    def _match_word(self, group, raw, min_sim=0.68, left_anchor=False):
         if group not in self.groups:
             return None
+        if left_anchor:
+            raw = crop_ink(raw, thr=80)
+            if raw is None:
+                return None
         padded = cv2.copyMakeBorder(raw, 6, 6, 6, 6, cv2.BORDER_CONSTANT)
         best = {}
         for key, tmpl in self.groups[group]:
             if padded.shape[0] < tmpl.shape[0] or padded.shape[1] < tmpl.shape[1]:
                 continue
-            sim = float(cv2.matchTemplate(padded, tmpl, cv2.TM_CCOEFF_NORMED).max())
+            res = cv2.matchTemplate(padded, tmpl, cv2.TM_CCOEFF_NORMED)
+            sim = float(res[:, :min(res.shape[1], 16)].max() if left_anchor else res.max())
             if sim > best.get(key, -1.0):
                 best[key] = sim
         if not best:
@@ -637,29 +727,27 @@ class EnhanceReader:
         if not _match_anchor(gray, self.anchor_enhance, (980, 935, 1265, 1050), min_score=0.78):
             return None
 
-        # Title line (e.g. 'Otherworldly Epic Helmet').
+        # Title line (e.g. 'Otherworldly Epic Helmet' or 'Epic Helmet').
         title_bgr = c[160:202, 205:535]
         tc = title_bgr.max(axis=2)
         title_mask = np.where((tc > 125) & (title_bgr.min(axis=2) < 165), tc, 0).astype(np.uint8)
-        words = inv.split_title_words(title_mask)
-        if len(words) < 2:
-            return None
-        rarity = self._match_word('rarity', words[-2][4], min_sim=0.68)
-        slot = self._match_word('slot', words[-1][4], min_sim=0.68)
+        rarity = self._match_word('rarity', title_mask, min_sim=0.68)
+        slot = self._match_word('slot', title_mask, min_sim=0.68)
         if rarity is None or slot is None:
             return None
 
-        # Level ones-digit clear of left lock icon.
-        lv_mask = gold_mask(c[140:170, 82:102])
+        # Level digits (tens may be covered by lock icon; ones clear of lock and gold border).
+        tens_digit = self.level_digits.read_char(gold_mask(c[148:170, 68:84]))
+        lv_mask = gold_mask(c[148:170, 85:101])
         lv_digit = self.level_digits.read_char(lv_mask)
-        if lv_digit not in UNIT_DIGIT_LEVEL:
+        if lv_digit is None or not lv_digit.isdigit():
             return None
 
         # Enhancement badge (+4, etc.).
         b_patch = c[124:176, 150:216]
         bb, _, br = b_patch[:, :, 0].astype(np.int16), b_patch[:, :, 1].astype(np.int16), b_patch[:, :, 2].astype(np.int16)
         if ((br > 175) & (br - bb > 90)).sum() > 160:
-            ink = white_ink(b_patch, thr=185)
+            ink = white_ink(b_patch, thr=170)
             bt = self.badge_digits.read(ink)
             if not bt or not bt.startswith('+') or not bt[1:].isdigit():
                 return None
@@ -673,7 +761,7 @@ class EnhanceReader:
         if main_base is None:
             return None
         m_val_mask = bright_neutral_mask(c[326:370, 360:550], min_val=145, max_sat=45)
-        m_text = self.main_digits.read(m_val_mask)
+        m_text = self.main_digits.read(m_val_mask, skip_comma=True)
         if not m_text:
             return None
         m_pct = m_text.endswith('%')
@@ -697,7 +785,7 @@ class EnhanceReader:
             s_base = self._match_word('sub', n_mask, min_sim=0.55)
             if s_base is None:
                 return None
-            s_text = self.sub_digits.read(v_mask)
+            s_text = _read_spans(self.sub_digits, v_mask, thr=75)
             if not s_text:
                 return None
             s_pct = s_text.endswith('%')
@@ -720,7 +808,7 @@ class EnhanceReader:
                     return None
                 roll_n = 1 + int(rc)
             if (o_val > 80).any():
-                gt = self.orange_digits.read(o_val)
+                gt = _read_spans(self.orange_digits, o_val, thr=70)
                 if not gt:
                     return None
                 gc = gt.strip('()+%')
@@ -744,13 +832,14 @@ class EnhanceReader:
         points = int(s_txt)
 
         # Level check.
-        level = resolve_level_from_unit_digit(lv_digit, main, enhance, shown, subs, points)
+        level = resolve_level(tens_digit, lv_digit, main, enhance, shown, subs, points)
         if level is None:
             return None
 
-        # Set (optional; unseen set yields None instead of rejecting verified item).
-        set_mask = bright_neutral_mask(c[660:698, 100:380], min_val=135, max_sat=45)
-        gear_set = self._match_word('set', set_mask, min_sim=0.68)
+        # Set icon first (all 22 official sets), text fallback.
+        set_mask = bright_neutral_mask(c[660:698, 110:380], min_val=135, max_sat=45)
+        gear_set = (inv.match_set_icon(self.set_icons, c[650:710, 50:110], min_score=0.68, min_margin=0.08)
+                    or self._match_word('set', set_mask, min_sim=0.68, left_anchor=True))
 
         locked = bool(c[955:1025, 255:355].mean() > 150)
         reading = EnhanceReading(level, rarity, enhance, slot, gear_set, main, shown, subs,

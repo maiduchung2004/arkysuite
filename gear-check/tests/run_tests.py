@@ -454,8 +454,8 @@ class Inventory(unittest.TestCase):
         for path, truth in samples:
             with self.subTest(path=path.name):
                 frame = build_assets.load(path)
-                self.assertEqual(reader.read(frame), truth if truth.level in score.LEVELS else None)
-                self.assertEqual(truth.valid(), truth.level in score.LEVELS)
+                self.assertEqual(reader.read(frame), truth)
+                self.assertTrue(truth.valid())
         for tool, screen in [
             ('idle-forge', 'main'),
             ('idle-forge', 'storage'),
@@ -500,6 +500,7 @@ class Inventory(unittest.TestCase):
             self.skipTest('Private inventory captures missing')
         reader = inventory.Reader()
         reader.groups['set'] = [(k, v) for k, v in reader.groups['set'] if k != 'Hit']
+        reader.set_icons = [(k, b, m) for k, b, m in reader.set_icons if k != 'Hit']
         ring4_path, truth = next((p, t) for p, t in samples if p.name.startswith('inventory_ring_4_'))
         self.assertEqual(reader.read(build_assets.load(ring4_path)), truth._replace(gear_set=None))
 
@@ -647,6 +648,102 @@ class Bulk(unittest.TestCase):
         self.assertEqual(view['rolls'], {0: 1, 1: 1, 2: 2, 3: 3})
         self.assertEqual(view['score'], score.game_score('def', subs, 85, 10))
 
+    def test_all_24_set_icons_bundled(self):
+        expected = set(score.SETS)
+        self.assertEqual(len(expected), 24)
+        for reader in (inventory.Reader(), bulk.BulkReader(), bulk.EnhanceReader()):
+            self.assertEqual({k for k, _, _ in reader.set_icons}, expected)
+
+    def test_mod_gem_preview_and_roll_quality(self):
+        subs = [('atk_pct', 14), ('cc', 5), ('cd', 12), ('eff', 6)]
+        # Exact Fribbels Lv 85 unreforged Lesser/Greater ranges for Speed on 1-roll line (u=0).
+        pv85 = score.mod_preview('hp', subs, [2, 1, 2, 1], 85, 15, 3, 'spd')
+        self.assertEqual((pv85['lesser'], pv85['greater']), ((2, 3), (2, 4)))
+        self.assertFalse(pv85['heavy_penalty'])
+        self.assertIn('reforged_greater', pv85)
+        self.assertEqual(pv85['reforged_greater'], (2, 4))
+        # Lv 90 reforged Greater Attack % on 3-roll line (u=2 -> 14..18) flags heavy_penalty.
+        pv90 = score.mod_preview('hp', [('atk_pct', 20), ('cc', 5), ('cd', 12), ('eff', 6)],
+                                 [3, 1, 2, 1], 90, 15, 0, 'spd')
+        self.assertEqual((pv90['lesser'], pv90['greater']), ((5, 7), (6, 8)))
+        self.assertTrue(pv90['heavy_penalty'])
+        # Duplicate or main stat rejected.
+        self.assertIsNone(score.mod_preview('hp', subs, [2, 1, 2, 1], 85, 15, 3, 'hp'))
+        self.assertIsNone(score.mod_preview('hp', subs, [2, 1, 2, 1], 85, 15, 3, 'cc'))
+
+        # Roll quality tiers.
+        self.assertEqual(score.roll_quality('spd', 2, 1, 85, 'Epic')['tier'], 'min')
+        self.assertEqual(score.roll_quality('spd', 5, 1, 85, 'Epic')['tier'], 'max')
+        self.assertEqual(score.roll_quality('cd', 5, 1, 85, 'Epic')['tier'], 'low')
+        self.assertEqual(score.roll_quality('cd', 6, 1, 85, 'Epic')['tier'], 'high')
+        # Consecutive +0 -> +3 roll detection.
+        p0 = {'level': 88, 'rarity': 'Epic', 'enhance': 0, 'slot': 'helmet', 'set': 'Destruction', 'main': 'hp',
+              'subs': [('atk_pct', 6), ('spd', 5), ('cc', 5), ('cd', 7)]}
+        p3 = dict(p0, enhance=3, subs=[('atk_pct', 6), ('spd', 8), ('cc', 5), ('cd', 7)])
+        lr = score.detect_last_roll(p0, p3)
+        self.assertEqual((lr['stat'], lr['delta'], lr['lo'], lr['hi'], lr['tier'], lr['added']),
+                         ('spd', 3, 3, 5, 'min', False))
+
+    def test_slot_main_compat_and_newbie_notes(self):
+        # Non-Speed boots shouldn't pick opener.
+        arch = score.archetype_analysis('atk_pct', [('spd', 4), ('eff', 8), ('hp_pct', 8), ('def_pct', 7)],
+                                        slot='boots', gear_set='Speed')
+        self.assertEqual(arch['best'], 'dps')
+        self.assertTrue(arch['non_spd_boots'])
+        # Purple +0 non-Speed set with low synergy triggers purple rule.
+        it_p = {'level': 85, 'rarity': 'Heroic', 'enhance': 0, 'slot': 'weapon', 'set': 'Hit', 'main': 'atk',
+                'subs': [{'stat': 'atk_pct', 'value': 5}, {'stat': 'hp_pct', 'value': 5}, {'stat': 'res', 'value': 5}]}
+        notes = [k for k, _ in score.newbie_notes(it_p, {'enhance': 0, 'score': 20, 'archetype': arch, 'advice': score.STOP})]
+        self.assertIn('note_purple_rule', notes)
+        # Epic +0 low start (< 26) triggers note_low_start.
+        it_e = {'level': 85, 'rarity': 'Epic', 'enhance': 0, 'slot': 'weapon', 'set': 'Speed', 'main': 'atk',
+                'subs': [{'stat': 'atk_pct', 'value': 4}, {'stat': 'cc', 'value': 3},
+                         {'stat': 'cd', 'value': 4}, {'stat': 'eff', 'value': 4}]}
+        notes_e = [k for k, _ in score.newbie_notes(it_e, {'enhance': 0, 'score': 22, 'archetype': {'useful_count': 3, 'total_subs': 4, 'flat_subs': 0}}, limit=5)]
+        self.assertIn('note_low_start', notes_e)
+
+    def test_evaluate_any_level_no_sim(self):
+        it = item(level=71, rarity='Epic', enhance=0, main='atk',
+                  subs=[('atk_pct', 7), ('cc', 4), ('cd', 6), ('eff', 7)], gear_set='Destruction')
+        view = app.evaluate(it, 85, exact_rolls=[1, 1, 1, 1], real_shown=88)
+        self.assertEqual(view['state'], 'ok')
+        self.assertTrue(view['no_sim_level'])
+        self.assertEqual(view['score'], score.game_score_from_shown('atk', 88, [('atk_pct', 7), ('cc', 4), ('cd', 6), ('eff', 7)]))
+        self.assertEqual(view['score'], 31)
+        self.assertNotIn('sim', view)
+        self.assertNotIn('advice', view)
+        self.assertIn('archetype', view)
+        self.assertEqual(view['rolls'], {0: 1, 1: 1, 2: 1, 3: 1})
+
+    def test_bulk_other_level_checkbox_and_open_single(self):
+        a = app.App(tk.Tk(), settings=tempfile.NamedTemporaryFile(suffix='.json', delete=False).name)
+        try:
+            a.root.withdraw()
+            s70 = [('hp', 138), ('res', 4)]
+            c70 = bulk.BulkCell(0, 70, 'Rare', 0, 'def', 52, s70, [1, 1], [0, 0], 11, gear_set='Speed', sub4_locked=True)
+            grid = bulk.BulkGrid((c70,) + (None,) * 15)
+            self.assertTrue(grid.valid())
+            a.apply_read(grid, mock.Mock(), platform='emulator')
+            self.assertEqual(a.bulk_tiles[0]['top'].cget('text'), 'Lv70 +0 · Rare')
+            self.assertEqual(a.bulk_tiles[0]['bot'].cget('text'), i18n.t('bulk_no_sim'))
+            a.bulk_other_var.set(False)
+            a.on_bulk_levels_changed()
+            self.assertEqual(a.bulk_tiles[0]['bot'].cget('text'), i18n.t('bulk_filtered'))
+            a.bulk_other_var.set(True)
+            a.on_bulk_levels_changed()
+            a.open_selected_in_single()
+            self.assertEqual(a.level_box.get(), '70')
+            self.assertEqual(a.set_box.get(), 'Speed')
+            self.assertEqual(a.real_shown, 52)
+            self.assertTrue(a.view.get('no_sim_level'))
+            self.assertEqual(a.view['score'], 11)
+        finally:
+            settings_path = a.settings_path
+            if a.calc_job:
+                a.root.after_cancel(a.calc_job)
+            a.root.destroy()
+            os.unlink(settings_path)
+
     def _private_bulk_files(self, name):
         import re
         cal = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053'
@@ -708,6 +805,16 @@ class Bulk(unittest.TestCase):
                         self.assertIsNotNone(res)
                         self.assertTrue(res.valid())
                         self.assertEqual(list(res), fx[name])
+        for fname, key in (('enhance_steam_88_1374x773.png', 'enhance_steam_88'),
+                           ('enhance_steam_88_p6_1374x773.png', 'enhance_steam_88_p6')):
+            steam_path = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053' / fname
+            if steam_path.is_file():
+                checked += 1
+                with self.subTest(path=steam_path.name):
+                    res = reader.read(build_assets.load(steam_path))
+                    self.assertIsNotNone(res)
+                    self.assertTrue(res.valid())
+                    self.assertEqual(list(res), fx[key])
         if not checked:
             self.skipTest('Private enhance captures missing')
         for tool, screen in [
@@ -730,6 +837,12 @@ class Bulk(unittest.TestCase):
                 checked += 1
                 with self.subTest(path=path.name):
                     self.assertIsNone(reader.read(build_assets.load(path)))
+        for fname in ('enhance_steam_88_1374x773.png', 'enhance_steam_88_p6_1374x773.png'):
+            steam_path = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053' / fname
+            if steam_path.is_file():
+                checked += 1
+                with self.subTest(path=steam_path.name):
+                    self.assertIsNone(reader.read(build_assets.load(steam_path)))
         if not checked:
             self.skipTest('Private bulk/enhance captures missing')
 
@@ -853,28 +966,36 @@ class Interface(unittest.TestCase):
     def test_type_an_item(self):
         a = self.a
         self.assertEqual(a.pill.cget('text'), '● Type an item')
-        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
+        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('—', 'ScoreTileMuted.TLabel'))
+        self.assertFalse(a.more_section.opened)
         self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5'), ('Critical Hit Damage', '6'), ('Attack %', '8')])
-        self.assertEqual(a.score_label.cget('text'), 'Equipment Score —')
+        self.assertEqual(a.score_label.cget('text'), '—')
         self.wait_calc()
-        self.assertEqual(a.score_label.cget('text'), 'Equipment Score 38')
+        self.assertEqual(a.score_label.cget('text'), '38')
         self.assertEqual(a.pill.cget('text'), '● Score 38')
-        self.assertEqual(a.fribbels_label.cget('text'), 'Fribbels gear score: 31')
+        self.assertIn('Fribbels: 31', a.fribbels_label.cget('text'))
         self.assertEqual(a.main_value.cget('text'), '864')
         self.assertEqual(sorted(r['rolls'].cget('text') for r in a.rows), ['×1', '×1', '×1', '×2'])
         self.assertEqual([r['unit'].cget('text') for r in a.rows], ['', '%', '%', '%'])
-        self.assertEqual(a.plan_title.cget('text'), 'If you keep enhancing')
-        self.assertRegex(a.line1.cget('text'), r'^At \+15 and reforged: usually \d+ \(from \d+ to \d+\)$')
-        self.assertRegex(a.line2.cget('text'), r'^Chance to reach 85: ')
+        self.assertEqual(a.proj_cap.cget('text'), 'At +15 (Reforged)')
+        self.assertRegex(a.proj_sub.cget('text'), r'^Range \d+–\d+$')
+        self.assertEqual(a.verdict_cap.cget('text'), 'Hit 85')
         self.assertIn(a.advice.cget('text'), ('Keep enhancing', 'Borderline', 'Stop here'))
-        self.assertFalse(a.reforge_label.winfo_manager())
+        # Toggle collapsible More details section open and closed.
+        a.more_section.toggle()
+        self.assertTrue(a.more_section.opened)
+        self.assertTrue(a.more_section.body.winfo_manager())
+        self.assertTrue(a.mod_preview_frame.winfo_manager())
+        a.more_section.toggle()
+        self.assertFalse(a.more_section.opened)
+        self.assertFalse(a.more_section.body.winfo_manager())
         a.target_var.set('200')
         self.wait_calc()
-        self.assertEqual(a.line2.cget('text'), 'Chance to reach 200: 0%')
+        self.assertEqual(a.verdict_val.cget('text'), '0%')
         self.assertEqual((a.advice.cget('text'), str(a.advice.cget('style'))), ('Stop here', 'Card.bad.Pill.TLabel'))
         a.target_var.set('')
         self.wait_calc()
-        self.assertEqual(a.line2.cget('text'), 'Type a target score.')
+        self.assertEqual(a.verdict_sub.cget('text'), 'Set a target')
         self.assertFalse(a.advice.winfo_manager())
 
     def test_main_value_is_computed(self):
@@ -899,22 +1020,23 @@ class Interface(unittest.TestCase):
                                                ('Effectiveness', '6')])
             a.target_var.set('70')
             self.wait_calc()
-        self.assertEqual(a.line2.cget('text'), 'Chance to reach 70: 20%')
+        self.assertEqual(a.verdict_cap.cget('text'), 'Hit 70')
+        self.assertEqual(a.verdict_val.cget('text'), '20%')
         self.assertEqual((a.advice.cget('text'), str(a.advice.cget('style'))), ('Borderline', 'Card.warn.Pill.TLabel'))
-        self.assertIn('Borderline: 20 to 49%.', a.plan_note.cget('text'))
-        self.assertIn('From 5,000 simulated enhancements', a.plan_note.cget('text'))
+        self.assertIn('5,000 simulations', a.plan_note.cget('text'))
 
     def test_at_15_and_level_90(self):
         a = self.a
         self.type_item(enhance='+15', subs=[('Speed', '18'), ('Critical Hit Chance', '4'), ('Attack %', '7'),
                                             ('Critical Hit Damage', '6')])
         self.wait_calc()
-        self.assertEqual(a.score_label.cget('text'), 'Equipment Score 81')
-        self.assertEqual(a.reforge_label.cget('text'), 'After reforge: 94')
+        self.assertEqual(a.score_label.cget('text'), '81')
+        self.assertEqual(a.score_sub.cget('text'), 'Reforged: 94')
         self.assertEqual(a.main_value.cget('text'), '2,700')
         self.assertEqual(a.rows[0]['rolls'].cget('text'), '×6')
-        self.assertEqual(a.plan_title.cget('text'), 'Against your target')
-        self.assertEqual(a.line1.cget('text'), 'Final score after reforge: 94 (target 85)')
+        self.assertEqual(a.proj_cap.cget('text'), 'Final score')
+        self.assertEqual(a.proj_val.cget('text'), '94')
+        self.assertEqual(a.proj_sub.cget('text'), 'Target 85')
         self.assertEqual(a.advice.cget('text'), 'Good')
         self.assertEqual((str(a.advice.cget('style')), str(a.pill.cget('style'))), ('Card.fg.Pill.TLabel', 'fg.Pill.TLabel'))
         self.assertEqual(a.style.lookup('Card.fg.Pill.TLabel', 'foreground'), app.PALETTES['light']['fg'])
@@ -928,7 +1050,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.enhance_box.get(), '+15')
         self.assertTrue(a.enhance_box.instate(['disabled']))
         self.wait_calc()
-        self.assertFalse(a.reforge_label.winfo_manager())
+        self.assertNotIn('Reforged', a.score_sub.cget('text'))
         self.assertEqual(a.main_value.cget('text'), '2,835')
         self.assertEqual(a.hint.cget('text'), 'Level 90 items are reforged and already at +15.')
         a.rows[0]['var'].set('40')
@@ -951,10 +1073,10 @@ class Interface(unittest.TestCase):
         self.assertEqual(a.hint.cget('text'),
                          'These values do not fit a level 85 Epic item at +15; check the enhancement and the values.')
         self.assertEqual(str(a.enhance_box.cget('style')), 'Bad.Card.TCombobox')
-        self.assertEqual(a.score_label.cget('text'), 'Equipment Score 50')
-        for widget in (a.advice, a.line1, a.line2, a.plan_note, a.reforge_label):
+        self.assertEqual(a.score_label.cget('text'), '50')
+        for widget in (a.advice, a.plan_note):
             self.assertFalse(widget.winfo_manager(), widget)
-        self.assertEqual((a.check.cget('text'), str(a.check.cget('style'))), ('Check the values first.', 'CardBodyMuted.TLabel'))
+        self.assertEqual((a.check.cget('text'), str(a.check.cget('style'))), ('Check the values first.', 'CardWarn.TLabel'))
         self.assertTrue(a.check.winfo_manager())
         self.assertEqual([r['rolls'].cget('text') for r in a.rows], [''] * 4)
         self.assertEqual(str(a.pill.cget('style')), 'warn.Pill.TLabel')
@@ -999,7 +1121,7 @@ class Interface(unittest.TestCase):
         a.changed()
         self.wait_calc()
         self.assertEqual(str(a.enhance_box.cget('style')), 'Card.TCombobox')
-        self.assertEqual((a.view['odd'], a.reforge_label.cget('text')), (False, 'After reforge: 94'))
+        self.assertEqual((a.view['odd'], a.score_sub.cget('text')), (False, 'Reforged: 94'))
         self.assertTrue(a.advice.winfo_manager())
 
     def test_values_that_fit_no_enhancement_in_the_window(self):
@@ -1029,47 +1151,47 @@ class Interface(unittest.TestCase):
                                             ('Critical Hit Damage', '6')])
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'), 'Speed 1,500 does not fit a level 85 Epic item at +15; check it.')
-        self.assertEqual((a.score_label.cget('text'), a.pill.cget('text')), ('Equipment Score 3,045', '● Score 3,045'))
+        self.assertEqual((a.score_label.cget('text'), a.pill.cget('text')), ('3,045', '● Score 3,045'))
         a.set_language('vi')
-        self.assertEqual((a.score_label.cget('text'), a.pill.cget('text')), ('Điểm trang bị 3,045', '● Điểm 3,045'))
+        self.assertEqual((a.score_label.cget('text'), a.pill.cget('text')), ('3,045', '● Điểm 3,045'))
         a.set_language('en')
         a.rows[0]['var'].set('18')
         a.target_var.set('999')
         self.wait_calc()
-        self.assertEqual(a.line1.cget('text'), 'Final score after reforge: 94 (target 999)')
-        self.assertEqual(a.plan_note.cget('text'), 'Good: your target or more. Great: 1,009 or more. Weak: under your target.')
+        self.assertEqual(a.proj_val.cget('text'), '94')
+        self.assertEqual(a.proj_sub.cget('text'), 'Target 999')
+        self.assertEqual(a.plan_note.cget('text'), 'Good ≥ 999 · Great ≥ 1,009')
         a.set_language('vi')
-        self.assertEqual(a.plan_note.cget('text'), 'Tốt: từ mục tiêu trở lên. Rất tốt: từ 1,009 trở lên. Yếu: dưới mục tiêu.')
+        self.assertEqual(a.plan_note.cget('text'), 'Tốt ≥ 999 · Rất tốt ≥ 1,009')
         a.set_language('en')
         with mock.patch.object(score, 'final_score', return_value=1234):
             a.target_var.set('998')
             self.wait_calc()
-        self.assertEqual(a.reforge_label.cget('text'), 'After reforge: 1,234')
-        self.assertEqual(a.line1.cget('text'), 'Final score after reforge: 1,234 (target 998)')
+        self.assertEqual(a.score_sub.cget('text'), 'Reforged: 1,234')
+        self.assertEqual(a.proj_val.cget('text'), '1,234')
         with mock.patch.object(score, 'simulate', return_value=np.full(1000, 2345.0)):
             a.enhance_box.set('+12')
             a.changed()
             self.wait_calc()
-        self.assertEqual(a.line1.cget('text'), 'At +15 and reforged: usually 2,345 (from 2,345 to 2,345)')
-        self.assertEqual(a.line2.cget('text'), 'Chance to reach 998: 100%')
+        self.assertEqual(a.proj_val.cget('text'), '2,345')
+        self.assertEqual(a.proj_sub.cget('text'), 'Range 2,345–2,345')
+        self.assertEqual(a.verdict_val.cget('text'), '100%')
 
     def test_empty_score_card_keeps_score_line(self):
         a = self.a
         self.assertEqual(a.score_label.winfo_manager(), 'pack')
-        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
-        self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'foreground'), app.PALETTES['light']['muted'])
-        self.assertEqual(a.style.lookup('ScoreMuted.TLabel', 'font'), a.style.lookup('Score.TLabel', 'font'))
+        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('—', 'ScoreTileMuted.TLabel'))
+        self.assertEqual(a.style.lookup('ScoreTileMuted.TLabel', 'foreground'), app.PALETTES['light']['muted'])
+        self.assertEqual(a.style.lookup('ScoreTileMuted.TLabel', 'font'), a.style.lookup('ScoreTile.TLabel', 'font'))
         self.assertEqual(a.empty.winfo_manager(), 'pack')
-        slaves = a.empty.master.pack_slaves()
-        self.assertLess(slaves.index(a.score_label), slaves.index(a.empty))
         self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5'), ('Critical Hit Damage', '6'), ('Attack %', '8')])
         self.wait_calc()
-        self.assertEqual(str(a.score_label.cget('style')), 'Score.TLabel')
+        self.assertEqual(str(a.score_label.cget('style')), 'ScoreTile.TLabel')
         self.assertEqual(a.empty.winfo_manager(), '')
         a.clear()
-        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('Equipment Score —', 'ScoreMuted.TLabel'))
+        self.assertEqual((a.score_label.cget('text'), str(a.score_label.cget('style'))), ('—', 'ScoreTileMuted.TLabel'))
         a.set_language('vi')
-        self.assertEqual(a.score_label.cget('text'), 'Điểm trang bị —')
+        self.assertEqual(a.score_cap.cget('text'), 'Điểm trang bị')
 
     def test_unset_boxes_are_muted(self):
         a, c = self.a, app.PALETTES['light']
@@ -1117,7 +1239,7 @@ class Interface(unittest.TestCase):
         self.type_item(main='Speed', subs=[('Speed', '4'), ('Critical Hit Chance', '4'), ('Critical Hit Damage', '5'),
                                            ('Effectiveness', '5')])
         self.wait_calc()
-        self.assertEqual(a.empty.cget('text'), 'Check the values first.')
+        self.assertEqual(a.check.cget('text'), 'Check the values first.')
         self.assertEqual(a.pill.cget('text'), '● Check the values')
         self.assertEqual([str(b.cget('style')) for b in (a.main_box, a.rows[0]['box'], a.rows[1]['box'])],
                          ['Bad.Card.TCombobox', 'Bad.Card.TCombobox', 'Card.TCombobox'])
@@ -1174,12 +1296,13 @@ class Interface(unittest.TestCase):
         self.type_item(subs=[('Speed', '4'), ('Critical Hit Chance', '5'), ('Critical Hit Damage', '6'), ('Attack %', '8')])
         self.wait_calc()
         a.set_language('vi')
-        self.assertEqual(a.score_label.cget('text'), 'Điểm trang bị 38')
-        self.assertEqual(a.fribbels_label.cget('text'), 'Gear score của Fribbels: 31')
-        self.assertEqual(a.plan_title.cget('text'), 'Nếu cường hoá tiếp')
-        self.assertRegex(a.line2.cget('text'), r'^Khả năng đạt 85: [<>]?\d+%$')
+        self.assertEqual(a.score_label.cget('text'), '38')
+        self.assertEqual(a.score_cap.cget('text'), 'Điểm trang bị')
+        self.assertIn('Fribbels: 31', a.fribbels_label.cget('text'))
+        self.assertEqual(a.proj_cap.cget('text'), 'Dự đoán +15 (Reforge)')
+        self.assertRegex(a.verdict_val.cget('text'), r'^[<>]?\d+%$')
         self.assertIn(a.advice.cget('text'), ('Nên cường hoá tiếp', 'Tuỳ bạn', 'Nên dừng'))
-        self.assertIn('Tính từ 5,000 lần', a.plan_note.cget('text'))
+        self.assertIn('Giả lập 5,000 lần', a.plan_note.cget('text'))
         self.assertEqual(a.pill.cget('text'), '● Điểm 38')
         self.assertEqual(a.icons.tips['theme'].text, 'Chuyển sang nền tối')
         for widget, key, kw in a._texts:
@@ -1193,7 +1316,7 @@ class Interface(unittest.TestCase):
         self.assertEqual(str(a.icons.buttons['pin'].cget('style')), 'On.Icon.TButton')
         self.assertFalse(a.icons.buttons['sound'].winfo_manager())
         a.set_language('en')
-        self.assertEqual(a.plan_title.cget('text'), 'If you keep enhancing')
+        self.assertEqual(a.proj_cap.cget('text'), 'At +15 (Reforged)')
 
     def test_settings_kept(self):
         a = self.a
@@ -1224,7 +1347,7 @@ class Interface(unittest.TestCase):
 
     def test_bad_settings_file(self):
         with open(self.path, 'w', encoding='utf-8') as f:
-            json.dump({'theme': 'pink', 'target_score': 'x', 'item': {'level': 70, 'subs': [{'stat': 'luck', 'value': -1}]}},
+            json.dump({'theme': 'pink', 'target_score': 'x', 'item': {'level': 999, 'subs': [{'stat': 'luck', 'value': -1}]}},
                       f)
         cfg = app.load_settings(self.path)
         self.assertEqual((cfg['theme'], cfg['target_score'], cfg['item']['level']), ('dark', 85, 85))
@@ -1468,7 +1591,7 @@ class Report(unittest.TestCase):
         self.assertEqual(got.get('files'), [('settings.txt', app.REPORT_SETTINGS)])
         with open(app.REPORT_SETTINGS, encoding='utf-8') as f:
             self.assertEqual(f.read().split('\n'),
-                             ['topmost: false', 'source: steam', 'mode: single', 'bulk_levels: 85,88,90',
+                             ['topmost: false', 'source: steam', 'mode: single', 'bulk_levels: 85,88',
                               'target: none', 'target_speed: 17', 'level: 85',
                               'rarity: Epic', 'enhance: 0', 'slot: none', 'set: none', 'mod: none', 'main: hp',
                               'sub1_stat: spd', 'sub1_value: 4']
@@ -1519,10 +1642,21 @@ class Report(unittest.TestCase):
                         b.show_item(case)
                         b.target_var.set('92')
                         b.recalc()
+                        if b.more_section.opened:
+                            b.more_section.toggle()
                         root.update_idletasks()
-                        what = (scale, lang, 'single', case['enhance'])
+                        what = (scale, lang, 'single', case['enhance'], 'closed')
                         self.assertLessEqual(root.winfo_reqwidth(), px(app.TOOL_SIZE[0]), what)
                         self.assertLessEqual(root.winfo_reqheight(), px(app.TOOL_SIZE[1]), what)
+                        b.more_section.toggle()
+                        if b.mod_stat_box.cget('values') and len(b.mod_stat_box.cget('values')) > 1:
+                            b.mod_stat_box.current(1)
+                            b.update_mod_preview()
+                        root.update_idletasks()
+                        what = (scale, lang, 'single', case['enhance'], 'open')
+                        self.assertLessEqual(root.winfo_reqwidth(), px(app.TOOL_SIZE[0]), what)
+                        self.assertLessEqual(root.winfo_reqheight(), px(app.TOOL_SIZE[1]), what)
+                        b.more_section.toggle()
                     b.show_mode('bulk')
                     s1 = [('spd', 6), ('hp_pct', 8), ('def', 28)]
                     c1 = bulk.BulkCell(0, 85, 'Heroic', 4, 'hp', score.main_shown('hp', 85, 4), s1,
@@ -1550,9 +1684,9 @@ class Docs(unittest.TestCase):
         try:
             for lang in texts:
                 i18n.set_language(lang)
-                for key in ('card_item', 'card_score', 'sec_future', 'lbl_target', 'lbl_rolls', 'btn_clear', 'adv_keep',
-                            'adv_maybe', 'adv_stop', 'verdict_great', 'verdict_good', 'verdict_weak', 'check_first',
-                            'lbl_enhance'):
+                for key in ('card_item', 'card_target', 'card_verdict', 'card_sub_quality', 'more_details',
+                            'lbl_target', 'btn_clear', 'adv_keep', 'adv_maybe', 'adv_stop',
+                            'verdict_great', 'verdict_good', 'verdict_weak', 'check_first', 'lbl_enhance'):
                     has(lang, f'*{i18n.t(key)}*')
                 has(lang, '*{}*'.format(i18n.t('hint_odd_stat', stat='Speed', value='40', level=85, rarity='Epic', enhance=15)))
                 for key in ('tip_report', 'menu_report', 'menu_feedback'):
@@ -1580,8 +1714,8 @@ class Docs(unittest.TestCase):
         has('en', 'When they fit no enhancement at all, the red border is on the values.')
         has('vi', 'Khi chúng không khớp với mức cường hoá nào, viền đỏ nằm ở các giá trị.')
         target = app.DEFAULTS['target_score']
-        has('en', f'**Target score** ({target} by default, with quick presets for 78, 85 and 92)')
-        has('vi', f'**Điểm mục tiêu** (mặc định {target}, kèm 3 nút chọn nhanh 78, 85, 92)')
+        has('en', f'**Target score** ({target} by default, with presets **Early 78**, **Mid 85**, **Late 92**)')
+        has('vi', f'**Điểm mục tiêu** (mặc định {target}, kèm 3 nút chọn nhanh **Đầu 78**, **Giữa 85**, **Cuối 92**)')
         has('en', 'The enhancement list has only +0, +3, +6, +9, +12 and +15')
         has('vi', 'Ô cường hoá chỉ có +0, +3, +6, +9, +12 và +15')
         for lang, sep in (('en', '.'), ('vi', ',')):

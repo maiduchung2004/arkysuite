@@ -10,10 +10,10 @@ Part of [Arkysuite](../README.md#install) (introduced in 1.4.0), in English and 
 
 In the English Steam or BlueStacks client (switch **Steam** ↔ **BlueStacks** at the top right), open **Inventory**, select an item and press **Read from game**.
 You can also switch between **Single item** and **Bulk Enhancement** at the top left (the reader switches modes automatically when it detects the other screen).
-**Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**, **90**), inspect each slot's exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely).
+**Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**, **Other**), inspect each slot's set icon, exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely). All 3 readers recognize any gear level (1–90) and all 24 official set icons; +15 simulation and roll checks stay for levels 85 and 88 only.
 **Auto-read on screen or item change** starts off. Editing the form stops it.
 Gear Check compares two pictures about 150 ms apart. It never clicks, resizes the game or saves the pictures.
-Use a 16:9 window at least 960 × 540 for Inventory (1280 × 720 or larger for Bulk Enhancement). Recognition currently covers Rare, Heroic and Epic items (rarity and slot read separately; unknown sets are left blank until sampled).
+Use a 16:9 window at least 960 × 540 for Inventory (1280 × 720 or larger for Bulk Enhancement). Recognition covers Rare, Heroic and Epic items, all 24 official set icons, and any gear level from 1 to 90 (simulation stays for levels 85 and 88).
 If verification fails, the previous values stay on screen. Enter the item manually in that case.
 Between roll steps the reader checks the actual enhancement and shows the step below it.
 
@@ -24,24 +24,26 @@ Between roll steps the reader checks the actual enhancement and shows the step b
    game's.
 2. Choose each substat and type its value as the game shows it (without %). *Rolls* shows how many times each substat was rolled.
    Tick *Mod* on a substat replaced with a Modification Gem so the roll check allows its gem range.
-3. The **Score** card updates as you type:
-   - **Equipment Score** now (the game's number at these steps), **After reforge** for a level 85 item at +15, the Fribbels gear
-     score (substats only), **Roll efficiency**, the best-fit archetype (DPS, Bruiser, Support or Opener) and synergy level.
-   - Warnings when a right-side item (Necklace, Ring or Boots) has a flat main stat or when substats clash with the chosen set.
-   - Below +15, **If you keep enhancing**: the usual score at +15 (after reforge for level 85), the chance to reach your
-     **Target score** (85 by default, with quick presets for 78, 85 and 92), the advice (*Keep enhancing*, *Borderline* or
-     *Stop here*) and a **Speed check** when the item has Speed (against your **Speed** target, 17 by default).
-   - At +15: *Great*, *Good* or *Weak* against your target, plus a Greater Mod Gem suggestion when replacing one 1–2 roll off-stat
-     gains 4 or more archetype points.
+3. The right side updates as you type:
+   - Three summary tiles: **Equipment Score** (the game's number, plus *Reforged* at level 85 +15), **At +15** / **Final score**
+     (with its 80% range), and **Hit {target}** / **Rating** (*Keep enhancing*, *Borderline*, *Stop here*, or *Great* / *Good* / *Weak*).
+   - **Quick verdict**: *Last roll* (when enhancing step by step), best-fit role with matching substat count (`X/4`), up to 3 short
+     newbie tips, a Speed-chase alert when worth rolling, and a Greater Mod Gem suggestion at +15 (when gain is +4 or more).
+   - **Substat rolls**: each substat's roll count (`×n`), visual Min → Max bar, and tier (`Min/Low/Mid/High/Max`).
+   - **More · Details & Mod Gem** (collapsed by default): Fribbels gear score, roll efficiency %, role score, full Speed check,
+     simulation summary, and the interactive **Mod Gem preview** (exact Lesser/Greater ranges, new Equipment Score range, and heavy-loss warning).
 
-Use the **ⓘ** button next to **Item** or **Score** for a quick summary of the rules and formulas.
+The **Target** card under **Item** holds **Target score** (85 by default, with presets **Early 78**, **Mid 85**, **Late 92**),
+**Speed** target (17 by default), and the one-line color legend (`≥50% Keep` · `20–49% Borderline` · `<20% Stop`).
+
+Use the **ⓘ** button next to **Item** or **Quick verdict** for a quick summary of the rules and formulas.
 
 *Clear* empties the slot, set, main stat, substats, mod mark and enhancement, and keeps level, rarity and your targets. The tool
 remembers the last item and your targets.
 
 A red border marks wrong input: a repeated stat, more substats than the rarity and enhancement allow, or a value that cannot belong
 to that item. The line under the substats says what to check, for example *Speed 40 does not fit a level 85 Epic item at +15;
-check it.* Until you fix it, the Score card shows *Check the values first.* instead of the chance, advice and verdict (a value
+check it.* Until you fix it, **Quick verdict** shows *Check the values first.* instead of the chance, advice and verdict (a value
 that does not fit still shows the scores). To fix it:
 
 - Check the enhancement first: *Clear* sets it back to +0.

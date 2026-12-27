@@ -42,6 +42,28 @@ def _make_adder(data, seen):
     return add
 
 
+def _add_set_icons(add, target_h):
+    sets_dir = ROOT / 'assets' / 'sets'
+    if not sets_dir.is_dir():
+        return
+    for name in score.SETS:
+        path = sets_dir / f'{name}.png'
+        if not path.is_file():
+            continue
+        im = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+        if im is None or im.ndim != 3 or im.shape[2] != 4:
+            continue
+        ys, xs = np.where(im[:, :, 3] > 20)
+        if not len(xs):
+            continue
+        cropped = im[int(ys.min()):int(ys.max()) + 1, int(xs.min()):int(xs.max()) + 1]
+        h, w = cropped.shape[:2]
+        nw = max(4, round(w * target_h / h))
+        resized = cv2.resize(cropped, (nw, target_h), interpolation=cv2.INTER_AREA)
+        add('set_icon_bgr', name, resized[:, :, :3])
+        add('set_icon_mask', name, np.where(resized[:, :, 3] > 180, 255, 0).astype(np.uint8))
+
+
 def build():
     anchor = CALIB_BS / 'inventory_armor_1280x720.png'
     label = inv.gold(inv.canon(load(anchor)))[356:371, 664:769]
@@ -91,6 +113,7 @@ def build():
         glyphs = [raw for name, raw in data.items() if name.startswith(f'glyph:{digit}:')]
         for raw in glyphs[:6]:
             add('badge', digit, inv.scale_glyph_for_badge(raw))
+    _add_set_icons(add, 32)
     np.savez_compressed(inv.MODEL, **data)
 
 
@@ -148,10 +171,15 @@ def build_bulk():
             # Score digits.
             _add_chars(add, 'score_glyph', str(cell.points), bulk.gold_mask(card[136:172, 24:120]), thr=80)
 
-            # Level ones-digit.
-            lv_crop = bulk.crop_ink(bulk.gold_mask(card[20:46, 35:49]), thr=80)
-            if lv_crop is not None:
-                add('level_glyph', str(cell.level)[-1], lv_crop)
+            # Level digits (borderless y=27..46; keep tens digit on unlocked cards).
+            ones_crop = bulk.crop_ink(bulk.gold_mask(card[27:46, 36:49]), thr=80)
+            if ones_crop is not None:
+                add('level_glyph', str(cell.level)[-1], ones_crop)
+            tens_mask = bulk.gold_mask(card[27:46, 22:35])
+            if len(bulk.char_spans(tens_mask, thr=80)) == 1 and str(cell.level).isdigit() and len(str(cell.level)) == 2:
+                tens_crop = bulk.crop_ink(tens_mask, thr=80)
+                if tens_crop is not None:
+                    add('level_glyph', str(cell.level)[0], tens_crop)
 
             # Enhancement badge (+3, +12, +15).
             if cell.enhance > 0:
@@ -188,6 +216,7 @@ def build_bulk():
     _backfill_digits(add, data, 'score_glyph', ('sub_glyph', 'main_glyph'), '0123456789', 18)
     _backfill_digits(add, data, 'main_glyph', ('sub_glyph', 'score_glyph'), '0123456789%', 22, thr=90)
     _backfill_digits(add, data, 'sub_glyph', ('main_glyph', 'score_glyph'), '0123456789%', 16)
+    _add_set_icons(add, 48)
     np.savez_compressed(bulk.BULK_MODEL, **data)
 
 
@@ -219,14 +248,14 @@ def build_enhance():
             add('rarity', item.rarity, words[-2][4])
             add('slot', item.slot, words[-1][4])
 
-        # Level ones-digit.
-        lv_crop = bulk.crop_ink(bulk.gold_mask(img[140:170, 82:102]), thr=80)
+        # Level ones-digit (clear of lock icon and gold border).
+        lv_crop = bulk.crop_ink(bulk.gold_mask(img[148:170, 85:101]), thr=80)
         if lv_crop is not None:
             add('level_glyph', str(item.level)[-1], lv_crop)
 
         # Badge (+4).
         if item.enhance > 0:
-            _add_chars(add, 'badge_glyph', f'+{item.enhance}', bulk.white_ink(img[124:176, 150:216], thr=185), thr=110)
+            _add_chars(add, 'badge_glyph', f'+{item.enhance}', bulk.white_ink(img[124:176, 150:216], thr=170), thr=110)
 
         # Main stat name & value.
         m_name = bulk.bright_neutral_mask(img[326:370, 95:355], min_val=135, max_sat=45)
@@ -263,14 +292,34 @@ def build_enhance():
         if set_crop is not None and item.gear_set:
             add('set', item.gear_set, set_crop)
 
-    # Borrow scaled digits from bulk.npz / inventory.npz so 0..9 are completely covered.
+    # Import cropped & scaled word templates and digit backfills from inventory.npz.
     if inv.MODEL.is_file():
         with np.load(inv.MODEL) as idata:
+            for grp, sc in (('rarity', 1.45), ('slot', 1.45), ('main', 1.55), ('sub', 1.52), ('set', 1.40)):
+                for name in idata.files:
+                    if not name.startswith(grp + ':'):
+                        continue
+                    key_name = name.split(':', 1)[1].split(':')[0]
+                    cropped = bulk.crop_ink(idata[name], thr=60)
+                    if cropped is None:
+                        continue
+                    h, w = cropped.shape[:2]
+                    resized = cv2.resize(cropped, (max(2, round(w * sc)), max(2, round(h * sc))),
+                                         interpolation=cv2.INTER_CUBIC)
+                    add(grp, key_name, resized)
+            for name in idata.files:
+                if name.startswith('badge:'):
+                    ch = name.split(':')[1]
+                    scaled = bulk.scale_glyph(idata[name], 20, thr=110)
+                    if scaled is not None:
+                        add('badge_glyph', ch, scaled)
             for name in idata.files:
                 if name.startswith('glyph:'):
                     ch = name.split(':')[1]
                     for target_g, th in (('main_glyph', 24), ('sub_glyph', 20), ('score_glyph', 20),
                                          ('level_glyph', 18), ('orange_glyph', 20), ('badge_glyph', 18)):
+                        if target_g == 'level_glyph' and not ch.isdigit():
+                            continue
                         scaled = bulk.scale_glyph(idata[name], th, thr=110 if target_g == 'badge_glyph' else 80)
                         if scaled is not None:
                             present = {k.split(':')[1] for k in data if k.startswith(f'{target_g}:')}
@@ -279,6 +328,7 @@ def build_enhance():
     _backfill_digits(add, data, 'level_glyph', ('score_glyph', 'sub_glyph', 'main_glyph'), '0123456789', 18)
     _backfill_digits(add, data, 'badge_glyph', ('sub_glyph', 'main_glyph', 'score_glyph'), '0123456789', 18, thr=110)
     _backfill_digits(add, data, 'orange_glyph', ('sub_glyph', 'main_glyph', 'score_glyph'), '0123456789%', 20)
+    _add_set_icons(add, 45)
     np.savez_compressed(bulk.ENHANCE_MODEL, **data)
 
 

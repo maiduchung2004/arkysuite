@@ -24,7 +24,8 @@ class Reading(NamedTuple):
     equipped: bool
 
     def valid(self):
-        if (self.level not in score.LEVELS or self.rarity not in score.RARITIES
+        if (type(self.level) is not int or not score.MIN_LEVEL <= self.level <= score.MAX_LEVEL
+                or self.rarity not in score.RARITIES
                 or self.slot not in score.SLOTS or self.main not in score.SLOT_MAINS[self.slot]
                 or (self.gear_set is not None and self.gear_set not in score.SETS)
                 or type(self.enhance) is not int or not 0 <= self.enhance <= score.MAX_ENHANCE
@@ -38,8 +39,11 @@ class Reading(NamedTuple):
                     or type(value) is not int or value <= 0):
                 return False
             seen.add(stat)
-        return (score.main_shown(self.main, self.level, self.enhance) == self.shown
-                and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
+        if self.level in score.LEVELS:
+            return (score.main_shown(self.main, self.level, self.enhance) == self.shown
+                    and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
+        return (type(self.shown) is int and self.shown > 0
+                and abs(score.game_score_from_shown(self.main, self.shown, self.subs) - self.points) <= 1)
 
 
 def canon(frame):
@@ -141,6 +145,7 @@ def regions(frame, label):
         'enhance': np.where(white[183:201, 1003:1037] > 200, white[183:201, 1003:1037], 0),
         'locked': white[181:202, 1259:1302], 'equipped': white[714:743, 957:1044],
         'set': white[596:623, 984:1170],
+        'set_icon': a[586:634, 940:988],
         'names': [white[354:380, 944:1200]] + [white[r-11:r+12, 944:1200] for r in (410, 434, 458, 482)],
         'numbers': [red[354:380, 1200:1315]] + [red[r-11:r+12, 1200:1315] for r in (410, 434, 458, 482)]
                    + [red[points-12:points+13, 1200:1315]],
@@ -285,6 +290,28 @@ class BadgeReader:
         return ''.join(chars)
 
 
+def match_set_icon(templates, patch, min_score=0.65, min_margin=0.08):
+    """Masked BGR template matching for official 22-set shield icons."""
+    if not templates or patch is None or patch.ndim != 3:
+        return None
+    best = {}
+    for name, bgr, mask in templates:
+        if patch.shape[0] < bgr.shape[0] or patch.shape[1] < bgr.shape[1]:
+            continue
+        mask3 = cv2.merge([mask, mask, mask])
+        sim = float(cv2.matchTemplate(patch, bgr, cv2.TM_CCOEFF_NORMED, mask=mask3).max())
+        if sim > best.get(name, -1.0):
+            best[name] = sim
+    if not best:
+        return None
+    ranked = sorted(best.items(), key=lambda kv: kv[1], reverse=True)
+    if ranked[0][1] < min_score:
+        return None
+    if len(ranked) > 1 and ranked[0][1] - ranked[1][1] < min_margin:
+        return None
+    return ranked[0][0]
+
+
 class Reader:
     def __init__(self, path=MODEL):
         self.groups = {}
@@ -296,6 +323,8 @@ class Reader:
                     self.groups.setdefault(group, []).append((key, data[name]))
         self.digits = GlyphReader(self.groups['glyph'])
         self.badge = BadgeReader(self.groups['badge'])
+        masks = dict(self.groups.get('set_icon_mask', ()))
+        self.set_icons = [(k, bgr, masks[k]) for k, bgr in self.groups.get('set_icon_bgr', ()) if k in masks]
 
     def match(self, group, raw):
         scores = {}
@@ -339,9 +368,9 @@ class Reader:
             return None
         level = self.match('level', fields['level'])
         locked = self.match('locked', fields['locked'])
-        if level is None or locked is None or int(level) not in score.LEVELS:
+        if level is None or locked is None or not (score.MIN_LEVEL <= int(level) <= score.MAX_LEVEL):
             return None
-        gear_set = self.match('set', fields['set'])
+        gear_set = match_set_icon(self.set_icons, fields['set_icon']) or self.match('set', fields['set'])
         badge = fields['enhance']
         enhance = self.badge.read(badge) if badge.any() else '+0'
         if not enhance or not enhance.startswith('+') or not enhance[1:].isdigit():

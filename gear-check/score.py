@@ -24,6 +24,8 @@ RARITIES = ('Epic', 'Heroic', 'Rare', 'Good', 'Normal')
 START_SUBS = {'Normal': 0, 'Good': 1, 'Rare': 2, 'Heroic': 3, 'Epic': 4}
 TABLE_OF = {'Epic': 'Epic', 'Heroic': 'Heroic', 'Rare': 'Rare', 'Good': 'Rare', 'Normal': 'Rare'}
 LEVELS = (85, 88, 90)
+SIM_LEVELS = (85, 88)
+MIN_LEVEL, MAX_LEVEL = 1, 90
 REFORGE_LEVEL, REFORGED_LEVEL = 85, 90
 MAX_ENHANCE, ROLL_EVERY = 15, 3
 ENHANCE_STEPS = tuple(range(0, MAX_ENHANCE + 1, ROLL_EVERY))
@@ -89,7 +91,7 @@ SLOT_FORBIDDEN_SUBS = {
 
 SETS = ('Speed', 'Destruction', 'Counter', 'Lifesteal', 'Immunity', 'Penetration', 'Torrent', 'Health', 'Defense',
         'Attack', 'Critical', 'Hit', 'Resist', 'Injury', 'Protection', 'Revenge', 'Rage', 'Unity', 'Reversal',
-        'Riposte', 'Fervor', 'Weakening')
+        'Riposte', 'Fervor', 'Weakening', 'Pursuit', 'Warfare')
 ARCHETYPES = ('dps', 'bruiser', 'support', 'opener')
 ARCHETYPE_STATS = {
     'dps': ('atk_pct', 'cc', 'cd', 'spd'),
@@ -111,6 +113,23 @@ MAIN_COMPAT = {
     'hp': ARCHETYPES,
     None: ARCHETYPES,
 }
+SLOT_MAIN_COMPAT = {
+    ('necklace', 'cd'): ('dps', 'bruiser'),
+    ('necklace', 'cc'): ('dps', 'bruiser'),
+    ('necklace', 'atk_pct'): ('dps', 'opener'),
+    ('necklace', 'hp_pct'): ('bruiser', 'support', 'opener'),
+    ('necklace', 'def_pct'): ('bruiser', 'support', 'opener'),
+    ('ring', 'atk_pct'): ('dps', 'bruiser'),
+    ('ring', 'hp_pct'): ('bruiser', 'support', 'opener'),
+    ('ring', 'def_pct'): ('bruiser', 'support'),
+    ('ring', 'res'): ('support',),
+    ('ring', 'eff'): ('opener',),
+    ('boots', 'spd'): ARCHETYPES,
+    ('boots', 'atk_pct'): ('dps',),
+    ('boots', 'hp_pct'): ('bruiser', 'support'),
+    ('boots', 'def_pct'): ('bruiser', 'support'),
+}
+NICHE_SETS = frozenset(('Attack', 'Critical', 'Health', 'Defense', 'Hit', 'Resist', 'Unity', 'Revenge', 'Injury', 'Rage'))
 _ALL_ARCH = frozenset(ARCHETYPES)
 _OFF_ARCH = frozenset(('dps', 'bruiser'))
 _COUNTER_ARCH = frozenset(('bruiser', 'support', 'dps'))
@@ -118,35 +137,59 @@ _DEF_ARCH = frozenset(('support', 'bruiser', 'opener'))
 _RES_ARCH = frozenset(('support', 'bruiser'))
 _HIT_ARCH = frozenset(('opener', 'dps', 'bruiser'))
 SET_ARCHETYPES = {
-    'Speed': _ALL_ARCH, 'Immunity': _ALL_ARCH, 'Revenge': _ALL_ARCH, 'Unity': _ALL_ARCH,
+    'Speed': _ALL_ARCH, 'Immunity': _ALL_ARCH, 'Revenge': _ALL_ARCH, 'Unity': _ALL_ARCH, 'Warfare': _ALL_ARCH,
     'Destruction': _OFF_ARCH, 'Critical': _OFF_ARCH, 'Penetration': _OFF_ARCH, 'Torrent': _OFF_ARCH,
     'Attack': _OFF_ARCH, 'Rage': _OFF_ARCH, 'Lifesteal': _OFF_ARCH, 'Injury': _OFF_ARCH, 'Riposte': _OFF_ARCH,
+    'Fervor': _OFF_ARCH, 'Pursuit': _OFF_ARCH,
     'Counter': _COUNTER_ARCH,
     'Health': _DEF_ARCH, 'Defense': _DEF_ARCH, 'Protection': _DEF_ARCH, 'Reversal': _DEF_ARCH,
     'Resist': _RES_ARCH,
-    'Hit': _HIT_ARCH,
+    'Hit': _HIT_ARCH, 'Weakening': _HIT_ARCH,
 }
 
-# Indexed by upgrade count u = rolls - 1 (0..4); Greater and Lesser bounds on level 90 gear.
-MOD_GREATER = {
-    'pct': ((4, 8), (7, 11), (9, 14), (12, 16), (14, 19)),
-    'cc': ((3, 5), (4, 7), (6, 9), (7, 10), (9, 12)),
-    'cd': ((4, 7), (6, 9), (8, 11), (10, 13), (12, 15)),
-    'spd': ((2, 4), (3, 5), (4, 6), (5, 7), (6, 8)),
-    'atk': ((33, 47), (52, 74), (71, 95), (90, 115), (109, 135)),
-    'def': ((28, 36), (43, 55), (58, 72), (73, 89), (88, 106)),
-    'hp': ((157, 206), (255, 326), (353, 446), (451, 566), (549, 686)),
+# Indexed by upgrade count u = rolls - 1 (0..5); exact Fribbels constants.js bounds.
+MOD_UNREFORGED = {
+    'lesser': {
+        'spd': ((2, 3), (2, 4), (3, 5), (4, 6), (5, 7), (6, 8)),
+        'hp': ((134, 172), (200, 285), (274, 359), (321, 392), (370, 491), (477, 560)),
+        'def': ((24, 30), (27, 52), (43, 65), (51, 68), (62, 82), (80, 94)),
+        'atk': ((28, 40), (42, 65), (58, 86), (67, 93), (80, 110), (109, 128)),
+        'cc': ((2, 3), (2, 4), (3, 5), (4, 7), (6, 8), (7, 9)),
+        'cd': ((3, 4), (4, 6), (6, 9), (9, 12), (11, 13), (12, 14)),
+        'pct': ((3, 5), (5, 8), (8, 11), (11, 14), (13, 15), (14, 16)),
+    },
+    'greater': {
+        'spd': ((2, 4), (3, 5), (4, 6), (5, 8), (6, 9), (7, 10)),
+        'hp': ((158, 203), (235, 336), (322, 422), (378, 461), (435, 578), (561, 659)),
+        'def': ((28, 35), (32, 61), (51, 76), (60, 80), (73, 97), (94, 111)),
+        'atk': ((33, 47), (50, 77), (68, 101), (79, 109), (94, 129), (128, 151)),
+        'cc': ((2, 4), (3, 6), (5, 8), (7, 10), (9, 11), (10, 12)),
+        'cd': ((4, 7), (6, 9), (8, 12), (11, 15), (13, 16), (14, 17)),
+        'pct': ((4, 8), (7, 11), (10, 14), (13, 17), (15, 18), (16, 19)),
+    },
 }
-MOD_LESSER_LO = {
-    'pct': (3, 5, 7, 9, 11),
-    'cc': (2, 3, 4, 5, 6),
-    'cd': (3, 4, 5, 6, 7),
-    'spd': (1, 2, 3, 4, 5),
-    'atk': (22, 36, 50, 64, 78),
-    'def': (19, 30, 41, 52, 63),
-    'hp': (110, 180, 250, 320, 390),
+MOD_REFORGED = {
+    'lesser': {
+        'spd': ((2, 3), (3, 5), (5, 7), (7, 9), (9, 11), (10, 12)),
+        'hp': ((190, 228), (312, 397), (442, 527), (545, 616), (650, 771), (813, 896)),
+        'def': ((33, 39), (45, 70), (70, 92), (87, 104), (107, 127), (134, 148)),
+        'atk': ((39, 51), (64, 87), (91, 119), (111, 137), (135, 165), (175, 194)),
+        'cc': ((3, 4), (4, 6), (6, 8), (8, 11), (11, 13), (13, 15)),
+        'cd': ((4, 5), (6, 8), (9, 12), (13, 16), (17, 19), (19, 21)),
+        'pct': ((4, 6), (8, 11), (12, 15), (16, 19), (20, 22), (22, 24)),
+    },
+    'greater': {
+        'spd': ((2, 4), (4, 6), (6, 8), (8, 11), (10, 13), (11, 14)),
+        'hp': ((214, 259), (347, 448), (490, 590), (602, 685), (715, 858), (897, 995)),
+        'def': ((37, 44), (50, 79), (78, 103), (96, 116), (118, 142), (148, 165)),
+        'atk': ((44, 58), (72, 99), (101, 134), (123, 153), (149, 184), (194, 217)),
+        'cc': ((3, 5), (5, 8), (8, 11), (11, 14), (14, 16), (16, 18)),
+        'cd': ((5, 8), (8, 11), (11, 15), (15, 19), (19, 22), (21, 24)),
+        'pct': ((5, 9), (10, 14), (14, 18), (18, 22), (22, 25), (24, 27)),
+    },
 }
 MOD_MIN_GAIN = 4.0
+EARLY_START_SCORE = 26
 
 
 def slot_main_valid(slot, main):
@@ -163,12 +206,56 @@ def is_flat_right_main(slot, main):
 
 def _mod_range(stat, rolls, level):
     k = kind(stat)
-    u = min(max(rolls - 1, 0), 4)
-    lo = MOD_LESSER_LO[k][u]
-    hi = MOD_GREATER[k][u][1]
-    if level == 88:
-        hi = math.ceil(hi * 1.1)
+    u = min(max(rolls - 1, 0), 5)
+    lo = MOD_UNREFORGED['lesser'][k][u][0]
+    if level == REFORGED_LEVEL:
+        hi = MOD_REFORGED['greater'][k][u][1]
+    elif level == 88:
+        hi = math.ceil(MOD_UNREFORGED['greater'][k][u][1] * 1.1)
+    else:
+        hi = MOD_UNREFORGED['greater'][k][u][1]
     return lo, hi
+
+
+def mod_gem_ranges(stat, rolls, level):
+    """Exact Lesser and Greater Modification Gem bounds for a stat with `rolls` total rolls."""
+    k = kind(stat)
+    u = min(max(rolls - 1, 0), 5)
+    if level == REFORGED_LEVEL:
+        return {'lesser': MOD_REFORGED['lesser'][k][u], 'greater': MOD_REFORGED['greater'][k][u]}
+    if level == 88:
+        return {grade: tuple(int(round(v * 1.1)) for v in MOD_UNREFORGED[grade][k][u])
+                for grade in ('lesser', 'greater')}
+    return {'lesser': MOD_UNREFORGED['lesser'][k][u], 'greater': MOD_UNREFORGED['greater'][k][u]}
+
+
+def mod_preview(main, subs, rolls, level, enhance, sub_idx, new_stat):
+    """Preview Lesser/Greater Modification Gem output and resulting Equipment Score range."""
+    if level not in LEVELS or not (0 <= sub_idx < len(subs)) or new_stat not in STATS:
+        return None
+    if new_stat == main or any(i != sub_idx and s == new_stat for i, (s, _) in enumerate(subs)):
+        return None
+    n = rolls[sub_idx]
+    ranges = mod_gem_ranges(new_stat, n, level)
+
+    def _scores(lo_hi):
+        s_lo = [(new_stat, lo_hi[0]) if i == sub_idx else pair for i, pair in enumerate(subs)]
+        s_hi = [(new_stat, lo_hi[1]) if i == sub_idx else pair for i, pair in enumerate(subs)]
+        return game_score(main, s_lo, level, enhance), game_score(main, s_hi, level, enhance)
+
+    out = {
+        'stat': new_stat,
+        'rolls': n,
+        'lesser': ranges['lesser'],
+        'greater': ranges['greater'],
+        'score_lesser': _scores(ranges['lesser']),
+        'score_greater': _scores(ranges['greater']),
+        'heavy_penalty': n >= 3,
+    }
+    if level == REFORGE_LEVEL and enhance >= MAX_ENHANCE:
+        ref_g = MOD_REFORGED['greater'][kind(new_stat)][min(max(n - 1, 0), 5)]
+        out['reforged_greater'] = ref_g
+    return out
 
 
 def kind(stat):
@@ -241,6 +328,14 @@ def game_score(main, subs, level, enhance):
     total = sum(SUB_WEIGHTS[stat] * value for stat, value in subs)
     if main:
         total += MAIN_WEIGHTS[main] * main_value(main, level, enhance)
+    return math.floor(round(total, 6))
+
+
+def game_score_from_shown(main, shown, subs):
+    """Equipment Score from an observed main-stat value (for levels without a MAIN_AT_15 table)."""
+    total = sum(SUB_WEIGHTS[stat] * value for stat, value in subs)
+    if main and shown is not None:
+        total += MAIN_WEIGHTS[main] * shown
     return math.floor(round(total, 6))
 
 
@@ -442,17 +537,85 @@ def roll_efficiency(subs, rolls, rarity, level, mod_index=None):
     return max(0, min(100, int(round(pct))))
 
 
+def _roll_tier(value, lo, hi):
+    if value <= lo:
+        return 'min'
+    if value >= hi:
+        return 'max'
+    pct = (value - lo) / (hi - lo) if hi > lo else 0.5
+    return 'low' if pct < 0.35 else 'mid' if pct < 0.65 else 'high'
+
+
+def roll_quality(stat, value, rolls, level, rarity, mod=False):
+    """Bounds and quality tier for a substat's total value across `rolls` rolls."""
+    if mod or level not in LEVELS or rolls < 1:
+        return None
+    lo, hi = value_range(stat, rolls, level, rarity)
+    return {'lo': lo, 'hi': hi, 'tier': _roll_tier(value, lo, hi)}
+
+
+def single_roll_quality(stat, delta, level, rarity):
+    """Bounds and quality tier for a single roll delta on levels 85/88."""
+    if level not in SIM_LEVELS or delta <= 0:
+        return None
+    lo, hi = roll_range(stat, level, rarity)
+    if not lo <= delta <= hi:
+        return None
+    return {'stat': stat, 'delta': delta, 'lo': lo, 'hi': hi, 'tier': _roll_tier(delta, lo, hi)}
+
+
+def detect_last_roll(prev_item, curr_item):
+    """Compare two consecutive snapshots of the same item to identify the last roll upgrade."""
+    if not prev_item or not curr_item:
+        return None
+    if (prev_item.get('level') != curr_item.get('level')
+            or prev_item.get('rarity') != curr_item.get('rarity')
+            or prev_item.get('main') != curr_item.get('main')):
+        return None
+    if prev_item.get('slot') and curr_item.get('slot') and prev_item['slot'] != curr_item['slot']:
+        return None
+    if prev_item.get('set') and curr_item.get('set') and prev_item['set'] != curr_item['set']:
+        return None
+    level, rarity = curr_item['level'], curr_item['rarity']
+    if level not in SIM_LEVELS:
+        return None
+    prev_e = prev_item.get('enhance', 0)
+    curr_e = curr_item.get('enhance', 0)
+    if curr_e // ROLL_EVERY != prev_e // ROLL_EVERY + 1:
+        return None
+    prev_subs = {s: v for s, v in prev_item.get('subs', ()) if s and v}
+    curr_subs = [(s, v) for s, v in curr_item.get('subs', ()) if s and v]
+    diffs = []
+    for stat, val in curr_subs:
+        if stat not in prev_subs:
+            diffs.append((stat, val, True))
+        elif val > prev_subs[stat]:
+            diffs.append((stat, val - prev_subs[stat], False))
+        elif val < prev_subs[stat]:
+            return None
+    if len(diffs) != 1:
+        return None
+    stat, delta, added = diffs[0]
+    info = single_roll_quality(stat, delta, level, rarity)
+    if info is None:
+        return None
+    info['added'] = added
+    return info
+
+
 def archetype_analysis(main, subs, slot=None, gear_set=None):
     """Scores item across DPS/Bruiser/Support/Opener archetypes (Fribbels weights) and checks synergy."""
     scores = {a: int(round(sum(FRIBBELS[s] * v for s, v in subs if s in ARCHETYPE_STATS[a])))
               for a in ARCHETYPES}
     combat = int(round(sum(FRIBBELS[s] * v for s, v in subs if s not in ('eff', 'res'))))
-    compat = MAIN_COMPAT.get(main, ARCHETYPES)
+    compat = SLOT_MAIN_COMPAT.get((slot, main), MAIN_COMPAT.get(main, ARCHETYPES))
     best = max(compat, key=lambda a: (scores[a],
                                       1 if (gear_set and a in SET_ARCHETYPES.get(gear_set, ())) else 0,
                                       -ARCHETYPES.index(a)))
     total_gs = sum(FRIBBELS[s] * v for s, v in subs)
     useful = sum(FRIBBELS[s] * v for s, v in subs if s in ARCHETYPE_STATS[best])
+    useful_count = sum(1 for s, _ in subs if s in ARCHETYPE_STATS[best])
+    flat_subs = sum(1 for s, _ in subs if s in FLAT)
     ratio = (useful / total_gs) if total_gs > 0 else 0.0
     set_clash = gear_set in SET_ARCHETYPES and best not in SET_ARCHETYPES[gear_set]
     synergy = 'low' if (ratio < 0.65 or set_clash) else 'mid' if ratio < 0.85 else 'high'
@@ -462,9 +625,54 @@ def archetype_analysis(main, subs, slot=None, gear_set=None):
         'combat': combat,
         'synergy': synergy,
         'ratio': ratio,
+        'useful_count': useful_count,
+        'total_subs': len(subs),
+        'flat_subs': flat_subs,
         'set_clash': set_clash,
         'flat_right': is_flat_right_main(slot, main),
+        'non_spd_boots': bool(slot == 'boots' and main and main not in ('spd', None) and main not in FLAT),
+        'niche_set': bool(gear_set in NICHE_SETS),
     }
+
+
+def newbie_notes(item, view, limit=3):
+    """Return at most `limit` short ordered (i18n_key, params) warnings/tips for new players."""
+    notes = []
+    level = item.get('level', 85)
+    rarity = item.get('rarity', 'Epic')
+    enhance = view.get('enhance', item.get('enhance', 0))
+    gear_set = item.get('set')
+    arch = view.get('archetype') or {}
+    subs = [(r['stat'], r['value']) for r in item.get('subs', ()) if r.get('stat') and r.get('value')]
+    spd_val = next((v for s, v in subs if s == 'spd'), 0)
+
+    if arch.get('flat_right'):
+        notes.append(('note_flat_right', {}))
+    if level < REFORGE_LEVEL:
+        notes.append(('note_below_85', {'level': level}))
+    if (enhance == 0 and rarity == 'Heroic' and level in SIM_LEVELS
+            and not (gear_set == 'Speed' and spd_val >= 4)
+            and arch.get('useful_count', 0) < 3):
+        notes.append(('note_purple_rule', {}))
+    if enhance == 0 and rarity == 'Epic' and level in SIM_LEVELS and view.get('score', 99) < EARLY_START_SCORE and spd_val < 4:
+        notes.append(('note_low_start', {'score': view.get('score', 0), 'min_score': EARLY_START_SCORE}))
+    if arch.get('non_spd_boots'):
+        notes.append(('note_non_spd_boots', {}))
+    if arch.get('set_clash') and gear_set:
+        notes.append(('note_set_clash', {'arch': arch['best'], 'gear_set': gear_set}))
+    if arch and (arch.get('useful_count', 4) < min(3, arch.get('total_subs', 4)) or arch.get('flat_subs', 0) >= 2):
+        notes.append(('note_low_synergy', {'useful': arch.get('useful_count', 0), 'total': arch.get('total_subs', 0)}))
+    if arch.get('niche_set') and enhance < MAX_ENHANCE and gear_set:
+        notes.append(('note_niche_set', {'gear_set': gear_set}))
+    advice = view.get('advice')
+    verdict = view.get('verdict')
+    sp = view.get('speed_check')
+    if enhance < 9 and (advice in (KEEP, MAYBE) or (sp and sp.get('worth'))):
+        next_step = enhance - enhance % ROLL_EVERY + ROLL_EVERY
+        notes.append(('note_check_step', {'step': next_step}))
+    if advice == STOP or verdict == 'weak':
+        notes.append(('note_stop_action', {}))
+    return notes[:limit]
 
 
 def suggest_mod(main, subs, rolls, level, slot=None, gear_set=None, mod_index=None):
@@ -481,11 +689,12 @@ def suggest_mod(main, subs, rolls, level, slot=None, gear_set=None, mod_index=No
             continue
         if stat in wanted and stat not in FLAT:
             continue
-        u = min(max(n - 1, 0), 4)
         for cand in wanted:
             if cand == main or cand in present or not slot_sub_valid(slot, cand):
                 continue
-            lo, hi = MOD_GREATER[kind(cand)][u]
+            lo, hi = (MOD_REFORGED['greater'][kind(cand)][min(max(n - 1, 0), 5)]
+                      if level in (REFORGE_LEVEL, REFORGED_LEVEL)
+                      else mod_gem_ranges(cand, n, level)['greater'])
             gain = FRIBBELS[cand] * ((lo + hi) / 2.0)
             if gain >= MOD_MIN_GAIN and (best is None or gain > best['gain_raw']):
                 best = {
