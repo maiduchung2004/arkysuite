@@ -10,10 +10,10 @@ Là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắ
 
 Trong game Steam hoặc BlueStacks tiếng Anh (chọn **Steam** ↔ **BlueStacks** ở góc trên bên phải), mở **Túi đồ** (Inventory), chọn một món rồi bấm **Đọc từ game**.
 Bạn cũng có thể chuyển giữa **1 trang bị** và **Bulk Enhancement** ở góc trên bên trái (khi đọc thấy màn còn lại, tool tự chuyển chế độ).
-**Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**, **Khác**), xem chi tiết bộ trang bị, số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn). Cả 3 bộ đọc đều nhận diện mọi cấp trang bị (1–90) và đủ 24 icon bộ chính thức; giả lập +15 và kiểm tra số roll chỉ áp dụng cho cấp 85 và 88.
+**Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**), hiện dòng tóm tắt và tô nổi ô tốt nhất (★ ở ô ưu tiên #1, nền nổi cho ô Nên đập/Rất tốt và Săn Speed), nút **Ô tốt nhất** để chọn nhanh, xem chi tiết bộ trang bị, số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô hợp lệ đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn). Túi đồ đọc cấp 85, 88 và 90; Bulk Enhancement và Enhance Equipment chỉ nhận cấp 85 và 88 (các cấp khác trong Bulk hiện trạng thái đã lọc), và cả 3 bộ đọc đều nhận đủ 24 icon bộ chính thức.
 **Tự đọc** (khi đổi màn hình hoặc đổi món) mặc định tắt. Khi bạn sửa dữ liệu, tool ngừng tự đọc.
 Gear Check so hai ảnh cách nhau khoảng 150 ms, không bấm, đổi cỡ cửa sổ game hay lưu ảnh.
-Dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ (từ 1280 × 720 cho Bulk Enhancement). Tool đã đọc được đồ Rare, Heroic và Epic, đủ 24 icon bộ chính thức và mọi cấp trang bị từ 1 đến 90 (giả lập +15 chỉ áp dụng cho cấp 85 và 88).
+Dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ và Enhance Equipment (từ 1280 × 720 cho Bulk Enhancement). Tool đã đọc được đồ Rare, Heroic và Epic, đủ 24 icon bộ chính thức và cấp 85, 88, 90 (cấp 85 và 88 cho Bulk Enhancement và Enhance Equipment).
 Nếu chưa xác minh được, tool giữ nguyên số cũ. Khi đó bạn hãy nhập tay.
 Với mức cường hoá lẻ, tool kiểm tra đúng mức trong game rồi hiện mốc roll liền dưới.
 
@@ -29,15 +29,19 @@ Với mức cường hoá lẻ, tool kiểm tra đúng mức trong game rồi hi
    - Thẻ **Đánh giá nhanh**: *Vừa nhảy* (khi đập từng mốc), vai trò hợp nhất kèm số dòng hợp (`X/4`), tối đa 3 lưu ý ngắn cho
      newbie, cảnh báo đáng thử đập Speed, và gợi ý Đá đổi cao cấp ở +15 (khi tăng từ +4 điểm trở lên).
    - Thẻ **Chất lượng dòng phụ**: số roll (`×n`), thanh kéo Min → Max và mức (`Min/Thấp/TB/Cao/Max`) của từng dòng.
-   - Mục **Xem thêm · Chi tiết & Mod Gem** (mặc định thu gọn): điểm Fribbels, hiệu suất roll %, điểm vai trò, dòng Săn Speed đầy đủ,
+   - Mục **Chi tiết & Mod Gem** (mặc định thu gọn): điểm Fribbels, hiệu suất roll %, điểm vai trò, dòng Săn Speed đầy đủ,
      ghi chú giả lập và phần **Xem thử Mod Gem** (khoảng Thường/Cao cấp, khoảng Điểm mới và cảnh báo lỗ điểm khi dòng đã nhảy ≥ 2 lần).
 
 Thẻ **Mục tiêu** ngay dưới **Trang bị** gồm **Điểm mục tiêu** (mặc định 85, kèm 3 nút chọn nhanh **Đầu 78**, **Giữa 85**, **Cuối 92**),
-mốc **Speed** (mặc định 17), và chú thích màu 1 dòng (`≥50% Nên đập` · `20–49% Tuỳ bạn` · `<20% Nên dừng`).
+công tắc **Săn Speed** (mặc định bật, dùng chung với Bulk 4×4) cùng mốc **Speed** (mặc định 17, nút nhanh **15 / 17 / 20**),
+và chú thích màu căn đều 3 cột (`≥50% Nên đập` · `20–49% Tuỳ bạn` · `<20% Nên dừng`).
+Hai ô **Ô trang bị** và **Bộ** hiển thị icon ngay trong ô chọn và trong dropdown (dropdown **Bộ** chia 2 cột theo đúng thứ tự trong game, không có ô tích).
+Khi bật **Săn Speed**, đồ Heroic cấp 85/88 có ≥2 Speed luôn khuyên đập lên +3 (cần trúng 4/4; không có Speed hoặc trượt 1 lần là khuyên dừng),
+còn đồ Epic có ≥2 Speed khuyên đập lên +6 (cần ≥4/5 lần trúng; nếu trượt nhưng điểm trang bị vẫn cao thì vẫn giữ Nên đập). Roll Speed thấp (TB ≤ 2.5/roll) sẽ cảnh báo vàng, và đồ không đủ Speed tối đa so với mốc sẽ khuyên dừng.
 
-Bấm nút **ⓘ** cạnh tiêu đề **Trang bị** hoặc **Đánh giá nhanh** để xem tóm tắt quy tắc và công thức tính.
+Bấm nút **ⓘ** cạnh tiêu đề **Trang bị**, **Mục tiêu** hoặc **Đánh giá nhanh** để xem tóm tắt quy tắc và công thức tính.
 
-*Xoá* xoá ô trang bị, bộ, chỉ số chính, các chỉ số phụ, dấu Mod và mức cường hoá, giữ nguyên cấp, độ hiếm và các mục tiêu. Tool
+Nút icon chổi ở góc trên phải thẻ **Trang bị** xoá ô trang bị, bộ, chỉ số chính, các chỉ số phụ, dấu Mod và mức cường hoá, giữ nguyên cấp, độ hiếm và các mục tiêu. Tool
 nhớ món đồ gần nhất và các mục tiêu của bạn.
 
 Viền đỏ đánh dấu ô nhập sai: chỉ số bị trùng, nhiều chỉ số phụ hơn độ hiếm và mức cường hoá cho phép, hoặc giá trị không thể có ở

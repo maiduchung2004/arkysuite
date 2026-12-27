@@ -88,6 +88,26 @@ class AllToolsI18nParityTest(unittest.TestCase):
                     problems.append(f'{tool}/i18n.py:{key}: placeholder mismatch {sorted(p_en)} vs {sorted(p_vi)}')
         self.assertEqual(problems, [])
 
+    def test_no_em_dash_in_ui_strings(self):
+        import importlib.util
+        problems = []
+        for tool in self.TOOLS:
+            path = os.path.join(ROOT, tool, 'i18n.py')
+            spec = importlib.util.spec_from_file_location(f'i18n_em_{tool.replace("-", "_")}', path)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            table = getattr(mod, 'STRINGS', None) or getattr(mod, 'TEXT', None) or getattr(mod, 'T', None)
+            if not isinstance(table, dict):
+                continue
+            for key, entry in table.items():
+                if not isinstance(entry, dict):
+                    continue
+                for lang in ('en', 'vi'):
+                    val = entry.get(lang, '')
+                    if isinstance(val, str) and '\u2014' in val and val != '\u2014':
+                        problems.append(f'{tool}/i18n.py:{key}[{lang}]: contains em-dash')
+        self.assertEqual(problems, [])
+
 
 class AdbTestGuardOrderTest(unittest.TestCase):
     TOOLS = ('secret-shop', 'auto-repeat-battle', 'idle-forge')

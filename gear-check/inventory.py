@@ -24,7 +24,7 @@ class Reading(NamedTuple):
     equipped: bool
 
     def valid(self):
-        if (type(self.level) is not int or not score.MIN_LEVEL <= self.level <= score.MAX_LEVEL
+        if (type(self.level) is not int or self.level not in score.LEVELS
                 or self.rarity not in score.RARITIES
                 or self.slot not in score.SLOTS or self.main not in score.SLOT_MAINS[self.slot]
                 or (self.gear_set is not None and self.gear_set not in score.SETS)
@@ -39,11 +39,8 @@ class Reading(NamedTuple):
                     or type(value) is not int or value <= 0):
                 return False
             seen.add(stat)
-        if self.level in score.LEVELS:
-            return (score.main_shown(self.main, self.level, self.enhance) == self.shown
-                    and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
-        return (type(self.shown) is int and self.shown > 0
-                and abs(score.game_score_from_shown(self.main, self.shown, self.subs) - self.points) <= 1)
+        return (score.main_shown(self.main, self.level, self.enhance) == self.shown
+                and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
 
 
 def canon(frame):
@@ -95,8 +92,26 @@ def read_pair(window, read):
     return None
 
 
-def capture_pair(window, *, min_width=960, small_key='read_small'):
-    """Capture two frames ~150 ms apart from Steam or BlueStacks. Returns (first, second) or an i18n error key."""
+UNCHANGED = 'read_unchanged'
+
+
+def frame_thumb(frame):
+    """Downscale a BGR frame to a 160x90 grayscale thumbnail for cheap Auto-read change detection."""
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+    return cv2.resize(gray, (160, 90), interpolation=cv2.INTER_AREA)
+
+
+def frames_same(a, b, *, tol=12, max_changed=6):
+    """Return True when two thumbnails differ by at most `max_changed` pixels above `tol` intensity."""
+    if a is None or b is None or a.shape != b.shape:
+        return False
+    diff = np.abs(a.astype(np.int16) - b.astype(np.int16))
+    return int((diff > tol).sum()) <= max_changed
+
+
+def capture_pair(window, *, min_width=960, small_key='read_small', prev_thumb=None):
+    """Capture two frames ~150 ms apart from Steam or BlueStacks. Returns (first, second) or an i18n error key.
+    When `prev_thumb` is a 1-item list `[thumb]`, skips the second capture and returns `UNCHANGED` if unchanged."""
     is_steam = hasattr(window, 'count')
     if is_steam:
         if not window.find() or window.count != 1 or window.minimized():
@@ -115,6 +130,11 @@ def capture_pair(window, *, min_width=960, small_key='read_small'):
         return window.waiting() if hasattr(window, 'waiting') else 'read_emu_wait'
     if first.shape[1] < min_width:
         return small_key
+    if prev_thumb is not None:
+        thumb = frame_thumb(first)
+        if prev_thumb[0] is not None and frames_same(prev_thumb[0], thumb):
+            return UNCHANGED
+        prev_thumb[0] = thumb
     time.sleep(.15)
     second = grab()
     if second is None or first.shape != second.shape:
@@ -368,7 +388,7 @@ class Reader:
             return None
         level = self.match('level', fields['level'])
         locked = self.match('locked', fields['locked'])
-        if level is None or locked is None or not (score.MIN_LEVEL <= int(level) <= score.MAX_LEVEL):
+        if level is None or locked is None or not level.isdigit() or int(level) not in score.LEVELS:
             return None
         gear_set = match_set_icon(self.set_icons, fields['set_icon']) or self.match('set', fields['set'])
         badge = fields['enhance']

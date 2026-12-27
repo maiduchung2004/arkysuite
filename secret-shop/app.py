@@ -706,7 +706,7 @@ class App:
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
-        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
+        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 2, 6, 3))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('TSeparator', background=c['border'])

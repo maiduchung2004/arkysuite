@@ -21,6 +21,7 @@ FRIBBELS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 
             'atk': 3.46 / 39, 'def': 4.99 / 31, 'hp': 3.09 / 174}
 
 RARITIES = ('Epic', 'Heroic', 'Rare', 'Good', 'Normal')
+UI_RARITIES = ('Epic', 'Heroic', 'Rare')
 START_SUBS = {'Normal': 0, 'Good': 1, 'Rare': 2, 'Heroic': 3, 'Epic': 4}
 TABLE_OF = {'Epic': 'Epic', 'Heroic': 'Heroic', 'Rare': 'Rare', 'Good': 'Rare', 'Normal': 'Rare'}
 LEVELS = (85, 88, 90)
@@ -65,8 +66,12 @@ REFORGE_PER_ROLL = {'atk': 11, 'def': 9, 'hp': 56}
 KEEP, MAYBE, STOP = 'keep', 'maybe', 'stop'
 KEEP_AT, MAYBE_AT = 50, 20
 SPEED_CHECK_AT = 5
+SPEED_CHASE_RARITIES = ('Epic', 'Heroic')
+SPEED_MIN_START = 2
+SPEED_LOW_AVG = 2.5
 DEFAULT_SPEED_TARGET = 17
 TARGET_PRESETS = (('early', 78), ('mid', 85), ('late', 92))
+SPEED_PRESETS = (('casual', 15), ('std', 17), ('high', 20))
 
 SLOTS = ('weapon', 'helmet', 'armor', 'necklace', 'ring', 'boots')
 SLOT_NAMES = {'weapon': 'Weapon', 'helmet': 'Helmet', 'armor': 'Armor',
@@ -516,6 +521,66 @@ def simulate_speed(main, subs, rarity, enhance, level, target_speed=DEFAULT_SPEE
             'reforged': level == REFORGE_LEVEL}
 
 
+def speed_chase_eval(main, subs, rolls, rarity, enhance, level, target_speed=DEFAULT_SPEED_TARGET):
+    """Evaluate Speed-gear chasing rules for Lv85/88 Epic and Heroic items below +15.
+
+    Heroic: requires Speed >= 2 and 0 missed upgrades (4/4 hits; +12 adds the 4th sub).
+    Epic: requires Speed >= 2 and at most 1 missed upgrade (>= 4/5 hits).
+    Returns None when outside scope (non-85/88, +15, Rare/below, main Speed, or Epic without Speed).
+    """
+    if level not in SIM_LEVELS or enhance >= MAX_ENHANCE or rarity not in SPEED_CHASE_RARITIES or main == 'spd':
+        return None
+    spd_idx = next((i for i, (s, _) in enumerate(subs) if s == 'spd'), None)
+    if spd_idx is None:
+        if rarity == 'Heroic':
+            return {'status': 'stop', 'reason': 'heroic_no_speed', 'rarity': 'Heroic', 'force_stop': True}
+        return None
+    cur_spd = subs[spd_idx][1]
+    cur_rolls = rolls[spd_idx]
+    spd_upgrades = max(0, cur_rolls - 1)
+    done_upgrades = upgrades_done(rarity, enhance)
+    misses = max(0, done_upgrades - spd_upgrades)
+    allowed_misses = 0 if rarity == 'Heroic' else 1
+    rem_total = rolls_done(MAX_ENHANCE) - rolls_done(enhance)
+    new_subs_needed = MAX_SUBS - expected_subs(rarity, enhance)
+    rem_upgrades = max(0, rem_total - new_subs_needed)
+    max_speed = cur_spd + rem_upgrades * 4 + (
+        reforge_bonus('spd', cur_rolls + rem_upgrades) if level == REFORGE_LEVEL else 0)
+    raw_avg = cur_spd / cur_rolls
+    avg_roll = round(raw_avg, 1)
+    low_roll = (spd_upgrades >= 1) and (raw_avg <= SPEED_LOW_AVG)
+    if rarity == 'Heroic':
+        next_step = 3 if enhance < 3 else 6 if enhance < 6 else 9 if enhance < 9 else 15
+    else:
+        next_step = 6 if enhance < 6 else 9 if enhance < 9 else 12 if enhance < 12 else 15
+    if cur_rolls == 1 and cur_spd < SPEED_MIN_START:
+        status, reason, force_stop = 'stop', 'low_start', (rarity == 'Heroic')
+    elif misses > allowed_misses:
+        status, reason, force_stop = 'stop', 'missed', (rarity == 'Heroic')
+    elif target_speed is not None and max_speed < target_speed:
+        status, reason, force_stop = 'stop', 'below_target', (rarity == 'Heroic')
+    else:
+        status, reason, force_stop = 'chase', ('low_roll' if low_roll else 'ok'), False
+    return {
+        'status': status,
+        'reason': reason,
+        'rarity': rarity,
+        'force_stop': force_stop,
+        'cur_spd': int(cur_spd),
+        'cur_rolls': int(cur_rolls),
+        'spd_upgrades': int(spd_upgrades),
+        'done_upgrades': int(done_upgrades),
+        'misses': int(misses),
+        'allowed_misses': int(allowed_misses),
+        'max_speed': int(max_speed),
+        'avg_roll': avg_roll,
+        'low_roll': low_roll,
+        'next_step': int(next_step),
+        'target': target_speed,
+        'reforged': level == REFORGE_LEVEL,
+    }
+
+
 def roll_efficiency(subs, rolls, rarity, level, mod_index=None):
     """0..100 efficiency of current rolls against min-max bounds (practical Speed cap 4); skips modified substat."""
     actual = lo_sum = hi_sum = 0.0
@@ -646,11 +711,10 @@ def newbie_notes(item, view, limit=3):
     subs = [(r['stat'], r['value']) for r in item.get('subs', ()) if r.get('stat') and r.get('value')]
     spd_val = next((v for s, v in subs if s == 'spd'), 0)
 
+    sc = view.get('speed_chase')
     if arch.get('flat_right'):
         notes.append(('note_flat_right', {}))
-    if level < REFORGE_LEVEL:
-        notes.append(('note_below_85', {'level': level}))
-    if (enhance == 0 and rarity == 'Heroic' and level in SIM_LEVELS
+    if (sc is None and enhance == 0 and rarity == 'Heroic' and level in SIM_LEVELS
             and not (gear_set == 'Speed' and spd_val >= 4)
             and arch.get('useful_count', 0) < 3):
         notes.append(('note_purple_rule', {}))
@@ -667,10 +731,11 @@ def newbie_notes(item, view, limit=3):
     advice = view.get('advice')
     verdict = view.get('verdict')
     sp = view.get('speed_check')
-    if enhance < 9 and (advice in (KEEP, MAYBE) or (sp and sp.get('worth'))):
+    chasing = bool(sc and sc.get('status') == 'chase')
+    if not chasing and enhance < 9 and (advice in (KEEP, MAYBE) or (sp and sp.get('worth'))):
         next_step = enhance - enhance % ROLL_EVERY + ROLL_EVERY
         notes.append(('note_check_step', {'step': next_step}))
-    if advice == STOP or verdict == 'weak':
+    if not chasing and (advice == STOP or verdict == 'weak'):
         notes.append(('note_stop_action', {}))
     return notes[:limit]
 

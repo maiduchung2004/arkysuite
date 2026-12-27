@@ -38,8 +38,10 @@ TILE_PAD = (12, 8, 12, 8)
 INSET = 12
 PANE_PAD = 4
 SEG_PAD = 3
-BUTTON_PAD, MAIN_PAD, BIG_PAD, ICON_PAD = (7, 1), (15, 1), (5, 4), (5, 4)
-BAR_ICON, INFO_ICON, INFO_PAD, PICTURE_ICON = 18, 14, 4, 28
+BUTTON_PAD, MAIN_PAD, BIG_PAD, ICON_PAD = (7, 1, 7, 2), (15, 1), (5, 4), (5, 4)
+ENTRY_PAD, COMBO_PAD = (4, 2, 4, 3), (6, 2, 6, 3)
+BAR_ICON, INFO_ICON, INFO_PAD, INFO_DROP, PICTURE_ICON = 18, 14, 4, 2, 28
+# INFO_DROP shifts the ⓘ icon and its focus ring down to match Be Vietnam Pro's Windows GDI top leading.
 ICON_TINT = 0.18
 ICON_TINT_HOVER = 0.28
 ICON_TINT_PRESSED = 0.38
@@ -139,11 +141,13 @@ def apply_base_styles(style, c, font=FONT):
         s.configure(name, background=c['card'])
     s.configure('Log.TButton', background=c['panel'])
     s.configure('Icon.TButton', padding=ICON_PAD)
-    s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Info.focus', {
-        'sticky': 'nswe', 'children': [('Button.padding', {'sticky': 'nswe', 'children': [
+    s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Button.padding', {
+        'sticky': 'nswe', 'children': [('Info.focus', {'sticky': 'nswe', 'children': [
             ('Button.label', {'sticky': 'nswe'})]})]})]})])
-    s.configure('Info.TButton', background=c['card'], padding=max(1, round(INFO_PAD * scale)))
-    s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=(4, 1))
+    drop = max(1, round(INFO_DROP * scale))
+    s.configure('Info.TButton', background=c['card'], padding=(drop, 2 * drop, drop, 0))
+    s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=ENTRY_PAD)
+    s.configure('TCombobox', padding=COMBO_PAD)
     s.configure('Card.TCombobox', background=c['card'])
     s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2, 0, 1))
     s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
@@ -634,7 +638,8 @@ class Skin:
             self._put(f'IconOn.btn{state}', button(r, fill, border))
         lr = px(CORNERS['check'])
         self._put('label_ring', ring(lr, c['accent']))
-        ir = px(INFO_ICON) // 2 + px(INFO_PAD)
+        fpad = max(1, px(INFO_PAD - 1))
+        ir = px(INFO_ICON) // 2 + fpad
         self._put('info_ring', ring(ir, c['accent']))
         self._put('none', np.zeros((px(64), px(64), 4), np.float32))
         cr = px(CORNERS['card'])
@@ -724,7 +729,8 @@ class Skin:
     def _styles(self, c):
         px = self.px
         self.style.configure('Seg.TRadiobutton', foreground=c['muted'], background=mix(c['card'], c['bg'], 0.6),
-                             font=self.font(FONT_BODY), anchor='center', padding=(px(11), 0))
+                             font=self.font(FONT_BODY), anchor='center',
+                             padding=(px(11), 0, px(11), max(1, round(self.scale))))
         self.style.configure('SegTrack.TFrame', background=c['card'])
         self.style.map('Seg.TRadiobutton', foreground=[('disabled', c['disabled']), ('selected', c['fg']),
                                                        ('active', c['fg'])])
@@ -768,11 +774,11 @@ class Skin:
             s.layout(f'{key}.Pill.TLabel', [(f'{key}.pill', {'sticky': 'nswe', 'children': [
                 ('Label.padding', {'sticky': 'nswe', 'children': [('Label.label', {'sticky': 'nswe'})]})]})])
 
-        def ring(name, image, border, states=('focus', 'user1')):
-            s.element_create(name, 'image', im['none'], (*states, '!disabled', im[image]), border=border, padding=1,
+        def ring(name, image, border, states=('focus', 'user1'), pad=1):
+            s.element_create(name, 'image', im['none'], (*states, '!disabled', im[image]), border=border, padding=pad,
                              width=0, height=0, sticky='nsew')
         ring('Round.focus', 'label_ring', lr)
-        ring('Info.focus', 'info_ring', ir)
+        ring('Info.focus', 'info_ring', ir, pad=max(1, px(INFO_PAD - 1)))
 
         def label(focus=''):
             node = ('Button.padding', {'sticky': 'nsew', 'children': [('Button.label', {'sticky': 'nsew'})]})

@@ -37,7 +37,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 - **Steam:** the game in English and in windowed mode.
 - **Emulator:** tested with BlueStacks 5. Setup: see [Emulators](secret-shop/README.md#emulators).
 - **iPhone:** iOS 18 or later, the game in English, and a Windows PC to install the app.
-- ¹ Manual entry works with every version. Gear Check can also read items from Inventory, Bulk Enhancement (4×4) and Enhance Equipment on Steam and BlueStacks 5 in English (levels 1–90, all 24 official sets; +15 simulation stays for levels 85 and 88).
+- ¹ Manual entry works with every version. Gear Check can also read items from Inventory, Bulk Enhancement (4×4) and Enhance Equipment on Steam and BlueStacks 5 in English (levels 85, 88 and 90; 85 and 88 for Bulk Enhancement and Enhance Equipment; all 24 official sets).
 - **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5, Android phones or iPhone. On Android phones and iPhone it is new and has not been tried in a real run yet, so watch the first run.
 
 ## Supported game languages

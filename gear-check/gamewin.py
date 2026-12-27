@@ -60,7 +60,7 @@ class BlueStacksWindow:
         """BGR image at the emulator's native resolution; None if the capture fails."""
         if not self.alive():
             return None
-        img = self._adb.capture_raw()
+        img = self._adb.capture_native()
         if img is None:
             minimized = self._adb.minimized()
             self.problem = 'minimized' if minimized else 'capture_failed'

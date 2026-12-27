@@ -10,10 +10,10 @@ Part of [Arkysuite](../README.md#install) (introduced in 1.4.0), in English and 
 
 In the English Steam or BlueStacks client (switch **Steam** ↔ **BlueStacks** at the top right), open **Inventory**, select an item and press **Read from game**.
 You can also switch between **Single item** and **Bulk Enhancement** at the top left (the reader switches modes automatically when it detects the other screen).
-**Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**, **Other**), inspect each slot's set icon, exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely). All 3 readers recognize any gear level (1–90) and all 24 official set icons; +15 simulation and roll checks stay for levels 85 and 88 only.
+**Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**), see a summary bar and **Best slot** highlight (★ on the top pick, shaded Keep/Great and Speed-chase tiles), inspect each slot's set icon, exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected eligible slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely). Inventory covers levels 85, 88 and 90; Bulk Enhancement and Enhance Equipment cover levels 85 and 88 (other levels in Bulk are shown as filtered), and all 3 readers match all 24 official set icons.
 **Auto-read** (on screen or item change) starts off. Editing the form stops it.
 Gear Check compares two pictures about 150 ms apart. It never clicks, resizes the game or saves the pictures.
-Use a 16:9 window at least 960 × 540 for Inventory (1280 × 720 or larger for Bulk Enhancement). Recognition covers Rare, Heroic and Epic items, all 24 official set icons, and any gear level from 1 to 90 (simulation stays for levels 85 and 88).
+Use a 16:9 window at least 960 × 540 for Inventory and Enhance Equipment (1280 × 720 or larger for Bulk Enhancement). Recognition covers Rare, Heroic and Epic items, all 24 official set icons, and levels 85, 88 and 90 (85 and 88 for Bulk Enhancement and Enhance Equipment).
 If verification fails, the previous values stay on screen. Enter the item manually in that case.
 Between roll steps the reader checks the actual enhancement and shows the step below it.
 
@@ -30,15 +30,19 @@ Between roll steps the reader checks the actual enhancement and shows the step b
    - **Quick verdict**: *Last roll* (when enhancing step by step), best-fit role with matching substat count (`X/4`), up to 3 short
      newbie tips, a Speed-chase alert when worth rolling, and a Greater Mod Gem suggestion at +15 (when gain is +4 or more).
    - **Substat rolls**: each substat's roll count (`×n`), visual Min → Max bar, and tier (`Min/Low/Mid/High/Max`).
-   - **More · Details & Mod Gem** (collapsed by default): Fribbels gear score, roll efficiency %, role score, full Speed check,
+   - **Details & Mod Gem** (collapsed by default): Fribbels gear score, roll efficiency %, role score, full Speed check,
      simulation summary, and the interactive **Mod Gem preview** (exact Lesser/Greater ranges, new Equipment Score range, and heavy-loss warning).
 
 The **Target** card under **Item** holds **Target score** (85 by default, with presets **Early 78**, **Mid 85**, **Late 92**),
-**Speed** target (17 by default), and the one-line color legend (`≥50% Keep` · `20–49% Borderline` · `<20% Stop`).
+the **Speed chase** switch (on by default, shared with Bulk 4×4) with **Speed** target (17 by default, presets **15 / 17 / 20**),
+and the evenly spaced color legend (`≥50% Keep` · `20–49% Borderline` · `<20% Stop`).
+The **Slot** and **Set** pickers show icons inside both the picker box and dropdown (the **Set** dropdown uses a 2-column grid matching the game, without checkboxes).
+When **Speed chase** is on, Lv85/88 Heroic items with ≥2 Speed recommend rolling to +3 (4/4 hits required; no Speed or any miss recommends Stop),
+and Epic items with ≥2 Speed recommend rolling to +6 (≥4/5 hits required; high Equipment Score stays Keep if missed). Low Speed rolls (avg ≤ 2.5/roll) warn in yellow, and items whose max Speed falls below your target stop.
 
-Use the **ⓘ** button next to **Item** or **Quick verdict** for a quick summary of the rules and formulas.
+Use the **ⓘ** button next to **Item**, **Target** or **Quick verdict** for a quick summary of the rules and formulas.
 
-*Clear* empties the slot, set, main stat, substats, mod mark and enhancement, and keeps level, rarity and your targets. The tool
+The broom icon button at the top right of **Item** clears the slot, set, main stat, substats, mod mark and enhancement, and keeps level, rarity and your targets. The tool
 remembers the last item and your targets.
 
 A red border marks wrong input: a repeated stat, more substats than the rarity and enhancement allow, or a value that cannot belong

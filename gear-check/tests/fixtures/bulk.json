@@ -38,5 +38,8 @@
   "enhance": [85, "Epic", 0, "helmet", "Immunity", "hp", 540, [["cd", 7], ["cc", 4], ["spd", 4], ["atk_pct", 5]], [1, 1, 1, 1], [0, 0, 0, 0], 32, null, true, false],
   "enhance_2": [85, "Epic", 4, "helmet", "Immunity", "hp", 972, [["cd", 7], ["cc", 4], ["spd", 4], ["atk_pct", 13]], [1, 1, 1, 2], [0, 0, 0, 8], 44, null, true, false],
   "enhance_steam_88": [88, "Epic", 3, "helmet", "Destruction", "hp", 884, [["atk_pct", 6], ["spd", 8], ["cc", 5], ["cd", 7]], [1, 2, 1, 1], [0, 3, 0, 0], 46, null, true, false],
-  "enhance_steam_88_p6": [88, "Epic", 6, "helmet", "Destruction", "hp", 1216, [["atk_pct", 6], ["spd", 12], ["cc", 5], ["cd", 7]], [1, 3, 1, 1], [0, 7, 0, 0], 57, null, true, false]
+  "enhance_steam_88_p6": [88, "Epic", 6, "helmet", "Destruction", "hp", 1216, [["atk_pct", 6], ["spd", 12], ["cc", 5], ["cd", 7]], [1, 3, 1, 1], [0, 7, 0, 0], 57, null, true, false],
+  "enhance_steam_88_reopen": [88, "Epic", 3, "weapon", "Health", "atk", 164, [["hp_pct", 8], ["res", 15], ["eff", 8], ["spd", 5]], [1, 2, 1, 1], [0, 0, 0, 0], 49, null, true, false],
+  "enhance_rare": [85, "Rare", 0, "armor", "Speed", "def", 60, [["hp_pct", 6], ["eff", 4]], [1, 1], [0, 0], 15, null, false, false],
+  "enhance_heroic": [85, "Heroic", 0, "armor", "Speed", "def", 60, [["def_pct", 6], ["hp_pct", 7], ["spd", 3]], [1, 1, 1], [0, 0, 0], 24, null, false, false]
 }

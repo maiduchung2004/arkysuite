@@ -462,7 +462,7 @@ class App:
         s.map('TEntry', foreground=[('disabled', c['muted'])])
         s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
-        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
+        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 2, 6, 3))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))

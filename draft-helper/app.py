@@ -917,7 +917,7 @@ class App:
         s.map('Bar.Switch.TCheckbutton', background=[('active', c['bg'])])
         for kind in ('Accent', 'Danger'):
             s.configure(f'{kind}.TButton', background=c['card'])
-        s.configure('TCombobox', foreground=c['fg'], padding=(6, 1))
+        s.configure('TCombobox', foreground=c['fg'], padding=(6, 2, 6, 3))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'], thickness=6)

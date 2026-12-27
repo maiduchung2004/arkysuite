@@ -454,8 +454,12 @@ class Inventory(unittest.TestCase):
         for path, truth in samples:
             with self.subTest(path=path.name):
                 frame = build_assets.load(path)
-                self.assertEqual(reader.read(frame), truth)
-                self.assertTrue(truth.valid())
+                if truth.level not in score.LEVELS:
+                    self.assertFalse(truth.valid())
+                    self.assertIsNone(reader.read(frame))
+                else:
+                    self.assertEqual(reader.read(frame), truth)
+                    self.assertTrue(truth.valid())
         for tool, screen in [
             ('idle-forge', 'main'),
             ('idle-forge', 'storage'),
@@ -561,13 +565,14 @@ class GameWin(unittest.TestCase):
         fake_adb.problem = None
         fake_adb.alive.return_value = True
         sample = np.zeros((720, 1280, 3), np.uint8)
-        fake_adb.capture_raw.return_value = sample
+        fake_adb.capture_native.return_value = sample
         with mock.patch.object(_common.adb_game, 'detect_emulators', return_value=[{'name': 'BlueStacks'}]):
             self.assertTrue(win.find())
         self.assertTrue(win.alive())
         self.assertIs(win.capture(), sample)
 
-        fake_adb.capture_raw.return_value = None
+        fake_adb.capture_native.return_value = None
+        fake_adb.capture_raw.assert_not_called()
         fake_adb.minimized.return_value = True
         self.assertIsNone(win.capture())
         self.assertEqual(win.problem, 'minimized')
@@ -702,41 +707,246 @@ class Bulk(unittest.TestCase):
         notes_e = [k for k, _ in score.newbie_notes(it_e, {'enhance': 0, 'score': 22, 'archetype': {'useful_count': 3, 'total_subs': 4, 'flat_subs': 0}}, limit=5)]
         self.assertIn('note_low_start', notes_e)
 
-    def test_evaluate_any_level_no_sim(self):
-        it = item(level=71, rarity='Epic', enhance=0, main='atk',
-                  subs=[('atk_pct', 7), ('cc', 4), ('cd', 6), ('eff', 7)], gear_set='Destruction')
-        view = app.evaluate(it, 85, exact_rolls=[1, 1, 1, 1], real_shown=88)
-        self.assertEqual(view['state'], 'ok')
-        self.assertTrue(view['no_sim_level'])
-        self.assertEqual(view['score'], score.game_score_from_shown('atk', 88, [('atk_pct', 7), ('cc', 4), ('cd', 6), ('eff', 7)]))
-        self.assertEqual(view['score'], 31)
-        self.assertNotIn('sim', view)
-        self.assertNotIn('advice', view)
-        self.assertIn('archetype', view)
-        self.assertEqual(view['rolls'], {0: 1, 1: 1, 2: 1, 3: 1})
+    def test_speed_chase_rules(self):
+        # 1. Owner's Lv85 Heroic +0 Speed-set Armor (Def 6%, HP 7%, Spd 3) at Target 92 / Speed 20.
+        heroic_spd3 = item(level=85, rarity='Heroic', enhance=0, slot='armor', gear_set='Speed', main='def',
+                           subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 3)])
+        v = app.evaluate(heroic_spd3, 92, 20, speed_chase=True)
+        sc = v['speed_chase']
+        self.assertEqual((sc['status'], sc['reason'], sc['next_step'], sc['max_speed']), ('chase', 'ok', 3, 23))
+        notes = [k for k, _ in score.newbie_notes(heroic_spd3, v)]
+        self.assertNotIn('note_stop_action', notes)
+        self.assertNotIn('note_purple_rule', notes)
 
-    def test_bulk_other_level_checkbox_and_open_single(self):
+        # 2. Heroic +0 Spd 1 -> stop low_start, force_stop=True.
+        v_low = app.evaluate(item(rarity='Heroic', enhance=0, slot='armor', main='def',
+                                  subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 1)]), 78, 17, speed_chase=True)
+        self.assertEqual((v_low['speed_chase']['status'], v_low['speed_chase']['reason'], v_low['advice']),
+                         ('stop', 'low_start', score.STOP))
+
+        # 3. Heroic +0 without Speed (high score at Target 78) -> forced stop.
+        v_no = app.evaluate(item(rarity='Heroic', enhance=0, slot='weapon', main='atk',
+                                 subs=[('atk_pct', 8), ('cc', 5), ('cd', 7)]), 78, 17, speed_chase=True)
+        self.assertEqual((v_no['speed_chase']['status'], v_no['speed_chase']['reason'],
+                          v_no['speed_chase']['force_stop'], v_no['advice']),
+                         ('stop', 'heroic_no_speed', True, score.STOP))
+        self.assertEqual(v_no['score_advice'], score.KEEP)
+
+        # When speed_chase=False, Heroic without Speed keeps score advice.
+        v_off = app.evaluate(item(rarity='Heroic', enhance=0, slot='weapon', main='atk',
+                                  subs=[('atk_pct', 8), ('cc', 5), ('cd', 7)]), 78, 17, speed_chase=False)
+        self.assertNotIn('speed_chase', v_off)
+        self.assertEqual(v_off['advice'], score.KEEP)
+
+        # 4. Heroic Boots main Speed -> None.
+        v_boots = app.evaluate(item(rarity='Heroic', enhance=0, slot='boots', main='spd',
+                                    subs=[('hp_pct', 7), ('def_pct', 7), ('res', 7)]), 85, 17, speed_chase=True)
+        self.assertNotIn('speed_chase', v_boots)
+
+        # 5. Heroic steps: +3 hit vs miss, +6 hit, +9 hit -> +15, +12 hit (3/3) -> +15, +12 Speed added as 4th sub -> missed.
+        self.assertEqual(app.evaluate(item(rarity='Heroic', enhance=3, main='def',
+                                           subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 7)]),
+                                      85, 17)['speed_chase']['next_step'], 6)
+        self.assertEqual(app.evaluate(item(rarity='Heroic', enhance=3, main='def',
+                                           subs=[('def_pct', 12), ('hp_pct', 7), ('spd', 3)]),
+                                      85, 17)['speed_chase']['reason'], 'missed')
+        self.assertEqual(app.evaluate(item(rarity='Heroic', enhance=6, main='def',
+                                           subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 11)]),
+                                      85, 17)['speed_chase']['next_step'], 9)
+        self.assertEqual(app.evaluate(item(rarity='Heroic', enhance=9, main='def',
+                                           subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 15)]),
+                                      85, 17)['speed_chase']['next_step'], 15)
+        self.assertEqual(app.evaluate(item(rarity='Heroic', enhance=12, main='def',
+                                           subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 15), ('res', 6)]),
+                                      85, 17)['speed_chase']['next_step'], 15)
+        v_h12_late = app.evaluate(item(rarity='Heroic', enhance=12, main='def',
+                                       subs=[('def_pct', 12), ('hp_pct', 13), ('res', 12), ('spd', 4)]),
+                                  85, 17, exact_rolls=[2, 2, 2, 1])
+        self.assertEqual((v_h12_late['speed_chase']['status'], v_h12_late['speed_chase']['reason']),
+                         ('stop', 'missed'))
+
+        # 6. Min-roll warning (avg <= 2.5 with max >= target) and below_target cutoff.
+        v_warn = app.evaluate(item(rarity='Heroic', enhance=3, main='def',
+                                   subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 5)]),
+                              85, 17, exact_rolls=[1, 1, 2])
+        self.assertEqual((v_warn['speed_chase']['status'], v_warn['speed_chase']['low_roll'],
+                          v_warn['speed_chase']['max_speed']), ('chase', True, 21))
+        v_cut = app.evaluate(item(rarity='Heroic', enhance=6, main='def',
+                                  subs=[('def_pct', 6), ('hp_pct', 7), ('spd', 6)]),
+                             85, 20, exact_rolls=[1, 1, 3])
+        self.assertEqual((v_cut['speed_chase']['status'], v_cut['speed_chase']['reason'], v_cut['advice']),
+                         ('stop', 'below_target', score.STOP))
+
+        # 7. Epic +0 Spd 2 -> +6; Epic +3 1 miss -> +6; Epic +6 1/2 hits -> +9; Epic +6 2 misses keeps KEEP.
+        self.assertEqual(app.evaluate(item(rarity='Epic', enhance=0, main='atk',
+                                           subs=[('spd', 2), ('atk_pct', 6), ('cc', 4), ('cd', 6)]),
+                                      85, 17)['speed_chase']['next_step'], 6)
+        v_e3 = app.evaluate(item(rarity='Epic', enhance=3, main='atk',
+                                 subs=[('spd', 4), ('atk_pct', 12), ('cc', 4), ('cd', 6)]),
+                            85, 17, exact_rolls=[1, 2, 1, 1])
+        self.assertEqual((v_e3['speed_chase']['status'], v_e3['speed_chase']['misses'], v_e3['speed_chase']['next_step']),
+                         ('chase', 1, 6))
+        v_e6 = app.evaluate(item(rarity='Epic', enhance=6, main='atk',
+                                 subs=[('spd', 8), ('atk_pct', 12), ('cc', 4), ('cd', 6)]),
+                            85, 17, exact_rolls=[2, 2, 1, 1])
+        self.assertEqual((v_e6['speed_chase']['status'], v_e6['speed_chase']['misses'], v_e6['speed_chase']['next_step']),
+                         ('chase', 1, 9))
+        v_e6_miss = app.evaluate(item(rarity='Epic', enhance=6, main='atk',
+                                      subs=[('spd', 4), ('atk_pct', 20), ('cc', 5), ('cd', 7)]),
+                                 78, 17, exact_rolls=[1, 3, 1, 1])
+        self.assertEqual((v_e6_miss['speed_chase']['status'], v_e6_miss['speed_chase']['reason'],
+                          v_e6_miss['speed_chase']['force_stop'], v_e6_miss['advice']),
+                         ('stop', 'missed', False, score.KEEP))
+        txt, _ = app.format_speed_chase(v_e6_miss['speed_chase'], v_e6_miss['advice'], numfmt.number)
+        self.assertIn('Equipment Score is still high', txt)
+
+        # 8. Rare +0 Spd 3 -> None.
+        v_rare = app.evaluate(item(rarity='Rare', enhance=0, main='def',
+                                   subs=[('spd', 3), ('hp_pct', 6)]), 78, 17)
+        self.assertNotIn('speed_chase', v_rare)
+
+    def test_speed_chase_ui_toggle(self):
+        path = tempfile.NamedTemporaryFile(suffix='.json', delete=False).name
+        a = app.App(tk.Tk(), settings=path)
+        try:
+            a.root.withdraw()
+            self.assertTrue(a.cfg['speed_chase'])
+            self.assertNotIn('disabled', a.speed_target_entry.state())
+            self.assertNotIn('disabled', a.bulk_speed_entry.state())
+            # Type owner's Lv85 Heroic +0 Speed 3 armor at Target 92 / Speed 20.
+            a.level_box.set('85')
+            a.rarity_box.set('Heroic')
+            a.enhance_box.set('+0')
+            a.slot_box.set('Armor')
+            a.set_box.set('Speed')
+            a.main_box.set('Defense')
+            for i, (st, val) in enumerate([('Defense %', '6'), ('Health %', '7'), ('Speed', '3')]):
+                a.rows[i]['box'].set(st)
+                a.rows[i]['var'].set(val)
+            a.target_var.set('92')
+            a.speed_target_var.set('20')
+            a.recalc()
+            self.assertEqual(a.advice.cget('text'), 'Speed chase (+3)')
+            self.assertEqual(str(a.advice.cget('style')), 'Card.accent.Pill.TLabel')
+            # Turn OFF Speed chase: controls disable, advice reverts to score, persists to settings.json.
+            a.speed_chase_var.set(False)
+            a.toggle_speed_chase()
+            self.assertFalse(a.cfg['speed_chase'])
+            self.assertIn('disabled', a.speed_target_entry.state())
+            self.assertIn('disabled', a.bulk_speed_entry.state())
+            self.assertNotIn('speed_chase', a.view)
+            self.assertEqual(a.advice.cget('text'), 'Stop here')
+            with open(path, encoding='utf-8') as f:
+                self.assertFalse(json.load(f)['speed_chase'])
+            # Turn back ON.
+            a.speed_chase_var.set(True)
+            a.toggle_speed_chase()
+            self.assertTrue(a.cfg['speed_chase'])
+            self.assertNotIn('disabled', a.speed_target_entry.state())
+            self.assertEqual(a.advice.cget('text'), 'Speed chase (+3)')
+        finally:
+            if a.calc_job:
+                a.root.after_cancel(a.calc_job)
+            a.root.destroy()
+            os.unlink(path)
+
+    def test_non_supported_levels_rejected(self):
+        self.assertEqual(app.clean_item({'level': 70, 'rarity': 'Epic', 'enhance': 0})['level'], 85)
+        self.assertEqual(app.clean_item({'level': 88, 'rarity': 'Epic', 'enhance': 0})['level'], 88)
+        self.assertEqual(app.clean_item({'level': 90, 'rarity': 'Epic', 'enhance': 15})['level'], 90)
+        r70 = inventory.Reading(70, 'Rare', 0, 'necklace', 'Speed', 'hp', 472, [('spd', 2), ('res', 6)], 14, None, False, False)
+        self.assertFalse(r70.valid())
+        e70 = bulk.EnhanceReading(70, 'Rare', 0, 'necklace', 'Speed', 'hp', 472, [('spd', 2), ('res', 6)], [1, 1], [0, 0], 14, None, False, False)
+        self.assertFalse(e70.valid())
+        e90 = bulk.EnhanceReading(90, 'Epic', 15, 'weapon', 'Speed', 'atk', 525, [('spd', 10), ('cc', 10), ('cd', 10), ('atk_pct', 10)], [2, 2, 2, 2], [0, 0, 0, 0], 70, None, False, False)
+        self.assertFalse(e90.valid())
+
+    def test_missing_spec_hints_and_null_target_and_clear_lv90(self):
+        self.assertEqual(app.evaluate(item(rarity='Normal', enhance=3, main=None, subs=[]), 85)['hint'],
+                         ('hint_fill_one', {'n': 1}))
+        self.assertEqual(app.evaluate(item(rarity='Normal', enhance=3, main=None, subs=[('spd', 4)]), 85)['hint'],
+                         ('hint_fill_main', {'n': 1}))
+        self.assertEqual(app.evaluate(item(rarity='Normal', enhance=3, main='atk', subs=[]), 85)['hint'],
+                         ('hint_fill_subs_one', {'n': 1}))
+        with tempfile.NamedTemporaryFile('w', suffix='.json', delete=False, encoding='utf-8') as f:
+            json.dump({'target_score': None}, f)
+            cfg_path = f.name
+        try:
+            self.assertIsNone(app.load_settings(cfg_path)['target_score'])
+        finally:
+            os.unlink(cfg_path)
         a = app.App(tk.Tk(), settings=tempfile.NamedTemporaryFile(suffix='.json', delete=False).name)
         try:
             a.root.withdraw()
-            s70 = [('hp', 138), ('res', 4)]
-            c70 = bulk.BulkCell(0, 70, 'Rare', 0, 'def', 52, s70, [1, 1], [0, 0], 11, gear_set='Speed', sub4_locked=True)
-            grid = bulk.BulkGrid((c70,) + (None,) * 15)
+            a.show_item(item(level=90, rarity='Epic', enhance=15, main='atk',
+                             subs=[('spd', 10), ('cc', 10), ('cd', 10), ('atk_pct', 10)]))
+            a.clear()
+            self.assertEqual(a.level_box.get(), '90')
+            self.assertEqual(a.enhance_box.get(), '+15')
+            self.assertIn('disabled', a.enhance_box.state())
+        finally:
+            settings_path = a.settings_path
+            if a.calc_job:
+                a.root.after_cancel(a.calc_job)
+            a.root.destroy()
+            os.unlink(settings_path)
+
+    def test_log_error_rotates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log_path = os.path.join(tmp, 'app_error.log')
+            prev_path = os.path.join(tmp, 'app_error.prev.log')
+            with open(log_path, 'w', encoding='utf-8') as f:
+                f.write('x' * app.ERROR_LOG_MAX_BYTES)
+            with mock.patch.object(app, 'LOGS', tmp):
+                app.log_error('rotated entry')
+            self.assertTrue(os.path.isfile(prev_path))
+            self.assertEqual(os.path.getsize(prev_path), app.ERROR_LOG_MAX_BYTES)
+            with open(log_path, encoding='utf-8') as f:
+                self.assertIn('rotated entry', f.read())
+
+    def test_bulk_ux_ranking_summary_and_filtered_level(self):
+        a = app.App(tk.Tk(), settings=tempfile.NamedTemporaryFile(suffix='.json', delete=False).name)
+        try:
+            a.root.withdraw()
+            self.assertFalse(hasattr(a, 'bulk_other_chk'))
+            s_keep = [('spd', 4), ('cc', 5), ('cd', 7), ('atk', 40)]
+            c_keep = bulk.BulkCell(0, 85, 'Epic', 0, 'atk_pct', score.main_shown('atk_pct', 85, 0), s_keep,
+                                   [1, 1, 1, 1], [0, 0, 0, 0], score.game_score('atk_pct', s_keep, 85, 0),
+                                   gear_set='Speed', sub4_locked=False)
+            s_spd = [('spd', 8), ('eff', 4), ('hp', 155)]
+            c_spd = bulk.BulkCell(1, 85, 'Heroic', 3, 'hp_pct', score.main_shown('hp_pct', 85, 3), s_spd,
+                                  [2, 1, 1], [4, 0, 0], score.game_score('hp_pct', s_spd, 85, 3),
+                                  gear_set='Speed', sub4_locked=True)
+            s_stop = [('atk', 66), ('def', 28), ('eff', 4), ('res', 4)]
+            c_stop = bulk.BulkCell(2, 85, 'Epic', 3, 'hp', score.main_shown('hp', 85, 3), s_stop,
+                                   [2, 1, 1, 1], [33, 0, 0, 0], score.game_score('hp', s_stop, 85, 3),
+                                   gear_set='Hit', sub4_locked=False)
+            c70 = bulk.BulkCell(6, 70, 'Rare', 0, 'def', 52, [('hp', 138), ('res', 4)],
+                                [1, 1], [0, 0], 11, gear_set='Speed', sub4_locked=True)
+            cells = [None] * bulk.GRID_SLOTS
+            cells[0], cells[1], cells[2], cells[6] = c_keep, c_spd, c_stop, c70
+            grid = bulk.BulkGrid(tuple(cells))
             self.assertTrue(grid.valid())
             a.apply_read(grid, mock.Mock(), platform='emulator')
-            self.assertEqual(a.bulk_tiles[0]['top'].cget('text'), 'Lv70 +0 · Rare')
-            self.assertEqual(a.bulk_tiles[0]['bot'].cget('text'), i18n.t('bulk_no_sim'))
-            a.bulk_other_var.set(False)
-            a.on_bulk_levels_changed()
-            self.assertEqual(a.bulk_tiles[0]['bot'].cget('text'), i18n.t('bulk_filtered'))
-            a.bulk_other_var.set(True)
-            a.on_bulk_levels_changed()
+            self.assertEqual(a.bulk_selected, 0)
+            self.assertTrue(a.bulk_tiles[0]['bot'].cget('text').startswith('★ '))
+            self.assertEqual(a.bulk_tiles[6]['bot'].cget('text'), i18n.t('bulk_filtered'))
+            counts = app.bulk_summary_counts(a.bulk_views)
+            self.assertEqual(counts['keep'], 1)
+            self.assertEqual(counts['speed'], 1)
+            self.assertEqual(counts['stop'], 1)
+            self.assertEqual(counts['eligible'], 3)
+            self.assertIn(f"Keep {counts['keep']}", a.bulk_summary_lbl.cget('text'))
+            a.select_bulk_cell(6)
+            self.assertIn('disabled', a.open_single_btn.state())
             a.open_selected_in_single()
-            self.assertEqual(a.level_box.get(), '70')
-            self.assertEqual(a.set_box.get(), 'Speed')
-            self.assertEqual(a.real_shown, 52)
-            self.assertTrue(a.view.get('no_sim_level'))
-            self.assertEqual(a.view['score'], 11)
+            self.assertEqual(a.cfg['mode'], 'bulk')
+            a.select_best_bulk_cell()
+            self.assertEqual(a.bulk_selected, 0)
+            self.assertNotIn('disabled', a.open_single_btn.state())
+            a.open_selected_in_single()
+            self.assertEqual(a.cfg['mode'], 'single')
+            self.assertEqual(a.level_box.get(), '85')
         finally:
             settings_path = a.settings_path
             if a.calc_job:
@@ -794,19 +1004,17 @@ class Bulk(unittest.TestCase):
         reader = bulk.EnhanceReader()
         self.assertTrue(reader.ready)
         checked = 0
-        for name in ('enhance', 'enhance_2'):
+        for name in ('enhance', 'enhance_2', 'enhance_rare', 'enhance_heroic'):
             for path in self._private_bulk_files(name):
                 checked += 1
                 with self.subTest(path=path.name):
                     res = reader.read(build_assets.load(path))
-                    if '960x540' in path.name:
-                        self.assertIsNone(res)
-                    else:
-                        self.assertIsNotNone(res)
-                        self.assertTrue(res.valid())
-                        self.assertEqual(list(res), fx[name])
+                    self.assertIsNotNone(res)
+                    self.assertTrue(res.valid())
+                    self.assertEqual(list(res), fx[name])
         for fname, key in (('enhance_steam_88_1374x773.png', 'enhance_steam_88'),
-                           ('enhance_steam_88_p6_1374x773.png', 'enhance_steam_88_p6')):
+                           ('enhance_steam_88_p6_1374x773.png', 'enhance_steam_88_p6'),
+                           ('enhance_steam_88_reopen_1625x914.png', 'enhance_steam_88_reopen')):
             steam_path = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053' / fname
             if steam_path.is_file():
                 checked += 1
@@ -848,6 +1056,68 @@ class Bulk(unittest.TestCase):
 
 
 class Interface(unittest.TestCase):
+    def test_auto_read_frame_diff_backoff_and_no_flash(self):
+        # Frame-diff helper: identical frames match; real +3 -> +6 pair differs.
+        blank = np.zeros((540, 960, 3), np.uint8)
+        t0 = inventory.frame_thumb(blank)
+        self.assertTrue(inventory.frames_same(t0, inventory.frame_thumb(blank.copy())))
+        cal = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053'
+        p1, p2 = cal / 'enhance_steam_88_1374x773.png', cal / 'enhance_steam_88_p6_1374x773.png'
+        if p1.is_file() and p2.is_file():
+            import build_assets
+            self.assertFalse(inventory.frames_same(inventory.frame_thumb(build_assets.load(p1)),
+                                                   inventory.frame_thumb(build_assets.load(p2))))
+
+        # capture_pair with prev_thumb skips the second capture on an unchanged frame.
+        fake_win = mock.Mock()
+        fake_win.find.return_value = True
+        fake_win.count = 1
+        fake_win.minimized.return_value = False
+        fake_win.client_size.return_value = (1280, 720)
+        fake_win.capture.return_value = blank
+        state = [None]
+        with mock.patch.object(inventory.time, 'sleep') as sleep_mock:
+            first_pair = inventory.capture_pair(fake_win, prev_thumb=state)
+            self.assertIsInstance(first_pair, tuple)
+            self.assertEqual(fake_win.capture.call_count, 2)
+            self.assertEqual(sleep_mock.call_count, 1)
+            second = inventory.capture_pair(fake_win, prev_thumb=state)
+            self.assertEqual(second, inventory.UNCHANGED)
+            self.assertEqual(fake_win.capture.call_count, 3)
+            self.assertEqual(sleep_mock.call_count, 1)
+
+        # Auto-read keeps read_btn steadily disabled (no flashing) and backs off 800 -> 1600 ms.
+        a = self.a
+        a.auto.set(True)
+        delays = []
+        orig_after = a.root.after
+
+        def spy_after(ms, func=None, *args):
+            if func == a.start_read:
+                delays.append(ms)
+                return 'spy'
+            return orig_after(ms, func, *args)
+
+        def pump_read(want):
+            end = time.time() + 2
+            while len(delays) < want and time.time() < end:
+                a.root.update()
+                time.sleep(0.01)
+            a.root.update()
+
+        with mock.patch.object(a.root, 'after', side_effect=spy_after), \
+                mock.patch.object(a.root, 'after_cancel'), \
+                mock.patch.object(a, 'capture_item', return_value=inventory.UNCHANGED):
+            for idx in range(1, 5):
+                a.start_read()
+                pump_read(idx)
+                self.assertIn('disabled', a.read_btn.state())
+                self.assertIn('disabled', a.bulk_read_btn.state())
+        self.assertEqual(delays, [800, 800, 1600, 1600])
+        a.stop_read()
+        self.assertNotIn('disabled', a.read_btn.state())
+        self.assertNotIn('disabled', a.bulk_read_btn.state())
+
     def test_steam_read_preserves_manual_input_on_failure(self):
         a = self.a
         self.assertFalse(a.auto.get())
@@ -890,12 +1160,12 @@ class Interface(unittest.TestCase):
         grid = bulk.BulkGrid((c1, None, None, None, None, c2) + (None,) * 10)
         self.assertTrue(grid.valid())
 
-        # Reading a Bulk grid while in Single mode auto-switches to Bulk mode and records emulator usage.
+        # Reading a Bulk grid while in Single mode auto-switches to Bulk mode, selects best slot, and records emulator usage.
         a.apply_read(grid, record, platform='emulator')
         self.assertEqual(a.cfg['mode'], 'bulk')
-        self.assertEqual(a.bulk_selected, 0)
+        self.assertEqual(a.bulk_selected, 5)
         record.assert_called_once_with('emulator')
-        self.assertIn('Slot #1', a.bulk_head_lbl.cget('text'))
+        self.assertIn('Slot #6', a.bulk_head_lbl.cget('text'))
 
         # Filtering out level 85 marks slot 1 as Filtered.
         a.bulk_level_vars[85].set(False)
@@ -989,6 +1259,8 @@ class Interface(unittest.TestCase):
         a.more_section.toggle()
         self.assertFalse(a.more_section.opened)
         self.assertFalse(a.more_section.body.winfo_manager())
+        a.speed_chase_var.set(False)
+        a.toggle_speed_chase()
         a.target_var.set('200')
         self.wait_calc()
         self.assertEqual(a.verdict_val.cget('text'), '0%')
@@ -1000,6 +1272,8 @@ class Interface(unittest.TestCase):
 
     def test_main_value_is_computed(self):
         a = self.a
+        self.assertEqual(str(a.main_value.cget('style')), 'ReadonlyField.TLabel')
+        self.assertIn('disabled', a.main_value.state())
         self.assertEqual(a.main_value.cget('text'), '')
         self.type_item(level='88', enhance='+15', main='Attack %')
         self.wait_calc()
@@ -1014,6 +1288,8 @@ class Interface(unittest.TestCase):
 
     def test_shown_percent_matches_advice(self):
         a = self.a
+        a.speed_chase_var.set(False)
+        a.toggle_speed_chase()
         sims = np.array([50.0] * 804 + [80.0] * 196)
         with mock.patch.object(score, 'simulate', return_value=sims):
             self.type_item(enhance='+0', subs=[('Speed', '3'), ('Critical Hit Chance', '4'), ('Critical Hit Damage', '5'),
@@ -1072,7 +1348,7 @@ class Interface(unittest.TestCase):
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'),
                          'These values do not fit a level 85 Epic item at +15; check the enhancement and the values.')
-        self.assertEqual(str(a.enhance_box.cget('style')), 'Bad.Card.TCombobox')
+        self.assertEqual(str(a.enhance_box.cget('style')), 'Bad.SegTrack.TFrame')
         self.assertEqual(a.score_label.cget('text'), '50')
         for widget in (a.advice, a.plan_note):
             self.assertFalse(widget.winfo_manager(), widget)
@@ -1083,14 +1359,14 @@ class Interface(unittest.TestCase):
         a.enhance_box.set('+0')
         a.changed()
         self.wait_calc()
-        self.assertEqual(str(a.enhance_box.cget('style')), 'Card.TCombobox')
+        self.assertEqual(str(a.enhance_box.cget('style')), 'SegTrack.TFrame')
         self.assertFalse(a.check.winfo_manager())
         self.assertTrue(a.advice.winfo_manager())
         a.rows[0]['var'].set('40')
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'), 'Speed 40 does not fit a level 85 Epic item at +0; check it.')
         self.assertEqual([str(r['entry'].cget('style')) for r in a.rows], ['Bad.TEntry', 'TEntry', 'TEntry', 'TEntry'])
-        self.assertEqual(str(a.enhance_box.cget('style')), 'Card.TCombobox')
+        self.assertEqual(str(a.enhance_box.cget('style')), 'SegTrack.TFrame')
         self.assertFalse(a.advice.winfo_manager())
         a.set_language('vi')
         self.assertEqual(a.hint.cget('text'), 'Speed 40 không khớp với trang bị Epic cấp 85 ở +0; hãy kiểm tra lại.')
@@ -1109,7 +1385,7 @@ class Interface(unittest.TestCase):
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'),
                          'These values do not fit a level 85 Epic item at +0; check the enhancement and the values.')
-        self.assertEqual(str(a.enhance_box.cget('style')), 'Bad.Card.TCombobox')
+        self.assertEqual(str(a.enhance_box.cget('style')), 'Bad.SegTrack.TFrame')
         self.assertEqual([str(r['entry'].cget('style')) for r in a.rows], ['TEntry'] * 4)
         self.assertEqual(str(a.pill.cget('style')), 'warn.Pill.TLabel')
         self.assertFalse(a.advice.winfo_manager())
@@ -1120,7 +1396,7 @@ class Interface(unittest.TestCase):
         a.enhance_box.set('+15')
         a.changed()
         self.wait_calc()
-        self.assertEqual(str(a.enhance_box.cget('style')), 'Card.TCombobox')
+        self.assertEqual(str(a.enhance_box.cget('style')), 'SegTrack.TFrame')
         self.assertEqual((a.view['odd'], a.score_sub.cget('text')), (False, 'Reforged: 94'))
         self.assertTrue(a.advice.winfo_manager())
 
@@ -1131,7 +1407,7 @@ class Interface(unittest.TestCase):
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'), 'These values do not fit a level 85 Epic item; check them.')
         self.assertEqual(str(a.hint.cget('style')), 'CardWarn.TLabel')
-        self.assertEqual(str(a.enhance_box.cget('style')), 'Card.TCombobox')
+        self.assertEqual(str(a.enhance_box.cget('style')), 'SegTrack.TFrame')
         self.assertEqual([str(r['entry'].cget('style')) for r in a.rows], ['Bad.TEntry'] * 4)
         self.assertEqual(a.check.cget('text'), 'Check the values first.')
         self.assertFalse(a.advice.winfo_manager())
@@ -1143,7 +1419,7 @@ class Interface(unittest.TestCase):
         self.wait_calc()
         self.assertEqual((a.view['state'], a.view['odd']), ('ok', False))
         self.assertEqual([str(r['entry'].cget('style')) for r in a.rows], ['TEntry'] * 4)
-        self.assertEqual(str(a.enhance_box.cget('style')), 'Card.TCombobox')
+        self.assertEqual(str(a.enhance_box.cget('style')), 'SegTrack.TFrame')
 
     def test_big_numbers_in_game_style(self):
         a = self.a
@@ -1225,12 +1501,15 @@ class Interface(unittest.TestCase):
 
     def test_clear_button_tip(self):
         a = self.a
-        self.assertEqual(a.clear_btn.cget('text'), 'Clear')
+        self.assertEqual(a.clear_btn.cget('text'), '')
+        self.assertTrue(bool(a.clear_btn.cget('image')))
         self.assertIsInstance(a.clear_tip, app.Tip)
         self.assertIs(a.clear_tip.widget, a.clear_btn)
-        self.assertEqual(a.clear_tip.text, 'Clear the main stat, substats and enhancement. Level and rarity stay.')
+        self.assertIsInstance(a.bulk_clear_tip, app.Tip)
+        self.assertEqual(a.clear_tip.text, 'Clear the main stat, substats and enhancement (level 90 stays +15). Level and rarity stay.')
         a.set_language('vi')
-        self.assertEqual(a.clear_tip.text, 'Xoá chỉ số chính, các dòng phụ và mức cường hoá. Cấp và độ hiếm giữ nguyên.')
+        self.assertEqual(a.clear_tip.text, 'Xoá chỉ số chính, chỉ số phụ và mức cường hoá (cấp 90 giữ +15). Cấp và độ hiếm giữ nguyên.')
+        self.assertEqual(a.bulk_clear_tip.text, i18n.STRINGS['tip_bulk_clear']['vi'])
         a.set_language('en')
         self.assertEqual(a.clear_tip.text, i18n.STRINGS['tip_clear']['en'])
 
@@ -1252,7 +1531,7 @@ class Interface(unittest.TestCase):
         a.changed()
         self.wait_calc()
         self.assertEqual(a.hint.cget('text'), 'A Rare item at +3 has 2 substats.')
-        self.assertEqual([str(b.cget('style')) for b in (a.rarity_box, a.enhance_box)], ['Bad.Card.TCombobox'] * 2)
+        self.assertEqual([str(b.cget('style')) for b in (a.rarity_box, a.enhance_box)], ['Bad.SegTrack.TFrame'] * 2)
 
     def test_only_plain_digits(self):
         """isdigit() accepts '²' and '①' but int() raises on them."""
@@ -1272,9 +1551,82 @@ class Interface(unittest.TestCase):
 
     def test_dropdowns_show_every_row(self):
         a = self.a
-        heights = [int(str(b.cget('height'))) for b in (a.enhance_box, a.main_box, a.rows[0]['box'], a.level_box)]
-        self.assertEqual(heights, [6, 11, 12, 3])
+        heights = [int(str(b.cget('height'))) for b in (a.main_box, a.rows[0]['box'])]
+        self.assertEqual(heights, [11, 12])
         self.assertEqual(list(a.enhance_box.cget('values')), ['+0', '+3', '+6', '+9', '+12', '+15'])
+        self.assertEqual(list(a.rarity_box.cget('values')), ['Epic', 'Heroic', 'Rare'])
+        self.assertEqual(list(a.level_box.cget('values')), ['85', '88', '90'])
+
+    def test_ui_polish_presets_legend_and_set_icon(self):
+        a = self.a
+        self.assertEqual(str(a.read_btn.cget('style')), 'Accent.TButton')
+        a.set_target_preset(92)
+        self.assertEqual(a.target_var.get(), '92')
+        self.assertEqual([str(b.cget('style')) for b, _, _ in a.preset_btns],
+                         ['Card.TButton', 'Card.TButton', 'Active.Card.TButton'])
+        a.set_speed_preset(20)
+        self.assertEqual(a.speed_target_var.get(), '20')
+        self.assertEqual([str(b.cget('style')) for b, _, _ in a.speed_preset_btns],
+                         ['Card.TButton', 'Card.TButton', 'Active.Card.TButton'])
+        self.type_item(level='85', rarity='Epic', enhance='+15', main='Critical Hit Damage',
+                       subs=[('Attack %', '16'), ('Critical Hit Chance', '12'), ('Speed', '8'), ('Health %', '6')])
+        a.slot_box.set('Necklace')
+        a.set_box.set('Destruction')
+        a.changed()
+        self.wait_calc()
+        self.assertIn('Great ≥', a.legend_lbls[0].cget('text'))
+        self.assertIn('Roll eff', a.sub_qual_note.cget('text'))
+        self.assertIsNotNone(a.set_box.cget('image'))
+        self.assertIsNotNone(a.slot_box.cget('image'))
+        self.assertEqual([lbl.winfo_manager() for lbl in a.legend_lbls], ['grid', 'grid', 'grid'])
+        a.clear()
+        self.assertIsNone(a.set_box.cget('image'))
+        self.assertIsNone(a.slot_box.cget('image'))
+        self.assertIn('≥50% Keep', a.legend_lbls[0].cget('text'))
+
+    def test_slot_and_set_icon_pickers(self):
+        a = self.a
+        slots_dir = os.path.join(os.path.dirname(app.__file__), 'assets', 'slots')
+        for slot in score.SLOTS:
+            self.assertTrue(os.path.isfile(os.path.join(slots_dir, f'{slot}.png')), slot)
+            self.assertIsNotNone(a._get_slot_icon(slot))
+        a.toggle_theme()
+        for slot in score.SLOTS:
+            self.assertIsNotNone(a._get_slot_icon(slot))
+        self.assertEqual(len(app.SET_GRID_ORDER), 24)
+        self.assertEqual(set(app.SET_GRID_ORDER), set(score.SETS))
+        # Set 2-column popup: NO_DATA + 24 sets, no checkbuttons, clicking Speed selects & closes.
+        a.set_box.open_popup()
+        try:
+            self.assertIsNotNone(a.set_box.popup)
+            self.assertEqual(a.set_box.columns, 2)
+            self.assertEqual([v for v, _ in a.set_box._popup_items], [app.NO_DATA] + list(app.SET_GRID_ORDER))
+            self.assertFalse(any(isinstance(w, app.ttk.Checkbutton) for _, cell in a.set_box._popup_items for w in cell.winfo_children()))
+            speed_cell = next(cell for v, cell in a.set_box._popup_items if v == 'Speed')
+            a.set_box.popup.update()
+            speed_cell.event_generate('<Button-1>', x=4, y=4)
+            a.root.update()
+            self.assertEqual(a.set_box.get(), 'Speed')
+            self.assertIsNotNone(a.set_box.cget('image'))
+            self.assertIsNone(a.set_box.popup)
+        finally:
+            a.set_box.close_popup()
+        # Slot 1-column popup: NO_DATA + 6 slots with icons, clicking Armor auto-fills Defense main stat.
+        a.slot_box.open_popup()
+        try:
+            self.assertIsNotNone(a.slot_box.popup)
+            self.assertEqual(a.slot_box.columns, 1)
+            self.assertEqual(len(a.slot_box._popup_items), 7)
+            armor_cell = next(cell for v, cell in a.slot_box._popup_items if v == 'Armor')
+            a.slot_box.popup.update()
+            armor_cell.event_generate('<Button-1>', x=4, y=4)
+            a.root.update()
+            self.assertEqual(a.slot_box.get(), 'Armor')
+            self.assertIsNotNone(a.slot_box.cget('image'))
+            self.assertEqual(a.main_box.get(), 'Defense')
+            self.assertIsNone(a.slot_box.popup)
+        finally:
+            a.slot_box.close_popup()
 
     def test_alone_shows_once_at_full_size(self):
         root = tk.Tk()
@@ -1592,7 +1944,7 @@ class Report(unittest.TestCase):
         with open(app.REPORT_SETTINGS, encoding='utf-8') as f:
             self.assertEqual(f.read().split('\n'),
                              ['topmost: false', 'source: steam', 'mode: single', 'bulk_levels: 85,88',
-                              'target: none', 'target_speed: 17', 'level: 85',
+                              'target: none', 'speed_chase: true', 'target_speed: 17', 'level: 85',
                               'rarity: Epic', 'enhance: 0', 'slot: none', 'set: none', 'mod: none', 'main: hp',
                               'sub1_stat: spd', 'sub1_value: 4']
                              + [f'sub{i}_{part}: none' for i in range(2, 5) for part in ('stat', 'value')] + [''])
@@ -1685,7 +2037,7 @@ class Docs(unittest.TestCase):
             for lang in texts:
                 i18n.set_language(lang)
                 for key in ('card_item', 'card_target', 'card_verdict', 'card_sub_quality', 'more_details',
-                            'lbl_target', 'btn_clear', 'adv_keep', 'adv_maybe', 'adv_stop',
+                            'lbl_target', 'adv_keep', 'adv_maybe', 'adv_stop',
                             'verdict_great', 'verdict_good', 'verdict_weak', 'check_first', 'lbl_enhance'):
                     has(lang, f'*{i18n.t(key)}*')
                 has(lang, '*{}*'.format(i18n.t('hint_odd_stat', stat='Speed', value='40', level=85, rarity='Epic', enhance=15)))

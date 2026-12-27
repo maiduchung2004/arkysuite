@@ -18,6 +18,7 @@ import numpy_threads
 numpy_threads.limit(1)
 import bulk
 import error_reports
+import flat_menu
 import gamewin
 import i18n
 import inventory
@@ -48,15 +49,33 @@ MODES = ('single', 'bulk')
 TRIALS = 5000
 GREAT_MARGIN = 10
 DEBOUNCE = 200
+AUTO_POLL_ACTIVE_MS = 800
+AUTO_POLL_IDLE_MS = 1600
+AUTO_IDLE_AFTER = 3
 ADVICE = {score.KEEP: 'ok', score.MAYBE: 'warn', score.STOP: 'bad'}
 VERDICT = {'great': 'ok', 'good': 'fg', 'weak': 'bad'}
 EMPTY_ITEM = {'level': 85, 'rarity': 'Epic', 'enhance': 0, 'slot': None, 'set': None, 'main': None, 'mod': None,
               'subs': [{'stat': None, 'value': None}] * ROWS}
+SET_GRID_ORDER = (
+    'Attack', 'Defense',
+    'Health', 'Speed',
+    'Critical', 'Destruction',
+    'Hit', 'Resist',
+    'Lifesteal', 'Counter',
+    'Unity', 'Immunity',
+    'Rage', 'Penetration',
+    'Revenge', 'Injury',
+    'Protection', 'Torrent',
+    'Reversal', 'Riposte',
+    'Warfare', 'Pursuit',
+    'Weakening', 'Fervor',
+)
 KEY_OF = {name: key for key, name in score.NAMES.items()}
 SLOT_KEY_OF = {name: key for key, name in score.SLOT_NAMES.items()}
 DEFAULTS = {'theme': 'dark', 'topmost': False, 'language': None, 'pos': None, 'target_score': 85,
-            'target_speed': score.DEFAULT_SPEED_TARGET, 'source': 'steam', 'mode': 'single',
-            'bulk_levels': list(score.SIM_LEVELS), 'bulk_other_levels': True, 'item': EMPTY_ITEM}
+            'speed_chase': True, 'target_speed': score.DEFAULT_SPEED_TARGET, 'source': 'steam', 'mode': 'single',
+            'bulk_levels': list(score.SIM_LEVELS), 'item': EMPTY_ITEM}
+ERROR_LOG_MAX_BYTES = 256 * 1024
 
 
 def clean_item(got):
@@ -66,9 +85,9 @@ def clean_item(got):
     number = lambda x, low, high: type(x) is int and low <= x <= high
     enhance = got.get('enhance') if number(got.get('enhance'), 0, score.MAX_ENHANCE) else 0
     raw_level = got.get('level')
-    level = raw_level if number(raw_level, score.MIN_LEVEL, score.MAX_LEVEL) else 85
+    level = raw_level if type(raw_level) is int and raw_level in score.LEVELS else 85
     return {'level': level,
-            'rarity': got.get('rarity') if got.get('rarity') in score.RARITIES else 'Epic',
+            'rarity': got.get('rarity') if got.get('rarity') in score.UI_RARITIES else 'Epic',
             'enhance': enhance - enhance % score.ROLL_EVERY,
             'slot': got.get('slot') if got.get('slot') in score.SLOTS else None,
             'set': got.get('set') if got.get('set') in score.SETS else None,
@@ -94,11 +113,11 @@ def load_settings(path=SETTINGS):
             'language': known(got.get('language'), i18n.LANGUAGES),
             'pos': isinstance(pos, list) and len(pos) == 2 and all(type(x) is int for x in pos),
             'target_score': 'target_score' in got and (target is None or (type(target) is int and 0 < target < 1000)),
+            'speed_chase': type(got.get('speed_chase')) is bool,
             'target_speed': 'target_speed' in got and (target_spd is None or (type(target_spd) is int and 0 < target_spd <= 40)),
             'source': known(got.get('source'), gamewin.SOURCES),
             'mode': known(got.get('mode'), MODES),
             'bulk_levels': bool(bulk_levels),
-            'bulk_other_levels': type(got.get('bulk_other_levels')) is bool,
             'item': 'item' in got}
     cfg = {k: got[k] if good[k] else (list(v) if isinstance(v, list) else v) for k, v in DEFAULTS.items()}
     if good['bulk_levels']:
@@ -113,7 +132,10 @@ def save_settings(cfg, path=SETTINGS):
 
 def log_error(text):
     os.makedirs(LOGS, exist_ok=True)
-    with open(os.path.join(LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
+    path = os.path.join(LOGS, 'app_error.log')
+    if os.path.isfile(path) and os.path.getsize(path) >= ERROR_LOG_MAX_BYTES:
+        os.replace(path, os.path.join(LOGS, 'app_error.prev.log'))
+    with open(path, 'a', encoding='utf-8') as f:
         f.write(f'--- {datetime.datetime.now():%Y-%m-%d %H:%M:%S} Arkysuite {VERSION}\n{text}\n')
 
 
@@ -131,8 +153,117 @@ def chance_text(p):
     return text, score.advise(float(text.strip('<>%')))
 
 
-def evaluate(item, target, target_speed=score.DEFAULT_SPEED_TARGET, *, exact_rolls=None, real_enhance=None,
-             real_shown=None):
+def format_speed_chase(sc, advice, num):
+    """Return (text, ttk_style) describing a speed_chase evaluation for Single and Bulk UIs."""
+    reason = sc['reason']
+    if sc['status'] == 'chase':
+        if sc['low_roll']:
+            return (t('sc_chase_low_roll', avg=f"{sc['avg_roll']:.1f}", max_spd=num(sc['max_speed']),
+                      step=sc['next_step']), 'CardWarn.TLabel')
+        if sc['rarity'] == 'Heroic':
+            return (t('sc_chase_heroic', step=sc['next_step'], max_spd=num(sc['max_speed'])),
+                    'CardAccent.TLabel')
+        if sc['done_upgrades'] == 0:
+            return (t('sc_chase_epic_start', max_spd=num(sc['max_speed'])), 'CardAccent.TLabel')
+        if sc['misses'] == 0:
+            return (t('sc_chase_epic_clean', step=sc['next_step'], hits=sc['spd_upgrades'],
+                      done=sc['done_upgrades'], max_spd=num(sc['max_speed'])), 'CardAccent.TLabel')
+        return (t('sc_chase_epic_last', step=sc['next_step'], max_spd=num(sc['max_speed'])),
+                'CardAccent.TLabel')
+    if reason == 'heroic_no_speed':
+        return (t('sc_stop_heroic_no_spd'), 'CardWarn.TLabel')
+    if reason == 'low_start':
+        return (t('sc_stop_low_start', spd=num(sc['cur_spd'])), 'CardWarn.TLabel')
+    if reason == 'missed':
+        if sc['rarity'] == 'Heroic':
+            return (t('sc_stop_heroic_miss', hits=sc['spd_upgrades'], done=sc['done_upgrades']),
+                    'CardWarn.TLabel')
+        if advice in (score.KEEP, score.MAYBE):
+            return (t('sc_stop_epic_miss_keep', hits=sc['spd_upgrades'], done=sc['done_upgrades']),
+                    'CardMuted.TLabel')
+        return (t('sc_stop_epic_miss', hits=sc['spd_upgrades'], done=sc['done_upgrades']),
+                'CardWarn.TLabel')
+    if sc['rarity'] == 'Epic' and advice in (score.KEEP, score.MAYBE):
+        return (t('sc_stop_below_target_keep', max_spd=num(sc['max_speed']), target=num(sc['target'])),
+                'CardMuted.TLabel')
+    return (t('sc_stop_below_target', max_spd=num(sc['max_speed']), target=num(sc['target'])),
+            'CardWarn.TLabel')
+
+
+def bulk_slot_rank(view):
+    """Return comparable (tier, primary, secondary) tuple for an eligible Bulk 4x4 slot, or None."""
+    if not view or view.get('filtered') or view.get('state') != 'ok' or view.get('odd'):
+        return None
+    if 'sim' in view:
+        sc = view.get('speed_chase')
+        is_chase = bool(sc and sc.get('status') == 'chase')
+        adv = view.get('advice')
+        med = view['sim']['median']
+        pct_num = float(view['pct'].strip('<>%')) if 'pct' in view else 0.0
+        if adv == score.KEEP:
+            return (4, pct_num, med)
+        if is_chase:
+            return (3, (not sc['low_roll'], sc['max_speed'], med), pct_num)
+        if adv == score.MAYBE:
+            return (2, pct_num, med)
+        if adv is None:
+            return (1, med, view['score'])
+        return (0, pct_num, med)
+    ver = view.get('verdict')
+    fin = view.get('final', view['score'])
+    if ver == 'great':
+        return (4, fin, view['score'])
+    if ver == 'good':
+        return (2, fin, view['score'])
+    if ver is None:
+        return (1, fin, view['score'])
+    return (0, fin, view['score'])
+
+
+def best_bulk_index(views):
+    """Return the index of the highest-priority eligible Bulk 4x4 slot (ties go to lower index)."""
+    best_i, best_key = None, None
+    for i, view in views.items():
+        rank = bulk_slot_rank(view)
+        if rank is None:
+            continue
+        key = (rank, -i)
+        if best_key is None or key > best_key:
+            best_i, best_key = i, key
+    return best_i
+
+
+def bulk_summary_counts(views):
+    """Count Keep, Maybe, Speed-chase, Stop and total eligible slots across evaluated Bulk views."""
+    keep = maybe = speed = stop = eligible = 0
+    for view in views.values():
+        if not view or view.get('filtered') or view.get('state') != 'ok' or view.get('odd'):
+            continue
+        eligible += 1
+        if 'sim' in view:
+            adv = view.get('advice')
+            sc = view.get('speed_chase')
+            is_chase = bool(sc and sc.get('status') == 'chase')
+            if adv == score.KEEP:
+                keep += 1
+            elif is_chase:
+                speed += 1
+            elif adv == score.MAYBE:
+                maybe += 1
+            elif adv == score.STOP:
+                stop += 1
+        else:
+            ver = view.get('verdict')
+            if ver == 'great':
+                keep += 1
+            elif ver == 'good':
+                maybe += 1
+            elif ver == 'weak':
+                stop += 1
+    return {'keep': keep, 'maybe': maybe, 'speed': speed, 'stop': stop, 'eligible': eligible}
+
+
+def evaluate(item, target, target_speed=score.DEFAULT_SPEED_TARGET, *, speed_chase=True, exact_rolls=None, real_enhance=None):
     """target None = not entered. state 'incomplete' / 'bad' / 'ok'; hint: (text key, params) or None; marks:
     fields to flag ('slot', 'rarity', 'enhance', 'main', 'stat<row>', 'value<row>'); rolls: {row: count}.
     Impossible values (odd): current score only, no roll guess, simulation, chance, advice or verdict."""
@@ -148,10 +279,7 @@ def evaluate(item, target, target_speed=score.DEFAULT_SPEED_TARGET, *, exact_rol
     rows = item['subs']
     chosen = [r['stat'] for r in rows if r['stat']]
     filled = [(i, r['stat'], r['value']) for i, r in enumerate(rows) if r['stat'] and r['value']]
-    if level in score.LEVELS:
-        shown_pair = (main, score.main_shown(main, level, enhance)) if main else None
-    else:
-        shown_pair = (main, real_shown) if (main and real_shown) else None
+    shown_pair = (main, score.main_shown(main, level, enhance)) if main else None
     view = {'state': 'incomplete', 'hint': None, 'rolls': {}, 'marks': set(), 'main_shown': shown_pair}
     if slot and main and not score.slot_main_valid(slot, main):
         view.update(state='bad', hint=('hint_slot_main', {'slot': score.SLOT_NAMES[slot], 'main': score.NAMES[main]}),
@@ -184,16 +312,6 @@ def evaluate(item, target, target_speed=score.DEFAULT_SPEED_TARGET, *, exact_rol
         return view
     subs = [(s, v) for _, s, v in filled]
     mod_sub_idx = next((idx for idx, (row_i, _, _) in enumerate(filled) if row_i == mod_row), None)
-    if level not in score.LEVELS:
-        pts = (score.game_score_from_shown(main, real_shown, subs) if real_shown
-               else score.game_score_from_shown(None, None, subs))
-        has_exact = exact_rolls is not None and len(exact_rolls) == len(subs)
-        view.update(state='ok', odd=False, score=pts, fribbels=score.fribbels_score(subs),
-                    level=level, enhance=enhance, exact_rolls=has_exact, no_sim_level=True)
-        if has_exact:
-            view['rolls'] = {i: n for (i, _, _), n in zip(filled, exact_rolls)}
-        view['archetype'] = score.archetype_analysis(main, subs, slot=slot, gear_set=gear_set)
-        return view
     use_exact = (exact_rolls is not None
                  and len(exact_rolls) == len(subs)
                  and bulk._rolls_valid(subs, exact_rolls, rarity, enhance, level, mod_sub_idx))
@@ -238,9 +356,18 @@ def evaluate(item, target, target_speed=score.DEFAULT_SPEED_TARGET, *, exact_rol
             if sp is not None:
                 pct = numfmt.percent(sp['chance'])
                 sp['pct'] = pct
-                sp['worth'] = float(pct.strip('<>%')) >= score.SPEED_CHECK_AT
+                sp['worth'] = False
                 sp['target'] = target_speed
                 view['speed_check'] = sp
+        if speed_chase:
+            sc = score.speed_chase_eval(main, subs, rolls, rarity, enhance, level, target_speed=target_speed)
+            if sc is not None:
+                view['speed_chase'] = sc
+                if 'speed_check' in view:
+                    view['speed_check']['worth'] = (sc['status'] == 'chase')
+                if sc['force_stop'] and 'advice' in view:
+                    view['score_advice'] = view['advice']
+                    view['advice'] = score.STOP
     else:
         view['final'] = view.get('reforged', view['score'])
         if target is not None:
@@ -250,6 +377,375 @@ def evaluate(item, target, target_speed=score.DEFAULT_SPEED_TARGET, *, exact_rol
         if mod_sug is not None:
             view['mod_suggestion'] = mod_sug
     return view
+
+
+class _SegPicker:
+    """Equal-width rounded segmented radio buttons matching Arkysuite's SegTrack/Seg.TRadiobutton style."""
+
+    def __init__(self, parent, skin, values, command=None, styles=None):
+        self.values = tuple(values)
+        self.var = tk.StringVar(parent, self.values[0] if self.values else '')
+        self.frame = skin.segments(parent)
+        self.buttons = {}
+        self._base_styles = dict(styles or {})
+        self._disabled = False
+        self._style = 'SegTrack.TFrame'
+        for i, val in enumerate(self.values):
+            self.frame.columnconfigure(i, weight=1, uniform='seg')
+            btn_style = self._base_styles.get(val, 'Seg.TRadiobutton')
+            btn = ttk.Radiobutton(self.frame, text=val, value=val, variable=self.var,
+                                  style=btn_style, command=command)
+            btn.grid(row=0, column=i, sticky='ew')
+            self.buttons[val] = btn
+
+    def get(self):
+        return self.var.get()
+
+    def set(self, value):
+        if value in self.buttons:
+            self.var.set(value)
+
+    def state(self, statespec=None):
+        if statespec is None:
+            return ('disabled',) if self._disabled else ()
+        if 'disabled' in statespec:
+            self._disabled = True
+            for btn in self.buttons.values():
+                btn.state(['disabled'])
+        elif '!disabled' in statespec:
+            self._disabled = False
+            for btn in self.buttons.values():
+                btn.state(['!disabled'])
+        return ()
+
+    def instate(self, statespec):
+        return self._disabled if 'disabled' in statespec else not self._disabled
+
+    def configure(self, **kw):
+        if 'style' in kw:
+            self._style = kw['style']
+            self.frame.configure(style=self._style)
+
+    def cget(self, key):
+        if key == 'values':
+            return self.values
+        if key == 'style':
+            return self._style
+        return self.frame.cget(key)
+
+    def grid(self, **kw):
+        self.frame.grid(**kw)
+
+
+class _IconPicker:
+    """Rounded picker button with inline icon and 1- or 2-column flat popup menu."""
+
+    _STYLE_MAP = {
+        'Card.TCombobox': 'Picker.TButton',
+        'Unset.Card.TCombobox': 'Unset.Picker.TButton',
+        'Bad.Card.TCombobox': 'Bad.Picker.TButton',
+    }
+
+    def __init__(self, parent, app_ref, values, *, icon_fn, command=None, columns=1, unset_value=NO_DATA):
+        self.app = app_ref
+        self.values = tuple(values)
+        self.icon_fn = icon_fn
+        self.command = command
+        self.columns = columns
+        self.unset_value = unset_value
+        self._value = self.values[0] if self.values else unset_value
+        self._img = None
+        self._style = 'Unset.Picker.TButton'
+        self.popup = None
+        self._popup_items = []
+        self.button = ttk.Button(parent, style=self._style, compound='left', command=self.toggle_popup)
+        self.button.bind('<Down>', lambda _e: self.open_popup())
+        self.button.bind('<Return>', lambda _e: self.open_popup())
+        self.button.bind('<space>', lambda _e: self.open_popup())
+        self.button.bind('<Escape>', lambda _e: self.close_popup())
+        self.set(self._value)
+
+    def get(self):
+        return self._value
+
+    def set(self, value):
+        self._value = value if value in self.values else self.unset_value
+        self.refresh_icon()
+
+    def refresh_icon(self):
+        img = self.icon_fn(self._value)
+        self._img = img
+        if img is not None:
+            self.button.configure(image=img, text=' ' + self._value)
+        else:
+            self.button.configure(image='', text=self._value)
+
+    def configure(self, **kw):
+        if 'style' in kw:
+            st = kw.pop('style')
+            self._style = self._STYLE_MAP.get(st, st)
+            self.button.configure(style=self._style)
+        if kw:
+            self.button.configure(**kw)
+
+    def cget(self, key):
+        if key == 'values':
+            return self.values
+        if key == 'image':
+            return self._img
+        if key == 'style':
+            return self._style
+        return self.button.cget(key)
+
+    def grid(self, **kw):
+        self.button.grid(**kw)
+
+    def state(self, statespec=None):
+        return self.button.state(statespec) if statespec is not None else self.button.state()
+
+    def selection_clear(self):
+        pass
+
+    def close_popup(self):
+        if self.popup is not None and flat_menu._ACTIVE is self.popup:
+            flat_menu._close_active()
+        self.popup = None
+        self._popup_items = []
+
+    def toggle_popup(self):
+        if self.popup is not None and flat_menu._ACTIVE is self.popup:
+            self.close_popup()
+        else:
+            self.open_popup()
+
+    def open_popup(self):
+        if 'disabled' in self.button.state():
+            return
+        flat_menu._close_active()
+        c = self.app.palette()
+        px = self.app.skin.px
+        bg = c['panel']
+        border = c['border']
+        fg = c['fg']
+        muted = c['muted']
+        hover = c['hover']
+        sel_bg = mix(c['panel'], c['accent'], 0.22)
+        sel_fg = c['fg']
+        sep_col = mix(bg, fg, 0.14)
+        owner = self.button.winfo_toplevel()
+
+        pop = tk.Toplevel(owner)
+        pop.overrideredirect(True)
+        pop.attributes('-topmost', True)
+        pop.configure(bg=border)
+        pop.sub_win = [None]
+        pop.timer = None
+        pop.bind('<Escape>', lambda _e: self.close_popup())
+
+        box = tk.Frame(pop, bg=bg, bd=0, highlightthickness=1, highlightbackground=border, highlightcolor=border)
+        box.pack(fill='both', expand=True)
+        item_font = self.app.skin.font((FONT, -12))
+        self._popup_items = []
+
+        def pick(val):
+            self.set(val)
+            self.close_popup()
+            if self.command:
+                self.command()
+
+        def make_row(parent, val, *, row, col, colspan=1, sticky='ew', padx=0, pady=0, minsize=0):
+            is_sel = val == self._value
+            is_unset = val == self.unset_value
+            base_bg = sel_bg if is_sel else bg
+            text_fg = sel_fg if is_sel else (muted if is_unset else fg)
+            cell = tk.Frame(parent, bg=base_bg, cursor='hand2')
+            cell.grid(row=row, column=col, columnspan=colspan, sticky=sticky, padx=padx, pady=pady)
+            if minsize:
+                cell.configure(width=minsize)
+            img = self.icon_fn(val)
+            parts = [cell]
+            if img is not None:
+                ic = tk.Label(cell, image=img, bg=base_bg, bd=0)
+                ic.image = img
+                ic.pack(side='left', padx=(px(8), px(6)), pady=px(4))
+                parts.append(ic)
+            lbl = tk.Label(cell, text=val, anchor='w', bg=base_bg, fg=text_fg, font=item_font, bd=0)
+            lbl.pack(side='left', fill='x', expand=True, padx=(0 if img is not None else px(10), px(10)), pady=px(4))
+            parts.append(lbl)
+
+            def paint(bg_col):
+                for w in parts:
+                    w.configure(bg=bg_col)
+
+            for w in parts:
+                w.bind('<Enter>', lambda _e: paint(sel_bg if is_sel else hover))
+                w.bind('<Leave>', lambda _e: paint(base_bg))
+                w.bind('<Button-1>', lambda _e, v=val: pick(v))
+            self._popup_items.append((val, cell))
+
+        rest = [v for v in self.values if v != self.unset_value]
+        if self.columns == 2:
+            grid_f = tk.Frame(box, bg=bg, bd=0)
+            grid_f.pack(fill='both', expand=True, padx=0, pady=px(2))
+            grid_f.columnconfigure(0, weight=1, uniform='setcol', minsize=px(142))
+            grid_f.columnconfigure(1, weight=1, uniform='setcol', minsize=px(142))
+            r_idx = 0
+            if self.unset_value in self.values:
+                make_row(grid_f, self.unset_value, row=0, col=0, colspan=2, pady=(0, px(1)))
+                tk.Frame(grid_f, height=1, bg=sep_col).grid(row=1, column=0, columnspan=2, sticky='ew',
+                                                            padx=0, pady=px(2))
+                r_idx = 2
+            for i, val in enumerate(rest):
+                rr, cc = divmod(i, 2)
+                make_row(grid_f, val, row=r_idx + rr, col=cc)
+        else:
+            grid_f = tk.Frame(box, bg=bg, bd=0)
+            grid_f.pack(fill='both', expand=True, padx=0, pady=px(2))
+            min_w = max(self.button.winfo_width() - 2, px(152))
+            grid_f.columnconfigure(0, weight=1, minsize=min_w)
+            r_idx = 0
+            if self.unset_value in self.values:
+                make_row(grid_f, self.unset_value, row=0, col=0, pady=(0, px(1)))
+                tk.Frame(grid_f, height=1, bg=sep_col).grid(row=1, column=0, sticky='ew', padx=0, pady=px(2))
+                r_idx = 2
+            for i, val in enumerate(rest):
+                make_row(grid_f, val, row=r_idx + i, col=0)
+
+        pop.update_idletasks()
+        pw, ph = pop.winfo_reqwidth(), pop.winfo_reqheight()
+        bx = self.button.winfo_rootx()
+        by = self.button.winfo_rooty() + self.button.winfo_height() + px(2)
+        left, top, right, bottom = flat_menu.work_area(bx, by, self.button)
+        px_pos = flat_menu.clamp(bx, pw, left, right)
+        py_pos = by if by + ph <= bottom - px(4) else max(top + px(4), self.button.winfo_rooty() - ph - px(2))
+        pop.geometry(f'{pw}x{ph}+{px_pos}+{py_pos}')
+        flat_menu.round_popup(pop.winfo_id(), border)
+        self.popup = pop
+        flat_menu._ACTIVE = pop
+        flat_menu._ACTIVE_OWNER = self
+        pop.bind('<Destroy>', lambda e: setattr(self, 'popup', None) if e.widget is pop else None)
+        pop.focus_set()
+        flat_menu._watch(pop, owner, pop.sub_win)
+
+
+def _broom_icon(root, size, color):
+    """Draw a crisp broom + sparkles icon (matching Epic Seven's Clear button) at 4x supersampling."""
+    import math
+    import cv2
+    import numpy as np
+    ss = 4
+    S = size * ss
+    m = np.zeros((S, S), np.uint8)
+    cx, cy = S * 0.48, S * 0.50
+    ang = math.radians(33.0)
+    ca, sa = math.cos(ang), math.sin(ang)
+
+    def pt(lx, ly):
+        # Local coords normalized to [-0.5, 0.5] in broom space (+y down along bristles).
+        rx = lx * ca - ly * sa
+        ry = lx * sa + ly * ca
+        return (int(round(cx + rx * S)), int(round(cy + ry * S)))
+
+    # Wider flat-topped handle with slightly rounded top corners.
+    handle_pts = [
+        pt(-0.075, -0.43), pt(-0.055, -0.45), pt(0.055, -0.45), pt(0.075, -0.43),
+        pt(0.075, -0.22), pt(-0.075, -0.22),
+    ]
+    cv2.fillPoly(m, [np.array(handle_pts, np.int32)], 255, cv2.LINE_AA)
+
+    # Wide plump rounded collar / cap.
+    cap_pts = []
+    for i in range(17):
+        t_ = math.pi * i / 16.0
+        cap_pts.append(pt(0.20 * math.cos(t_), -0.10 - 0.14 * math.sin(t_)))
+    cap_pts.extend([pt(-0.20, -0.02), pt(0.20, -0.02)])
+    cv2.fillPoly(m, [np.array(cap_pts, np.int32)], 255, cv2.LINE_AA)
+
+    # Bold hollow flared broom skirt with curved bottom rim.
+    outer = [pt(-0.19, -0.03), pt(-0.23, 0.08), pt(-0.29, 0.20), pt(-0.35, 0.29)]
+    for i in range(17):
+        u = -1.0 + 2.0 * i / 16.0
+        outer.append(pt(u * 0.35, 0.30 + 0.08 * (1.0 - u * u)))
+    outer.extend([pt(0.35, 0.29), pt(0.29, 0.20), pt(0.23, 0.08), pt(0.19, -0.03)])
+
+    inner = [pt(-0.115, 0.025), pt(-0.155, 0.11), pt(-0.215, 0.20), pt(-0.255, 0.265)]
+    for i in range(13):
+        u = -1.0 + 2.0 * i / 12.0
+        inner.append(pt(u * 0.255, 0.265 + 0.055 * (1.0 - u * u)))
+    inner.extend([pt(0.255, 0.265), pt(0.215, 0.20), pt(0.155, 0.11), pt(0.115, 0.025)])
+
+    cv2.fillPoly(m, [np.array(outer, np.int32)], 255, cv2.LINE_AA)
+    cv2.fillPoly(m, [np.array(inner, np.int32)], 0, cv2.LINE_AA)
+
+    # Two crisp bristle ticks rising inside the bottom rim along the flare.
+    tw = max(1, int(round(S * 0.034)))
+    cv2.line(m, pt(-0.145, 0.325), pt(-0.105, 0.195), 255, tw * 2, cv2.LINE_AA)
+    cv2.line(m, pt(0.130, 0.335), pt(0.100, 0.205), 255, tw * 2, cv2.LINE_AA)
+
+    # Two sharp 4-point concave diamond sparkles (upper-left & lower-right).
+    def sparkle(scx, scy, r_out, r_in):
+        pts = []
+        for k in range(8):
+            a = k * math.pi / 4.0
+            r = r_out if k % 2 == 0 else r_in
+            pts.append((int(round((scx + r * math.cos(a)) * S)),
+                        int(round((scy + r * math.sin(a)) * S))))
+        cv2.fillPoly(m, [np.array(pts, np.int32)], 255, cv2.LINE_AA)
+
+    sparkle(0.19, 0.25, 0.13, 0.034)
+    sparkle(0.83, 0.72, 0.13, 0.034)
+
+    alpha = cv2.resize(m, (size, size), interpolation=cv2.INTER_AREA)
+    hx = color.lstrip('#')
+    r, g, b = int(hx[0:2], 16), int(hx[2:4], 16), int(hx[4:6], 16)
+    rgba = np.zeros((size, size, 4), np.uint8)
+    rgba[:, :, 0] = b
+    rgba[:, :, 1] = g
+    rgba[:, :, 2] = r
+    rgba[:, :, 3] = alpha
+    ok, buf = cv2.imencode('.png', rgba)
+    if not ok:
+        return None
+    return tk.PhotoImage(master=root, data=buf.tobytes())
+
+
+def _hex_rgb(color):
+    hx = color.lstrip('#')
+    return float(int(hx[0:2], 16)), float(int(hx[2:4], 16)), float(int(hx[4:6], 16))
+
+
+def _render_qual_bar(root, w, h, ratio, bg_hex, track_hex, fill_hex):
+    """Render an anti-aliased capsule progress bar via analytical SDF."""
+    import cv2
+    import numpy as np
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32) + 0.5
+    r = h / 2.0
+
+    def capsule_alpha(x0, x1):
+        cx = np.clip(xx, x0, max(x0, x1))
+        d = np.hypot(xx - cx, yy - r) - r
+        return np.clip(0.5 - d, 0.0, 1.0)
+
+    track_a = capsule_alpha(r, w - r)
+    out = np.empty((h, w, 3), np.float32)
+    bg_r, bg_g, bg_b = _hex_rgb(bg_hex)
+    tr_r, tr_g, tr_b = _hex_rgb(track_hex)
+    out[:, :, 0] = bg_b + (tr_b - bg_b) * track_a
+    out[:, :, 1] = bg_g + (tr_g - bg_g) * track_a
+    out[:, :, 2] = bg_r + (tr_r - bg_r) * track_a
+
+    if ratio > 0:
+        fw = max(h, h + (w - h) * ratio)
+        fill_a = np.minimum(capsule_alpha(r, fw - r), track_a)
+        fl_r, fl_g, fl_b = _hex_rgb(fill_hex)
+        out[:, :, 0] = out[:, :, 0] + (fl_b - out[:, :, 0]) * fill_a
+        out[:, :, 1] = out[:, :, 1] + (fl_g - out[:, :, 1]) * fill_a
+        out[:, :, 2] = out[:, :, 2] + (fl_r - out[:, :, 2]) * fill_a
+
+    ok, buf = cv2.imencode('.png', np.clip(np.round(out), 0, 255).astype(np.uint8))
+    if not ok:
+        return None
+    return tk.PhotoImage(master=root, data=buf.tobytes())
 
 
 class App:
@@ -275,15 +771,16 @@ class App:
         self.calc_job, self.loading = None, True
         self.read_job = self.reader = self.bulk_reader = self.enhance_reader = None
         self.last_read = self.read_thread = None
+        self._auto_thumb = [None]
+        self._auto_idle = 0
         self.read_key = self.default_read_key()
         self.auto = tk.BooleanVar(root, False)
+        self.speed_chase_var = tk.BooleanVar(root, value=self.cfg['speed_chase'])
         self.mode_var = tk.StringVar(root, self.cfg['mode'])
         self.source_var = tk.StringVar(root, self.cfg['source'])
         self.bulk_level_vars = {lv: tk.BooleanVar(root, lv in self.cfg['bulk_levels']) for lv in score.SIM_LEVELS}
-        self.bulk_other_var = tk.BooleanVar(root, bool(self.cfg.get('bulk_other_levels', True)))
         self.exact_rolls = None
         self.real_enhance = None
-        self.real_shown = None
         self.last_roll = None
         self._prev_read_item = None
         self._mod_row_indices = []
@@ -401,46 +898,67 @@ class App:
                                                            i18n.get_language()),
                                          i18n.get_language)
         self.item_help_btn.pack(side='left', padx=(px(INFO_GAP), 0))
-        self.clear_btn = self._tr(ttk.Button(head, style='Card.TButton', command=self.clear), 'btn_clear')
+        self.clear_btn = ttk.Button(head, style='ClearIcon.Card.TButton', command=self.clear, cursor='hand2')
         self.clear_btn.pack(side='right')
         self.clear_tip = Tip(self.clear_btn, t('tip_clear'))
         controls = ttk.Frame(body, style='CardInner.TFrame')
         controls.pack(fill='x')
-        self.read_btn = self._tr(ttk.Button(controls, style='Card.TButton', command=self.start_read), 'btn_read')
-        self.read_btn.pack(side='left', padx=(0, px(12)))
+        self._set_icons = {}
+        self._slot_icons = {}
+        self._bar_imgs = {}
+        self.read_btn = self._tr(ttk.Button(controls, style='Accent.TButton', command=self.start_read), 'btn_read')
+        self.read_btn.pack(side='left')
         self.switch = self._tr(ttk.Checkbutton(controls, style='Switch.TCheckbutton', variable=self.auto,
                                                command=self.toggle_read), 'auto_read')
-        self.switch.pack(side='left')
+        self.switch.pack(side='right')
         self.auto_tip = Tip(self.switch, t('tip_auto_read'))
         self.read_note = ttk.Label(body, style='CardMuted.TLabel', wraplength=px(ITEM_W - 40))
-        self.read_note.pack(anchor='w', pady=(px(4), px(8)))
+        self.read_note.pack(anchor='w', pady=(px(4), px(6)))
         grid = ttk.Frame(body, style='CardInner.TFrame')
         grid.pack(fill='x')
+        grid.columnconfigure(1, weight=1)
         names = [score.NAMES[s] for s in score.STATS]
         slot_names = [NO_DATA] + [score.SLOT_NAMES[s] for s in score.SLOTS]
-        set_names = [NO_DATA] + list(score.SETS)
-        self.level_box = self.combo(grid, [str(n) for n in score.LEVELS], 5)
-        self.rarity_box = self.combo(grid, list(score.RARITIES), 9)
-        self.enhance_box = self.combo(grid, [f'+{n}' for n in score.ENHANCE_STEPS], 5)
-        self.slot_box = self.combo(grid, slot_names, 10)
-        self.slot_box.unbind('<<ComboboxSelected>>')
-        self.slot_box.bind('<<ComboboxSelected>>', self.on_slot_selected)
-        self.set_box = self.combo(grid, set_names, 22)
-        self.main_box = self.combo(grid, names, 19)
-        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_level').grid(row=0, column=0, sticky='w', padx=(0, px(6)), pady=px(3))
-        self.level_box.grid(row=0, column=1, sticky='w', padx=(0, px(12)), pady=px(3))
-        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_rarity').grid(row=0, column=2, sticky='w', padx=(0, px(6)), pady=px(3))
-        self.rarity_box.grid(row=0, column=3, sticky='w', pady=px(3))
-        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_enhance').grid(row=1, column=0, sticky='w', padx=(0, px(6)), pady=px(3))
-        self.enhance_box.grid(row=1, column=1, sticky='w', padx=(0, px(12)), pady=px(3))
-        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_slot').grid(row=1, column=2, sticky='w', padx=(0, px(6)), pady=px(3))
-        self.slot_box.grid(row=1, column=3, sticky='w', pady=px(3))
-        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_set').grid(row=2, column=0, sticky='w', padx=(0, px(6)), pady=px(3))
-        self.set_box.grid(row=2, column=1, columnspan=3, sticky='w', pady=px(3))
-        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_main').grid(row=3, column=0, sticky='w', padx=(0, px(6)), pady=px(3))
-        self.main_box.grid(row=3, column=1, columnspan=2, sticky='w', pady=px(3))
-        self.main_value = ttk.Label(grid, style='CardStrong.TLabel')
-        self.main_value.grid(row=3, column=3, sticky='w', padx=(px(6), 0), pady=px(3))
+        self.level_box = _SegPicker(grid, self.skin, [str(n) for n in score.LEVELS], command=self.changed)
+        self.rarity_box = _SegPicker(grid, self.skin, list(score.UI_RARITIES), command=self.changed,
+                                     styles={'Epic': 'Epic.Seg.TRadiobutton',
+                                             'Heroic': 'Heroic.Seg.TRadiobutton',
+                                             'Rare': 'Rare.Seg.TRadiobutton'})
+        self.enhance_box = _SegPicker(grid, self.skin, [f'+{n}' for n in score.ENHANCE_STEPS], command=self.changed)
+        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_level').grid(row=0, column=0, sticky='w', padx=(0, px(8)), pady=px(3))
+        self.level_box.grid(row=0, column=1, sticky='ew', pady=px(3))
+        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_rarity').grid(row=1, column=0, sticky='w', padx=(0, px(8)), pady=px(3))
+        self.rarity_box.grid(row=1, column=1, sticky='ew', pady=px(3))
+        self._tr(ttk.Label(grid, style='Card.TLabel'), 'lbl_enhance').grid(row=2, column=0, sticky='w', padx=(0, px(8)), pady=px(3))
+        self.enhance_box.grid(row=2, column=1, sticky='ew', pady=px(3))
+        pair_row = ttk.Frame(grid, style='CardInner.TFrame')
+        pair_row.grid(row=3, column=0, columnspan=2, sticky='ew', pady=(px(4), px(2)))
+        pair_row.columnconfigure(0, weight=1, uniform='ss')
+        pair_row.columnconfigure(1, weight=1, uniform='ss')
+        slot_col = ttk.Frame(pair_row, style='CardInner.TFrame')
+        slot_col.grid(row=0, column=0, sticky='ew', padx=(0, px(6)))
+        slot_col.columnconfigure(0, weight=1)
+        self._tr(ttk.Label(slot_col, style='CardMuted.TLabel'), 'lbl_slot').grid(row=0, column=0, sticky='w', pady=(0, px(2)))
+        self.slot_box = _IconPicker(slot_col, self, slot_names, icon_fn=self._get_slot_icon,
+                                    command=self.on_slot_selected, columns=1)
+        self.slot_box.grid(row=1, column=0, sticky='ew')
+        set_col = ttk.Frame(pair_row, style='CardInner.TFrame')
+        set_col.grid(row=0, column=1, sticky='ew', padx=(px(6), 0))
+        set_col.columnconfigure(0, weight=1)
+        self._tr(ttk.Label(set_col, style='CardMuted.TLabel'), 'lbl_set').grid(row=0, column=0, sticky='w', pady=(0, px(2)))
+        self.set_box = _IconPicker(set_col, self, [NO_DATA] + list(SET_GRID_ORDER), icon_fn=self._get_set_icon,
+                                   command=self.changed, columns=2)
+        self.set_box.grid(row=1, column=0, sticky='ew')
+        main_row = ttk.Frame(grid, style='CardInner.TFrame')
+        main_row.grid(row=4, column=0, columnspan=2, sticky='ew', pady=(px(6), px(2)))
+        main_row.columnconfigure(1, weight=1)
+        self._tr(ttk.Label(main_row, style='Card.TLabel'), 'lbl_main').grid(row=0, column=0, sticky='w', padx=(0, px(8)))
+        self.main_box = self.combo(main_row, names, 16)
+        self.main_box.grid(row=0, column=1, sticky='ew')
+        self.main_value = ttk.Label(main_row, style='ReadonlyField.TLabel', width=6, anchor='e')
+        self.main_value.state(['disabled'])
+        self.main_value.grid(row=0, column=2, sticky='e', padx=(px(6), 0))
+        self.main_value_tip = Tip(self.main_value, t('tip_main_value'))
         table = ttk.Frame(body, style='CardInner.TFrame')
         table.pack(fill='x', pady=(px(10), 0))
         table.columnconfigure(0, weight=1)
@@ -464,46 +982,78 @@ class App:
             mod_var = tk.BooleanVar(self.root, value=False)
             mod_chk = ttk.Checkbutton(table, variable=mod_var, style='Check.TCheckbutton',
                                       command=lambda idx=i: self.toggle_mod(idx))
-            mod_chk.grid(row=i + 1, column=3, sticky='w', padx=(px(10), 0))
+            mod_chk.grid(row=i + 1, column=3, sticky='w', padx=(px(14), 0))
             self.rows.append({'box': box, 'var': var, 'entry': entry, 'unit': unit, 'rolls': None,
                               'qual': None, 'mod_var': mod_var, 'mod_chk': mod_chk})
         self.hint = ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(ITEM_W - 40))
 
         # Target card stacked below Item card to fill the left column cleanly.
-        _, _, _, t_body = self.card(column, 'card_target', pady=(px(CARD_GAP), 0))
+        _, t_head, _, t_body = self.card(column, 'card_target', pady=(px(CARD_GAP), 0))
+        self.target_help_btn = info_button(t_head, self.skin,
+                                           lambda: show_help(self.root, self.skin.colors, t('card_target'),
+                                                             t('help_target'), i18n.get_language()),
+                                           i18n.get_language)
+        self.target_help_btn.pack(side='left', padx=(px(INFO_GAP), 0))
+        self.speed_chase_switch = self._tr(
+            ttk.Checkbutton(t_head, style='Switch.TCheckbutton', variable=self.speed_chase_var,
+                            command=self.toggle_speed_chase), 'speed_chase_toggle')
+        self.speed_chase_switch.pack(side='right')
+        self.speed_chase_tip = Tip(self.speed_chase_switch, t('tip_speed_chase'))
         row = ttk.Frame(t_body, style='CardInner.TFrame')
-        row.pack(anchor='w', pady=(0, px(6)))
-        self._tr(ttk.Label(row, style='Card.TLabel'), 'lbl_target').pack(side='left', padx=(0, px(6)))
+        row.pack(fill='x', pady=(0, px(6)))
+        row.columnconfigure(2, weight=1)
+        self._tr(ttk.Label(row, style='Card.TLabel', width=14), 'lbl_target').grid(row=0, column=0, sticky='w', padx=(0, px(4)))
         t_check = (self.root.register(lambda text: text == '' or (text.isdecimal() and len(text) <= 3)), '%P')
         self.target_var = tk.StringVar(self.root)
         self.target_entry = ttk.Entry(row, textvariable=self.target_var, width=4, justify='right', validate='key',
                                       validatecommand=t_check)
-        self.target_entry.pack(side='left')
+        self.target_entry.grid(row=0, column=1, sticky='w', padx=(0, px(6)))
         self.target_var.trace_add('write', lambda *_: self.target_changed())
+        tp_wrap = ttk.Frame(row, style='CardInner.TFrame')
+        tp_wrap.grid(row=0, column=2, sticky='ew')
         self.preset_btns = []
         self.preset_tips = []
-        for preset_key, val in score.TARGET_PRESETS:
-            btn = ttk.Button(row, text=t('preset_' + preset_key, score=val), style='Card.TButton',
+        for idx, (preset_key, val) in enumerate(score.TARGET_PRESETS):
+            tp_wrap.columnconfigure(idx, weight=1, uniform='tp')
+            btn = ttk.Button(tp_wrap, text=t('preset_' + preset_key, score=val), style='Card.TButton',
                              command=lambda v=val: self.set_target_preset(v))
-            btn.pack(side='left', padx=(px(4), 0))
+            btn.grid(row=0, column=idx, sticky='ew', padx=(0 if idx == 0 else px(4), 0))
             tip = Tip(btn, t('tip_preset_' + preset_key, score=val))
             self.preset_btns.append((btn, preset_key, val))
             self.preset_tips.append(tip)
         spd_row = ttk.Frame(t_body, style='CardInner.TFrame')
-        spd_row.pack(anchor='w', pady=(0, px(6)))
-        self._tr(ttk.Label(spd_row, style='Card.TLabel'), 'lbl_speed_target').pack(side='left', padx=(0, px(6)))
+        spd_row.pack(fill='x', pady=(0, px(6)))
+        spd_row.columnconfigure(2, weight=1)
+        self._tr(ttk.Label(spd_row, style='Card.TLabel', width=14), 'lbl_speed_target').grid(row=0, column=0, sticky='w', padx=(0, px(4)))
         spd_check = (self.root.register(lambda text: text == '' or (text.isdecimal() and len(text) <= 2)), '%P')
         self.speed_target_var = tk.StringVar(self.root)
-        self.speed_target_entry = ttk.Entry(spd_row, textvariable=self.speed_target_var, width=3, justify='right',
+        self.speed_target_entry = ttk.Entry(spd_row, textvariable=self.speed_target_var, width=4, justify='right',
                                             validate='key', validatecommand=spd_check)
-        self.speed_target_entry.pack(side='left')
+        self.speed_target_entry.grid(row=0, column=1, sticky='w', padx=(0, px(6)))
         self.speed_target_var.trace_add('write', lambda *_: self.target_changed())
-        self._tr(ttk.Label(spd_row, style='CardMuted.TLabel'), 'lbl_speed_hint').pack(side='left', padx=(px(8), 0))
+        sp_wrap = ttk.Frame(spd_row, style='CardInner.TFrame')
+        sp_wrap.grid(row=0, column=2, sticky='ew')
+        self.speed_preset_btns = []
+        self.speed_preset_tips = []
+        for idx, (preset_key, val) in enumerate(score.SPEED_PRESETS):
+            sp_wrap.columnconfigure(idx, weight=1, uniform='sp')
+            btn = ttk.Button(sp_wrap, text=t('spd_preset_' + preset_key, spd=val), style='Card.TButton',
+                             command=lambda v=val: self.set_speed_preset(v))
+            btn.grid(row=0, column=idx, sticky='ew', padx=(0 if idx == 0 else px(4), 0))
+            tip = Tip(btn, t('tip_spd_' + preset_key, spd=val))
+            self.speed_preset_btns.append((btn, preset_key, val))
+            self.speed_preset_tips.append(tip)
         legend = ttk.Frame(t_body, style='CardInner.TFrame')
-        legend.pack(anchor='w', pady=(px(2), 0))
-        self._tr(ttk.Label(legend, style='CardOk.TLabel'), 'legend_keep').pack(side='left', padx=(0, px(10)))
-        self._tr(ttk.Label(legend, style='CardWarn.TLabel'), 'legend_maybe').pack(side='left', padx=(0, px(10)))
-        self._tr(ttk.Label(legend, style='CardBad.TLabel'), 'legend_stop').pack(side='left')
+        legend.pack(fill='x', pady=(px(4), 0))
+        legend.columnconfigure((0, 1, 2), weight=1)
+        self.legend_lbls = [
+            ttk.Label(legend, style='CardOk.TLabel', text=t('legend_keep')),
+            ttk.Label(legend, style='CardWarn.TLabel', text=t('legend_maybe')),
+            ttk.Label(legend, style='CardBad.TLabel', text=t('legend_stop')),
+        ]
+        self.legend_lbls[0].grid(row=0, column=0, sticky='w')
+        self.legend_lbls[1].grid(row=0, column=1)
+        self.legend_lbls[2].grid(row=0, column=2, sticky='e')
         lang_row = ttk.Frame(t_body, style='CardInner.TFrame')
         self._tr(ttk.Label(lang_row, style='Card.TLabel'), 'lang_label').pack(side='left', padx=(0, px(8)))
         self.lang_box = self.combo(lang_row, list(i18n.LANGUAGES.values()), 12)
@@ -568,14 +1118,13 @@ class App:
         self.last_roll_lbl = ttk.Label(v_body, style='CardStrong.TLabel', justify='left', wraplength=wrap)
         self.role_lbl = ttk.Label(v_body, style='CardBody.TLabel', justify='left', wraplength=wrap)
         self.warn_label = ttk.Label(v_body, style='CardWarn.TLabel', justify='left', wraplength=wrap)
-        self.speed_alert_lbl = ttk.Label(v_body, style='Card.accent.Pill.TLabel', justify='left', wraplength=wrap)
+        self.speed_alert_lbl = ttk.Label(v_body, style='CardAccent.TLabel', justify='left', wraplength=wrap)
         self.mod_line = ttk.Label(v_body, style='CardBody.TLabel', justify='left', wraplength=wrap)
 
         # Block 3: Substat quality bars card.
         _, q_head, _, q_body = self.card(right, 'card_sub_quality', expand=True, pady=(0, px(CARD_GAP)))
-        self._tr(title_note(q_head), 'sub_qual_note')
+        self.sub_qual_note = title_note(q_head)
         self.sub_empty_lbl = ttk.Label(q_body, style='CardMuted.TLabel', justify='left', wraplength=wrap)
-        self.sub_no_sim_lbl = ttk.Label(q_body, style='CardMuted.TLabel', justify='left', wraplength=wrap)
         self.sub_rows_frame = ttk.Frame(q_body, style='CardInner.TFrame')
         self.sub_rows_frame.columnconfigure(0, minsize=px(148))
         self.sub_rows_frame.columnconfigure(1, minsize=px(48))
@@ -585,17 +1134,16 @@ class App:
         self.sub_bars = []
         bar_h = px(12)
         for i in range(ROWS):
-            self.sub_rows_frame.rowconfigure(i, weight=1)
             name_lbl = ttk.Label(self.sub_rows_frame, style='Card.TLabel', anchor='w')
-            name_lbl.grid(row=i, column=0, sticky='w', pady=px(4))
+            name_lbl.grid(row=i, column=0, sticky='w', pady=px(5))
             val_lbl = ttk.Label(self.sub_rows_frame, style='CardStrong.TLabel', anchor='e')
-            val_lbl.grid(row=i, column=1, sticky='e', padx=(px(4), px(6)), pady=px(4))
+            val_lbl.grid(row=i, column=1, sticky='e', padx=(px(4), px(6)), pady=px(5))
             rolls_lbl = ttk.Label(self.sub_rows_frame, style='CardMuted.TLabel', anchor='e')
-            rolls_lbl.grid(row=i, column=2, sticky='e', padx=(0, px(8)), pady=px(4))
+            rolls_lbl.grid(row=i, column=2, sticky='e', padx=(0, px(8)), pady=px(5))
             canvas = tk.Canvas(self.sub_rows_frame, width=px(88), height=bar_h, bd=0, highlightthickness=0)
-            canvas.grid(row=i, column=3, sticky='ew', pady=px(4))
+            canvas.grid(row=i, column=3, sticky='ew', pady=px(5))
             qual_lbl = ttk.Label(self.sub_rows_frame, style='CardMuted.TLabel', anchor='e')
-            qual_lbl.grid(row=i, column=4, sticky='e', padx=(px(8), 0), pady=px(4))
+            qual_lbl.grid(row=i, column=4, sticky='e', padx=(px(8), 0), pady=px(5))
             self.rows[i]['rolls'] = rolls_lbl
             self.rows[i]['qual'] = qual_lbl
             bar_info = {'name': name_lbl, 'val': val_lbl, 'rolls': rolls_lbl, 'canvas': canvas,
@@ -638,8 +1186,9 @@ class App:
                                                            t('help_bulk'), i18n.get_language()),
                                          i18n.get_language)
         self.bulk_help_btn.pack(side='left', padx=(px(INFO_GAP), 0))
-        self.bulk_clear_btn = self._tr(ttk.Button(head, style='Card.TButton', command=self.clear_bulk), 'btn_clear')
+        self.bulk_clear_btn = ttk.Button(head, style='ClearIcon.Card.TButton', command=self.clear_bulk, cursor='hand2')
         self.bulk_clear_btn.pack(side='right')
+        self.bulk_clear_tip = Tip(self.bulk_clear_btn, t('tip_bulk_clear'))
         controls = ttk.Frame(body, style='CardInner.TFrame')
         controls.pack(fill='x')
         self.bulk_read_btn = self._tr(ttk.Button(controls, style='Card.TButton', command=self.start_read), 'btn_read')
@@ -657,12 +1206,13 @@ class App:
                                   style='Check.TCheckbutton', command=self.on_bulk_levels_changed)
             chk.pack(side='left', padx=(0, px(10)))
             self.bulk_level_chks[lv] = chk
-        self.bulk_other_chk = self._tr(
-            ttk.Checkbutton(levels_row, variable=self.bulk_other_var,
-                            style='Check.TCheckbutton', command=self.on_bulk_levels_changed),
-            'bulk_other_levels')
-        self.bulk_other_chk.pack(side='left', padx=(0, px(4)))
-        self.bulk_other_tip = Tip(self.bulk_other_chk, t('tip_bulk_other'))
+        self.bulk_best_btn = self._tr(
+            ttk.Button(levels_row, style='Card.TButton', command=self.select_best_bulk_cell), 'btn_bulk_best')
+        self.bulk_best_btn.pack(side='right')
+        self.bulk_best_tip = Tip(self.bulk_best_btn, t('tip_bulk_best'))
+        self.bulk_best_btn.state(['disabled'])
+        self.bulk_summary_lbl = ttk.Label(body, style='CardMuted.TLabel', wraplength=px(BULK_GRID_W - 40))
+        self.bulk_summary_lbl.pack(anchor='w', pady=(px(2), 0))
         self.bulk_read_note = ttk.Label(body, style='CardMuted.TLabel', wraplength=px(BULK_GRID_W - 40))
         self.bulk_read_note.pack(anchor='w', pady=(px(2), px(6)))
         grid_wrap = ttk.Frame(body, style='CardInner.TFrame')
@@ -712,12 +1262,24 @@ class App:
             self.bulk_preset_tips.append((Tip(btn, t('tip_preset_' + preset_key, score=val)), preset_key, val))
         s_row = ttk.Frame(d_body, style='CardInner.TFrame')
         s_row.pack(fill='x', pady=(0, px(8)))
-        self._tr(ttk.Label(s_row, style='Card.TLabel'), 'lbl_speed_target').pack(side='left', padx=(0, px(6)))
+        self.bulk_speed_chase_switch = self._tr(
+            ttk.Checkbutton(s_row, style='Switch.TCheckbutton', variable=self.speed_chase_var,
+                            command=self.toggle_speed_chase), 'speed_chase_toggle')
+        self.bulk_speed_chase_switch.pack(side='left', padx=(0, px(8)))
+        self.bulk_speed_chase_tip = Tip(self.bulk_speed_chase_switch, t('tip_speed_chase'))
         self.bulk_speed_entry = ttk.Entry(s_row, textvariable=self.speed_target_var, width=3, justify='right',
                                           validate='key',
                                           validatecommand=(self.root.register(
                                               lambda text: text == '' or (text.isdecimal() and len(text) <= 2)), '%P'))
         self.bulk_speed_entry.pack(side='left')
+        self.bulk_speed_preset_btns = []
+        self.bulk_speed_preset_tips = []
+        for preset_key, val in score.SPEED_PRESETS:
+            btn = ttk.Button(s_row, text=str(val), style='Card.TButton',
+                             command=lambda v=val: self.set_speed_preset(v))
+            btn.pack(side='left', padx=(px(4), 0))
+            self.bulk_speed_preset_btns.append((btn, preset_key, val))
+            self.bulk_speed_preset_tips.append((Tip(btn, t('tip_spd_' + preset_key, spd=val)), preset_key, val))
         ttk.Separator(d_body).pack(fill='x', pady=(0, px(8)))
         self.bulk_empty = ttk.Label(d_body, style='CardBodyMuted.TLabel', justify='left', wraplength=wrap)
         self.bulk_detail_box = ttk.Frame(d_body, style='CardInner.TFrame')
@@ -743,7 +1305,7 @@ class App:
         self.bulk_sim_lbl = ttk.Label(self.bulk_detail_box, style='CardMuted.TLabel', justify='left', wraplength=wrap)
         self.bulk_role_lbl = ttk.Label(self.bulk_detail_box, style='CardBody.TLabel', justify='left', wraplength=wrap)
         self.bulk_warn_lbl = ttk.Label(self.bulk_detail_box, style='CardWarn.TLabel', justify='left', wraplength=wrap)
-        self.bulk_speed_alert_lbl = ttk.Label(self.bulk_detail_box, style='Card.accent.Pill.TLabel', justify='left', wraplength=wrap)
+        self.bulk_speed_alert_lbl = ttk.Label(self.bulk_detail_box, style='CardAccent.TLabel', justify='left', wraplength=wrap)
         self.bulk_mod_lbl = ttk.Label(self.bulk_detail_box, style='CardBody.TLabel', justify='left', wraplength=wrap)
         self.bulk_more = Expander(self.bulk_detail_box, self.skin, opened=False,
                                   on_toggle=lambda opened: self.bulk_more.label.configure(
@@ -758,6 +1320,91 @@ class App:
     def set_target_preset(self, value):
         self.target_var.set(str(value))
         self.recalc(user=True)
+
+    def set_speed_preset(self, value):
+        self.speed_target_var.set(str(value))
+        self.recalc(user=True)
+
+    def toggle_speed_chase(self):
+        self.cfg['speed_chase'] = bool(self.speed_chase_var.get())
+        self._sync_speed_controls()
+        self.recalc(user=True)
+
+    def _sync_speed_controls(self):
+        on = bool(self.cfg.get('speed_chase', True))
+        if hasattr(self, 'speed_chase_var'):
+            self.speed_chase_var.set(on)
+        if hasattr(self, 'speed_chase_switch'):
+            slide_switch(self.speed_chase_switch, on)
+        if hasattr(self, 'bulk_speed_chase_switch'):
+            slide_switch(self.bulk_speed_chase_switch, on)
+        st = '!disabled' if on else 'disabled'
+        for w in (getattr(self, 'speed_target_entry', None), getattr(self, 'bulk_speed_entry', None)):
+            if w is not None:
+                w.state([st])
+        for btn, _key, _val in getattr(self, 'speed_preset_btns', ()):
+            btn.state([st])
+        for btn, _key, _val in getattr(self, 'bulk_speed_preset_btns', ()):
+            btn.state([st])
+
+    def _get_set_icon(self, gear_set):
+        if not gear_set or gear_set not in score.SETS:
+            return None
+        size = self.skin.px(18)
+        key = (gear_set, size)
+        if key in self._set_icons:
+            return self._set_icons[key]
+        path = os.path.join(HERE, 'assets', 'sets', f'{gear_set}.png')
+        img = None
+        if os.path.isfile(path):
+            try:
+                import cv2
+                import numpy as np
+                raw = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+                if raw is not None and raw.ndim == 3:
+                    resized = cv2.resize(raw, (size, size), interpolation=cv2.INTER_AREA)
+                    ok, buf = cv2.imencode('.png', resized)
+                    if ok:
+                        img = tk.PhotoImage(master=self.root, data=buf.tobytes())
+            except Exception:
+                img = None
+        self._set_icons[key] = img
+        return img
+
+    def _get_slot_icon(self, slot_name):
+        slot_key = SLOT_KEY_OF.get(slot_name, slot_name)
+        if not slot_key or slot_key not in score.SLOTS:
+            return None
+        theme = self.cfg.get('theme', 'dark')
+        size = self.skin.px(18)
+        cache_key = (slot_key, theme, size)
+        if cache_key in self._slot_icons:
+            return self._slot_icons[cache_key]
+        path = os.path.join(HERE, 'assets', 'slots', f'{slot_key}.png')
+        img = None
+        if os.path.isfile(path):
+            try:
+                import cv2
+                import numpy as np
+                raw = cv2.imdecode(np.fromfile(path, np.uint8), cv2.IMREAD_UNCHANGED)
+                if raw is not None and raw.ndim == 3 and raw.shape[2] == 4:
+                    resized = cv2.resize(raw, (size, size), interpolation=cv2.INTER_AREA)
+                    if theme == 'light':
+                        hx = PALETTES['dark']['accent'].lstrip('#')
+                        tr, tg, tb = (int(hx[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+                        resized = resized.copy()
+                        bgr = resized[:, :, :3].astype(np.float32)
+                        bgr[:, :, 0] *= tb
+                        bgr[:, :, 1] *= tg
+                        bgr[:, :, 2] *= tr
+                        resized[:, :, :3] = np.clip(bgr, 0, 255).astype(np.uint8)
+                    ok, buf = cv2.imencode('.png', resized)
+                    if ok:
+                        img = tk.PhotoImage(master=self.root, data=buf.tobytes())
+            except Exception:
+                img = None
+        self._slot_icons[cache_key] = img
+        return img
 
     def default_read_key(self):
         if self.cfg.get('mode') == 'bulk':
@@ -782,6 +1429,8 @@ class App:
         mode = self.mode_var.get()
         if mode not in MODES or mode == self.cfg['mode']:
             return
+        self._auto_thumb[0] = None
+        self._auto_idle = 0
         self.show_mode(mode)
         if not self.read_job:
             self.read_key = self.default_read_key()
@@ -795,6 +1444,8 @@ class App:
             return
         self.cfg['source'] = source
         self.last_read = None
+        self._auto_thumb[0] = None
+        self._auto_idle = 0
         if not self.read_job:
             self.read_key = self.default_read_key()
             self.read_status()
@@ -802,15 +1453,18 @@ class App:
 
     def on_bulk_levels_changed(self):
         chosen = [lv for lv in score.SIM_LEVELS if self.bulk_level_vars[lv].get()]
-        other = bool(self.bulk_other_var.get())
-        if not chosen and not other:
+        if not chosen:
             chosen = [85]
             self.bulk_level_vars[85].set(True)
         self.cfg['bulk_levels'] = chosen
-        self.cfg['bulk_other_levels'] = other
         self.evaluate_bulk()
         self.render()
         self.save()
+
+    def select_best_bulk_cell(self):
+        idx = best_bulk_index(self.bulk_views)
+        if idx is not None:
+            self.select_bulk_cell(idx)
 
     def select_bulk_cell(self, index):
         if not 0 <= index < bulk.GRID_SLOTS:
@@ -828,14 +1482,14 @@ class App:
         if self.bulk_grid is None or self.bulk_selected is None:
             return
         cell = self.bulk_grid.cells[self.bulk_selected]
-        if cell is None:
+        view = self.bulk_views.get(self.bulk_selected)
+        if cell is None or (view and view.get('filtered')):
             return
         self.loading = True
         try:
             self.show_item(clean_item(cell.to_item()))
             self.exact_rolls = list(cell.rolls) if cell.rolls else None
             self.real_enhance = cell.enhance
-            self.real_shown = cell.shown
         finally:
             self.loading = False
         self.show_mode('single')
@@ -848,63 +1502,96 @@ class App:
         if self.bulk_grid is None:
             return
         allowed = set(self.cfg['bulk_levels'])
-        allow_other = bool(self.cfg.get('bulk_other_levels', True))
         target, target_spd = self.cfg['target_score'], self.cfg['target_speed']
+        speed_chase = self.cfg.get('speed_chase', True)
         for i, cell in enumerate(self.bulk_grid.cells):
             if cell is None:
                 continue
-            if not (cell.level in allowed or (cell.level not in score.SIM_LEVELS and allow_other)):
+            if cell.level not in allowed:
                 self.bulk_views[i] = {'filtered': True}
                 continue
-            self.bulk_views[i] = evaluate(cell.to_item(), target, target_spd,
-                                          exact_rolls=cell.rolls, real_enhance=cell.enhance, real_shown=cell.shown)
+            self.bulk_views[i] = evaluate(cell.to_item(), target, target_spd, speed_chase=speed_chase,
+                                          exact_rolls=cell.rolls, real_enhance=cell.enhance)
 
     def render_bulk(self):
         c = self.palette()
         px = self.skin.px
         cells = self.bulk_grid.cells if self.bulk_grid else (None,) * bulk.GRID_SLOTS
         num = numfmt.number
+        best_idx = best_bulk_index(self.bulk_views)
+        best_rank = bulk_slot_rank(self.bulk_views.get(best_idx)) if best_idx is not None else None
+        mark_best = best_idx if (best_rank is not None and best_rank[0] >= 2) else None
+        self.bulk_best_btn.state(['!disabled'] if best_idx is not None else ['disabled'])
+        if self.bulk_grid is None:
+            self.bulk_summary_lbl.configure(text='', style='CardMuted.TLabel')
+        else:
+            counts = bulk_summary_counts(self.bulk_views)
+            if counts['eligible'] == 0:
+                self.bulk_summary_lbl.configure(text=t('bulk_summary_none'), style='CardMuted.TLabel')
+            else:
+                self.bulk_summary_lbl.configure(text=t('bulk_summary', **counts), style='CardMuted.TLabel')
         for i, tile in enumerate(self.bulk_tiles):
             cell = cells[i]
             view = self.bulk_views.get(i)
             selected = self.bulk_selected == i
             border = c['accent'] if selected else c['card_line']
             bg = c['hover'] if selected else c['panel']
-            tile['outer'].configure(bg=bg, highlightbackground=border, highlightcolor=border)
-            tile['inner'].configure(bg=bg)
             if cell is None:
+                tile['outer'].configure(bg=bg, highlightbackground=border, highlightcolor=border)
+                tile['inner'].configure(bg=bg)
                 tile['top'].configure(text=f'#{i + 1}', bg=bg, fg=c['muted'])
                 tile['mid'].configure(text=NO_DATA, bg=bg, fg=c['muted'])
                 tile['bot'].configure(text=t('bulk_empty_slot'), bg=bg, fg=c['muted'])
                 continue
-            tile['top'].configure(text=f'Lv{cell.level} +{cell.enhance} · {cell.rarity}', bg=bg, fg=c['muted'])
             if view and view.get('filtered'):
+                tile['outer'].configure(bg=bg, highlightbackground=border, highlightcolor=border)
+                tile['inner'].configure(bg=bg)
+                tile['top'].configure(text=f'Lv{cell.level} +{cell.enhance} · {cell.rarity}', bg=bg, fg=c['muted'])
                 tile['mid'].configure(text=f'ES {num(cell.points)}', bg=bg, fg=c['disabled'])
                 tile['bot'].configure(text=t('bulk_filtered'), bg=bg, fg=c['disabled'])
                 continue
             if not view or view.get('state') != 'ok' or view.get('odd'):
+                tile['outer'].configure(bg=bg, highlightbackground=border, highlightcolor=border)
+                tile['inner'].configure(bg=bg)
+                tile['top'].configure(text=f'Lv{cell.level} +{cell.enhance} · {cell.rarity}', bg=bg, fg=c['muted'])
                 tile['mid'].configure(text=f'ES {num(cell.points)}', bg=bg, fg=c['warn'])
                 tile['bot'].configure(text=t('st_check'), bg=bg, fg=c['warn'])
                 continue
-            if view.get('no_sim_level'):
-                tile['mid'].configure(text=f'ES {num(cell.points)}', bg=bg, fg=c['fg'])
-                tile['bot'].configure(text=t('bulk_no_sim'), bg=bg, fg=c['muted'])
-                continue
+            is_speed = False
+            speed_role = 'accent'
+            is_top = False
             if 'sim' in view:
                 mid_text = f"{num(view['score'])} → {num(view['sim']['median'])}"
-                sp = view.get('speed_check')
-                if sp and sp.get('worth') and view.get('advice') == score.STOP:
-                    bot_text, role = t('bulk_cell_speed'), 'accent'
+                sc = view.get('speed_chase')
+                if sc and sc.get('status') == 'chase' and view.get('advice') != score.KEEP:
+                    bot_text = t('bulk_cell_speed_step', step=sc['next_step'])
+                    speed_role = 'warn' if sc['low_roll'] else 'accent'
+                    role = speed_role
+                    is_speed = True
                 elif 'advice' in view:
                     bot_text, role = t('bulk_cell_' + view['advice']), ADVICE[view['advice']]
+                    is_top = view['advice'] == score.KEEP
                 else:
                     bot_text, role = t('bulk_cell_no_target'), 'accent'
             else:
                 mid_text = f"{num(view['final'])}"
                 if 'verdict' in view:
                     bot_text, role = t('bulk_cell_' + view['verdict']), VERDICT[view['verdict']]
+                    is_top = view['verdict'] == 'great'
                 else:
                     bot_text, role = t('bulk_cell_no_target'), 'accent'
+            if not selected:
+                if is_top:
+                    bg = mix(c['ok'], c['panel'], 0.14)
+                    border = mix(c['ok'], c['card_line'], 0.55)
+                elif is_speed:
+                    bg = mix(c[speed_role], c['panel'], 0.14)
+                    border = mix(c[speed_role], c['card_line'], 0.55)
+            if i == mark_best:
+                bot_text = '★ ' + bot_text
+            tile['outer'].configure(bg=bg, highlightbackground=border, highlightcolor=border)
+            tile['inner'].configure(bg=bg)
+            tile['top'].configure(text=f'Lv{cell.level} +{cell.enhance} · {cell.rarity}', bg=bg, fg=c['muted'])
             tile['mid'].configure(text=mid_text, bg=bg, fg=c['fg'])
             tile['bot'].configure(text=bot_text, bg=bg, fg=c[role])
 
@@ -935,21 +1622,19 @@ class App:
 
         view = self.bulk_views.get(sel_cell.index)
         target = self.cfg['target_score']
+        if view and view.get('filtered'):
+            self.open_single_btn.state(['disabled'])
         self.bulk_kpi_frame.pack(fill='x', pady=(0, px(6)))
         if not view or view.get('filtered'):
             self.bulk_score_lbl.configure(text=num(sel_cell.points), style='ScoreTileMuted.TLabel')
             self.bulk_proj_cap.configure(text=t('tile_target'))
             self.bulk_proj_val.configure(text=NO_DATA, style='ScoreTileMuted.TLabel')
             self.bulk_advice_cap.configure(text=t('tile_rating'))
-            self.bulk_advice_lbl.configure(text=NO_DATA, style='Card.muted.Pill.TLabel')
+            self.bulk_advice_lbl.configure(text=t('bulk_filtered') if (view and view.get('filtered')) else NO_DATA,
+                                           style='Card.muted.Pill.TLabel')
             return
         self.bulk_score_lbl.configure(text=num(view['score']), style='ScoreTile.TLabel')
-        if view.get('no_sim_level'):
-            self.bulk_proj_cap.configure(text=t('tile_at15'))
-            self.bulk_proj_val.configure(text=NO_DATA, style='ScoreTileMuted.TLabel')
-            self.bulk_advice_cap.configure(text=t('tile_rating'))
-            self.bulk_advice_lbl.configure(text=t('bulk_no_sim'), style='Card.muted.Pill.TLabel')
-        elif view.get('odd'):
+        if view.get('odd'):
             self.bulk_proj_cap.configure(text=t('tile_at15'))
             self.bulk_proj_val.configure(text=NO_DATA, style='ScoreTileMuted.TLabel')
             self.bulk_advice_cap.configure(text=t('tile_rating'))
@@ -959,10 +1644,17 @@ class App:
             self.bulk_proj_cap.configure(text=t('tile_at15_reforged' if sim['reforged'] else 'tile_at15'))
             self.bulk_proj_val.configure(text=num(sim['median']), style='ScoreTile.TLabel')
             if 'advice' in view:
-                color = ADVICE[view['advice']]
-                self.bulk_advice_cap.configure(text=t('tile_hit', target=num(target)))
-                self.bulk_advice_lbl.configure(text=f"{view['pct']} · {t('adv_' + view['advice'])}",
-                                               style=f'Card.{color}.Pill.TLabel')
+                sc = view.get('speed_chase')
+                if sc and sc.get('status') == 'chase' and view['advice'] in (score.STOP, score.MAYBE):
+                    color = 'warn' if sc['low_roll'] else 'accent'
+                    self.bulk_advice_cap.configure(text=t('tile_hit', target=num(target)))
+                    self.bulk_advice_lbl.configure(text=t('adv_speed_chase', step=sc['next_step']),
+                                                   style=f'Card.{color}.Pill.TLabel')
+                else:
+                    color = ADVICE[view['advice']]
+                    self.bulk_advice_cap.configure(text=t('tile_hit', target=num(target)))
+                    self.bulk_advice_lbl.configure(text=f"{view['pct']} · {t('adv_' + view['advice'])}",
+                                                   style=f'Card.{color}.Pill.TLabel')
             else:
                 self.bulk_advice_cap.configure(text=t('tile_target'))
                 self.bulk_advice_lbl.configure(text=t('tile_set_target'), style='Card.muted.Pill.TLabel')
@@ -980,10 +1672,7 @@ class App:
         if 'reforged' in view:
             self.bulk_reforge_lbl.configure(text=t('after_reforge', score=num(view['reforged'])))
             self.bulk_reforge_lbl.pack(anchor='w', pady=(0, px(2)))
-        if view.get('no_sim_level'):
-            self.bulk_sim_lbl.configure(text=t('no_sim_level'))
-            self.bulk_sim_lbl.pack(anchor='w', pady=(0, px(4)))
-        elif 'sim' in view:
+        if 'sim' in view:
             sim = view['sim']
             self.bulk_sim_lbl.configure(text=t('tile_range', p10=num(sim['p10']), p90=num(sim['p90'])))
             self.bulk_sim_lbl.pack(anchor='w', pady=(0, px(4)))
@@ -1029,13 +1718,10 @@ class App:
                          for nk, np_ in notes]
                 self.bulk_warn_lbl.configure(text='\n'.join(lines))
                 self.bulk_warn_lbl.pack(anchor='w', pady=(px(3), 0))
-        if 'speed_check' in view:
-            sp = view['speed_check']
-            try_spd = sp['worth'] and view.get('advice') == score.STOP
-            if try_spd:
-                self.bulk_speed_alert_lbl.configure(
-                    text=t('speed_try_note', pct=sp['pct'], target=num(sp['target']), max_spd=num(sp['max_speed'])))
-                self.bulk_speed_alert_lbl.pack(anchor='w', pady=(px(4), 0))
+        if 'speed_chase' in view:
+            sc_text, sc_style = format_speed_chase(view['speed_chase'], view.get('advice'), num)
+            self.bulk_speed_alert_lbl.configure(text=sc_text, style=sc_style)
+            self.bulk_speed_alert_lbl.pack(anchor='w', pady=(px(4), 0))
         if 'mod_suggestion' in view:
             ms = view['mod_suggestion']
             self.bulk_mod_lbl.configure(text=t('mod_suggest', old=score.NAMES[ms['old_stat']], rolls=ms['rolls'],
@@ -1069,33 +1755,41 @@ class App:
         cv.configure(bg=c['card'])
         cv.delete('all')
         if not info.get('show'):
+            info['img'] = None
             return
         w = cv.winfo_width()
         h = cv.winfo_height()
         if w < 12 or h < 4:
             return
-        r = h // 2
         track = mix(c['card'], c['border'], 0.45)
         fill = c[info.get('role', 'muted')]
-        cv.create_line(r, r, max(r, w - r), r, width=h, capstyle='round', fill=track)
         ratio = max(0.0, min(1.0, info.get('ratio', 0.0)))
-        if ratio > 0:
-            fx = max(r, round(r + (w - 2 * r) * ratio))
-            cv.create_line(r, r, fx, r, width=h, capstyle='round', fill=fill)
+        key = (w, h, int(round(ratio * 200)), c['card'], track, fill)
+        img = self._bar_imgs.get(key)
+        if img is None:
+            img = _render_qual_bar(self.root, w, h, ratio, c['card'], track, fill)
+            if len(self._bar_imgs) > 64:
+                self._bar_imgs.clear()
+            self._bar_imgs[key] = img
+        if img is not None:
+            info['img'] = img
+            cv.create_image(0, 0, anchor='nw', image=img)
 
     def apply_theme(self):
         c, s = self.palette(), self.style
+        self._bar_imgs.clear()
         s.theme_use('clam')
         self.skin.apply(c)
         apply_base_styles(s, c, FONT)
         font = self.skin.font
-        s.configure('CardBody.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT, -13)))
-        s.configure('CardBodyMuted.TLabel', background=c['card'], foreground=c['muted'], font=font((FONT, -13)))
+        s.configure('CardBody.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT, -12)))
+        s.configure('CardBodyMuted.TLabel', background=c['card'], foreground=c['muted'], font=font((FONT, -12)))
         s.configure('CardStrong.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -12)))
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=font((FONT, -12)))
         s.configure('CardOk.TLabel', background=c['card'], foreground=c['ok'], font=font((FONT, -12)))
         s.configure('CardWarn.TLabel', background=c['card'], foreground=c['warn'], font=font((FONT, -12)))
         s.configure('CardBad.TLabel', background=c['card'], foreground=c['bad'], font=font((FONT, -12)))
+        s.configure('CardAccent.TLabel', background=c['card'], foreground=c['accent'], font=font((FONT, -12)))
         s.configure('Link.TLabel', background=c['card'], foreground=c['accent'], font=font((FONT + ' Semibold', -12)))
         s.configure('Big.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -15)))
         s.configure('ScoreTile.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -22)))
@@ -1109,13 +1803,54 @@ class App:
         for key in Skin.PILLS + ('fg',):
             s.configure(f'Card.{key}.Pill.TLabel', background=c['card'], foreground=c[key], padding=0,
                         font=font((FONT + ' Semibold', -13)))
-        s.configure('TCombobox', foreground=c['fg'], padding=(6, 1))
+        s.configure('TCombobox', foreground=c['fg'], padding=(6, 2, 6, 3))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.map('Unset.Card.TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['muted'])])
         s.layout('Bad.Card.TCombobox', [('Bad.Round.field', {'sticky': 'nswe', 'children': [
             ('Chevron.arrow', {'side': 'right', 'sticky': ''}),
             ('Combobox.padding', {'sticky': 'nswe', 'children': [('Combobox.textarea', {'sticky': 'nswe'})]})]})])
+        px = self.skin.px
+        for prefix, field_el, fg_col in (('', 'Round.field', c['fg']),
+                                         ('Unset.', 'Round.field', c['muted']),
+                                         ('Bad.', 'Bad.Round.field', c['fg'])):
+            st_name = f'{prefix}Picker.TButton'
+            s.layout(st_name, [(field_el, {'sticky': 'nswe', 'children': [
+                ('Chevron.arrow', {'side': 'right', 'sticky': ''}),
+                ('Button.padding', {'sticky': 'nswe', 'children': [
+                    ('Button.label', {'sticky': 'w'})]})]})])
+            s.configure(st_name, background=c['panel'], foreground=fg_col,
+                        font=font((FONT, -12)), padding=(px(6), px(1), px(4), px(1)))
+            s.map(st_name, foreground=[('disabled', c['disabled']), ('active', fg_col)])
+        s.configure('Bad.SegTrack.TFrame', background=c['bad'], relief='flat', borderwidth=1)
+        ro_bg = mix(c['bg'], c['card'], 0.5)
+        s.layout('ReadonlyField.TLabel', [('Round.field', {'sticky': 'nswe', 'children': [
+            ('Label.padding', {'sticky': 'nswe', 'children': [('Label.label', {'sticky': 'nswe'})]})]})])
+        s.configure('ReadonlyField.TLabel', background=ro_bg, foreground=c['fg'],
+                    font=font((FONT + ' Semibold', -12)), padding=(px(6), 2, px(6), 3))
+        s.map('ReadonlyField.TLabel', foreground=[('disabled', c['fg'])])
+        rare_fg = mix(c['accent'], c['ok'], 0.45)
+        for st_name, fg in (('Epic.Seg.TRadiobutton', c['bad']),
+                            ('Heroic.Seg.TRadiobutton', c['accent']),
+                            ('Rare.Seg.TRadiobutton', rare_fg)):
+            s.layout(st_name, s.layout('Seg.TRadiobutton'))
+            s.configure(st_name, background=c['panel'], foreground=fg, font=font((FONT + ' Semibold', -12)),
+                        padding=(px(6), px(3)))
+            s.map(st_name, foreground=[('disabled', c['disabled']), ('selected', fg), ('active', fg)])
+        s.layout('Active.Card.TButton', s.layout('Card.TButton'))
+        s.configure('Active.Card.TButton', background=c['hover'], foreground=c['accent'],
+                    font=font((FONT + ' Semibold', -12)), padding=(px(6), px(3)))
+        s.map('Active.Card.TButton', foreground=[('disabled', c['disabled']), ('active', c['accent'])])
+        s.layout('ClearIcon.Card.TButton', s.layout('Card.TButton'))
+        s.configure('ClearIcon.Card.TButton', background=c['card'], padding=(px(7), px(1)))
+        clr_size = px(20)
+        clr_img = _broom_icon(self.root, clr_size, c['fg'])
+        clr_hover = _broom_icon(self.root, clr_size, c['accent'])
+        self._clear_icons = (clr_img, clr_hover)
+        if clr_img is not None and clr_hover is not None:
+            for btn in (getattr(self, 'clear_btn', None), getattr(self, 'bulk_clear_btn', None)):
+                if btn is not None:
+                    btn.configure(image=(clr_img, 'active', clr_hover))
         s.configure('TSeparator', background=mix(c['card'], c['border'], 0.6))
         self.root.configure(bg=c['bg'])
         for box in self.boxes:
@@ -1126,6 +1861,11 @@ class App:
         if hasattr(self, 'bulk_more'):
             self.bulk_more.show()
         self.apply_topmost()
+        self._sync_speed_controls()
+        if hasattr(self, 'slot_box') and isinstance(self.slot_box, _IconPicker):
+            self.slot_box.refresh_icon()
+        if hasattr(self, 'set_box') and isinstance(self.set_box, _IconPicker):
+            self.set_box.refresh_icon()
         self.render()
         dark_title_bar(self.root, self.cfg['theme'] == 'dark')
         if self.hub:
@@ -1180,15 +1920,24 @@ class App:
         for key in ('pin', 'theme'):
             self.icons.tips[key].text = self.bar_tip(key)
         self.clear_tip.text = t('tip_clear')
+        self.bulk_clear_tip.text = t('tip_bulk_clear')
+        self.main_value_tip.text = t('tip_main_value')
         self.auto_tip.text = t('tip_auto_read')
         self.bulk_auto_tip.text = t('tip_auto_read')
+        self.speed_chase_tip.text = t('tip_speed_chase')
+        self.bulk_speed_chase_tip.text = t('tip_speed_chase')
         self.mod_tip.text = t('tip_mod')
         self.open_single_tip.text = t('tip_open_single')
-        self.bulk_other_tip.text = t('tip_bulk_other')
+        self.bulk_best_tip.text = t('tip_bulk_best')
         self.bulk_more.label.configure(text=t('bulk_more_hide' if self.bulk_more.opened else 'bulk_more'))
         for (btn, preset_key, val), tip in zip(self.preset_btns, self.preset_tips):
             btn.configure(text=t('preset_' + preset_key, score=val))
             tip.text = t('tip_preset_' + preset_key, score=val)
+        for (btn, preset_key, val), tip in zip(self.speed_preset_btns, self.speed_preset_tips):
+            btn.configure(text=t('spd_preset_' + preset_key, spd=val))
+            tip.text = t('tip_spd_' + preset_key, spd=val)
+        for tip, preset_key, val in self.bulk_speed_preset_tips:
+            tip.text = t('tip_spd_' + preset_key, spd=val)
         for tip, preset_key, val in self.bulk_preset_tips:
             tip.text = t('tip_preset_' + preset_key, score=val)
         self.render()
@@ -1211,6 +1960,8 @@ class App:
         if hasattr(self, 'bulk_switch'):
             slide_switch(self.bulk_switch, self.auto.get())
         if self.auto.get():
+            self._auto_thumb[0] = None
+            self._auto_idle = 0
             self.start_read()
         else:
             self.stop_read()
@@ -1224,19 +1975,25 @@ class App:
         if self.read_job:
             self.root.after_cancel(self.read_job)
         self.read_job = self.last_read = None
+        self._auto_thumb[0] = None
+        self._auto_idle = 0
         self.read_btn.state(['!disabled'])
         if hasattr(self, 'bulk_read_btn'):
             self.bulk_read_btn.state(['!disabled'])
         self.read_key = self.default_read_key()
         self.read_status()
 
-    def capture_item(self):
+    def capture_item(self, *, auto=False):
         source = self.cfg.get('source', 'steam')
         mode = self.cfg.get('mode', 'single')
         window = gamewin.open_source(source)
         try:
-            pair = inventory.capture_pair(window, min_width=960, small_key='read_small')
+            pair = inventory.capture_pair(window, min_width=960, small_key='read_small',
+                                          prev_thumb=self._auto_thumb if auto else None)
+            if pair == inventory.UNCHANGED:
+                return inventory.UNCHANGED
             if isinstance(pair, str):
+                self._auto_thumb[0] = None
                 return pair
             first, second = pair
             if self.reader is None:
@@ -1285,7 +2042,8 @@ class App:
         self.read_btn.state(['disabled'])
         if hasattr(self, 'bulk_read_btn'):
             self.bulk_read_btn.state(['disabled'])
-        if not self.auto.get() or self.read_key == self.default_read_key():
+        is_auto = bool(self.auto.get())
+        if not is_auto or self.read_key == self.default_read_key():
             self.read_key = 'reading'
             self.read_status()
         record = usage_stats.for_run('gear-check')
@@ -1294,7 +2052,7 @@ class App:
 
         def work():
             try:
-                result.append(self.capture_item())
+                result.append(self.capture_item(auto=is_auto))
             except Exception as exc:
                 result.append(exc)
 
@@ -1303,16 +2061,25 @@ class App:
                 self.read_job = self.root.after(50, finish)
                 return
             self.read_job = None
-            self.read_btn.state(['!disabled'])
-            if hasattr(self, 'bulk_read_btn'):
-                self.bulk_read_btn.state(['!disabled'])
+            if not self.auto.get():
+                self.read_btn.state(['!disabled'])
+                if hasattr(self, 'bulk_read_btn'):
+                    self.bulk_read_btn.state(['!disabled'])
             value = result[0]
             if isinstance(value, Exception):
                 self.stop_read()
                 raise value
-            self.apply_read(value, record, platform=source)
+            if value == inventory.UNCHANGED:
+                self._auto_idle += 1
+            else:
+                if is_auto and isinstance(value, str):
+                    self._auto_idle += 1
+                else:
+                    self._auto_idle = 0
+                self.apply_read(value, record, platform=source)
             if self.auto.get():
-                self.read_job = self.root.after(800, self.start_read)
+                delay = AUTO_POLL_IDLE_MS if self._auto_idle >= AUTO_IDLE_AFTER else AUTO_POLL_ACTIVE_MS
+                self.read_job = self.root.after(delay, self.start_read)
 
         self.read_thread = threading.Thread(target=work, daemon=True)
         self.read_thread.start()
@@ -1327,11 +2094,15 @@ class App:
         elif isinstance(value, bulk.BulkGrid):
             if value != self.last_read or not self.auto.get():
                 self.bulk_grid = value
-                first_filled = next((i for i, cell in enumerate(value.cells) if cell is not None), None)
-                if self.bulk_selected is None or value.cells[self.bulk_selected] is None:
-                    self.bulk_selected = first_filled
                 self.show_mode('bulk')
                 self.evaluate_bulk()
+                first_filled = next((i for i, cell in enumerate(value.cells) if cell is not None), None)
+                best = best_bulk_index(self.bulk_views)
+                prev_view = self.bulk_views.get(self.bulk_selected) if self.bulk_selected is not None else None
+                prev_invalid = (self.bulk_selected is None or value.cells[self.bulk_selected] is None
+                                or (prev_view and prev_view.get('filtered')))
+                if prev_invalid or value != self.last_read:
+                    self.bulk_selected = best if best is not None else first_filled
                 self.last_read = value
                 self.read_key = 'read_ok_bulk'
                 self.render()
@@ -1361,13 +2132,11 @@ class App:
                     self.show_item(clean_item(value.to_item()))
                     self.exact_rolls = list(value.rolls)
                     self.real_enhance = value.enhance
-                    self.real_shown = value.shown
                 else:
                     self.show_item(clean_item(dict(value._asdict(), set=value.gear_set,
                                                    subs=[dict(stat=s, value=v) for s, v in value.subs])))
                     self.exact_rolls = None
                     self.real_enhance = None
-                    self.real_shown = value.shown
             finally:
                 self.loading = False
             self.show_mode('single')
@@ -1424,12 +2193,11 @@ class App:
             self.enhance_box.set(f'+{score.MAX_ENHANCE}')
             self.enhance_box.state(['disabled'])
         else:
-            self.enhance_box.state(['!disabled', 'readonly'])
+            self.enhance_box.state(['!disabled'])
 
     def clear(self):
         self.exact_rolls = None
         self.real_enhance = None
-        self.real_shown = None
         self.last_roll = None
         self._prev_read_item = None
         item = dict(self.read_item(), enhance=0, slot=None, set=None, main=None, mod=None, subs=EMPTY_ITEM['subs'])
@@ -1441,7 +2209,6 @@ class App:
             return
         self.exact_rolls = None
         self.real_enhance = None
-        self.real_shown = None
         self.last_roll = None
         self._prev_read_item = None
         if self.read_job or self.read_key != self.default_read_key():
@@ -1466,8 +2233,8 @@ class App:
         self.cfg['target_score'] = self.read_target()
         self.cfg['target_speed'] = self.read_speed_target()
         self.view = evaluate(self.cfg['item'], self.cfg['target_score'], self.cfg['target_speed'],
-                             exact_rolls=self.exact_rolls, real_enhance=self.real_enhance,
-                             real_shown=self.real_shown)
+                             speed_chase=self.cfg.get('speed_chase', True),
+                             exact_rolls=self.exact_rolls, real_enhance=self.real_enhance)
         self.evaluate_bulk()
         self.render()
         self.save()
@@ -1561,11 +2328,36 @@ class App:
         px = self.skin.px
         item = self.cfg['item']
         marks = v.get('marks', ())
-        for key, box in (('rarity', self.rarity_box), ('enhance', self.enhance_box), ('slot', self.slot_box),
-                         ('main', self.main_box)):
+        for key, box in (('rarity', self.rarity_box), ('enhance', self.enhance_box)):
+            box.configure(style='Bad.SegTrack.TFrame' if key in marks else 'SegTrack.TFrame')
+        for key, box in (('slot', self.slot_box), ('main', self.main_box)):
             unset = (key == 'main' and box.get() not in KEY_OF) or (key == 'slot' and box.get() not in SLOT_KEY_OF)
             box.configure(style='Bad.Card.TCombobox' if key in marks else 'Unset.Card.TCombobox' if unset else 'Card.TCombobox')
-        self.set_box.configure(style='Card.TCombobox' if self.set_box.get() in score.SETS else 'Unset.Card.TCombobox')
+        cur_set = self.set_box.get()
+        self.set_box.configure(style='Card.TCombobox' if cur_set in score.SETS else 'Unset.Card.TCombobox')
+        target_val, spd_val = self.cfg['target_score'], self.cfg['target_speed']
+        chase_on = self.cfg.get('speed_chase', True)
+        for btn, _key, val in self.preset_btns:
+            btn.configure(style='Active.Card.TButton' if target_val == val else 'Card.TButton')
+        for btn, _key, val in self.speed_preset_btns:
+            btn.configure(style='Active.Card.TButton' if (chase_on and spd_val == val) else 'Card.TButton')
+        for btn, _key, val in getattr(self, 'bulk_speed_preset_btns', ()):
+            btn.configure(style='Active.Card.TButton' if (chase_on and spd_val == val) else 'Card.TButton')
+        if v.get('state') == 'ok' and not v.get('odd') and 'sim' not in v and target_val is not None:
+            great = numfmt.number(target_val + GREAT_MARGIN)
+            tgt = numfmt.number(target_val)
+            self.legend_lbls[0].configure(text=t('legend_great', great=great), style='CardOk.TLabel')
+            self.legend_lbls[1].configure(text=t('legend_good', target=tgt), style='Card.TLabel')
+            self.legend_lbls[2].configure(text=t('legend_weak', target=tgt), style='CardBad.TLabel')
+        else:
+            self.legend_lbls[0].configure(text=t('legend_keep'), style='CardOk.TLabel')
+            self.legend_lbls[1].configure(text=t('legend_maybe'), style='CardWarn.TLabel')
+            self.legend_lbls[2].configure(text=t('legend_stop'), style='CardBad.TLabel')
+        eff_hdr = v.get('efficiency')
+        if v.get('state') == 'ok' and not v.get('odd') and eff_hdr is not None:
+            self.sub_qual_note.configure(text=t('sub_qual_eff', eff=round(eff_hdr)))
+        else:
+            self.sub_qual_note.configure(text=t('sub_qual_note'))
         shown = v.get('main_shown')
         self.main_value.configure(text='' if not shown else numfmt.number(shown[1]) + ('%' if shown[0] in score.PERCENT else ''))
         quals = v.get('qualities') or {}
@@ -1580,10 +2372,14 @@ class App:
             for box in self.boxes:
                 if box is not self.lang_box:
                     box.configure(style='Bad.Card.TCombobox')
+            for box in (self.slot_box, self.set_box):
+                box.configure(style='Bad.Card.TCombobox')
+            for box in (self.level_box, self.rarity_box, self.enhance_box):
+                box.configure(style='Bad.SegTrack.TFrame')
             for row in self.rows:
                 row['entry'].configure(style='Bad.TEntry')
         else:
-            self.level_box.configure(style='Card.TCombobox')
+            self.level_box.configure(style='SegTrack.TFrame')
 
         # Hint line under substats: only shown when actionable (missing, bad, odd, or Lv90).
         hint, warn = v['hint'], v['state'] == 'bad' or v.get('odd')
@@ -1599,7 +2395,7 @@ class App:
         for widget in (self.advice, self.empty, self.check, self.last_roll_lbl, self.role_lbl,
                        self.warn_label, self.speed_alert_lbl, self.mod_line):
             widget.pack_forget()
-        for widget in (self.sub_empty_lbl, self.sub_no_sim_lbl, self.sub_rows_frame):
+        for widget in (self.sub_empty_lbl, self.sub_rows_frame):
             widget.pack_forget()
         for widget in (self.more_empty_lbl, self.fribbels_label, self.speed_line, self.plan_note, self.mod_preview_frame):
             widget.pack_forget()
@@ -1644,7 +2440,7 @@ class App:
         # Populate Substat quality bars when valid.
         filled = [(i, r['stat'], r['value']) for i, r in enumerate(item['subs']) if r['stat'] and r['value']]
         if not v.get('odd') and filled:
-            self.sub_rows_frame.pack(fill='both', expand=True)
+            self.sub_rows_frame.pack(fill='x', pady=(px(4), 0))
             for row_i, stat, val in filled:
                 info = self.sub_bars[row_i]
                 unit = '%' if stat in score.PERCENT else ''
@@ -1674,9 +2470,6 @@ class App:
                 info['canvas'].grid()
                 info['qual'].grid()
                 self._draw_qual_bar(info)
-            if v.get('no_sim_level'):
-                self.sub_no_sim_lbl.configure(text=t('no_sim_level'))
-                self.sub_no_sim_lbl.pack(anchor='w', pady=(px(4), 0))
         else:
             self.sub_empty_lbl.configure(text=t('check_first' if v.get('odd') else 'sub_qual_empty'))
             self.sub_empty_lbl.pack(anchor='w')
@@ -1687,19 +2480,6 @@ class App:
             self.score_sub.configure(text=t('tile_after_reforge', score=num(v['reforged'])), style='CardOk.TLabel')
         else:
             self.score_sub.configure(text=f"Lv{v['level']} · {item['rarity']} +{v['enhance']}", style='CardMuted.TLabel')
-
-        # Handle non-sim levels and odd items.
-        if v.get('no_sim_level'):
-            self.proj_cap.configure(text=t('tile_at15'))
-            self.proj_val.configure(text=NO_DATA, style='ScoreTileMuted.TLabel')
-            self.proj_sub.configure(text=t('tile_no_sim'), style='CardMuted.TLabel')
-            self.verdict_cap.configure(text=t('tile_target'))
-            self.verdict_val.configure(text=NO_DATA, style='ScoreTileMuted.TLabel')
-            self.verdict_sub.configure(text=NO_DATA, style='CardMuted.TLabel')
-            self._pack_verdict_details(v, num)
-            self.fribbels_label.configure(text=t('details_fribbels_only', frib=num(v['fribbels'])))
-            self.fribbels_label.pack(anchor='w')
-            return self.show_status('muted', t('st_score', score=num(v['score'])))
 
         if v['odd']:
             self.proj_cap.configure(text=t('tile_at15'))
@@ -1723,12 +2503,19 @@ class App:
             self.proj_sub.configure(text=t('tile_range', p10=num(sim['p10']), p90=num(sim['p90'])),
                                     style='CardMuted.TLabel')
             if target is not None and 'advice' in v:
-                color = ADVICE[v['advice']]
+                sc = v.get('speed_chase')
+                if sc and sc.get('status') == 'chase' and v['advice'] in (score.STOP, score.MAYBE):
+                    color = 'warn' if sc['low_roll'] else 'accent'
+                    lbl_style = 'CardWarn.TLabel' if sc['low_roll'] else 'CardAccent.TLabel'
+                    adv_text = t('adv_speed_chase', step=sc['next_step'])
+                else:
+                    color = ADVICE[v['advice']]
+                    lbl_style = 'CardOk.TLabel' if color == 'ok' else 'CardWarn.TLabel' if color == 'warn' else 'CardBad.TLabel'
+                    adv_text = t('adv_' + v['advice'])
                 self.verdict_cap.configure(text=t('tile_hit', target=num(target)))
                 self.verdict_val.configure(text=v['pct'], style=f'ScoreTile.{color}.TLabel')
-                lbl_style = 'CardOk.TLabel' if color == 'ok' else 'CardWarn.TLabel' if color == 'warn' else 'CardBad.TLabel'
-                self.verdict_sub.configure(text=t('adv_' + v['advice']), style=lbl_style)
-                self.advice.configure(text=t('adv_' + v['advice']), style=f'Card.{color}.Pill.TLabel')
+                self.verdict_sub.configure(text=adv_text, style=lbl_style)
+                self.advice.configure(text=adv_text, style=f'Card.{color}.Pill.TLabel')
                 self.advice.pack(side='right')
             else:
                 self.verdict_cap.configure(text=t('tile_target'))
@@ -1758,12 +2545,10 @@ class App:
 
         # Quick verdict body.
         self._pack_verdict_details(v, num)
-        if 'speed_check' in v:
-            sp = v['speed_check']
-            if sp['worth'] and v.get('advice') == score.STOP:
-                self.speed_alert_lbl.configure(
-                    text=t('speed_try_note', pct=sp['pct'], target=num(sp['target']), max_spd=num(sp['max_speed'])))
-                self.speed_alert_lbl.pack(anchor='w', pady=(px(4), 0))
+        if 'speed_chase' in v:
+            sc_text, sc_style = format_speed_chase(v['speed_chase'], v.get('advice'), num)
+            self.speed_alert_lbl.configure(text=sc_text, style=sc_style)
+            self.speed_alert_lbl.pack(anchor='w', pady=(px(3), 0))
         if 'mod_suggestion' in v:
             ms = v['mod_suggestion']
             self.mod_line.configure(text=t('mod_suggest', old=score.NAMES[ms['old_stat']], rolls=ms['rolls'],
@@ -1799,7 +2584,7 @@ class App:
             lr_unit = '%' if lr['stat'] in score.PERCENT else ''
             lr_key = 'last_roll_new' if lr.get('added') else 'last_roll_line'
             lr_style = ('CardOk.TLabel' if lr['tier'] in ('max', 'high')
-                        else 'CardWarn.TLabel' if lr['tier'] in ('min', 'low') else 'CardStrong.TLabel')
+                        else 'CardWarn.TLabel' if lr['tier'] in ('min', 'low') else 'CardBody.TLabel')
             self.last_roll_lbl.configure(
                 text=t(lr_key, stat=score.NAMES[lr['stat']], delta=num(lr['delta']),
                        lo=num(lr['lo']), hi=num(lr['hi']), unit=lr_unit, tier=t('tier_' + lr['tier'])),
@@ -1817,7 +2602,7 @@ class App:
                 lines = [t(nk, **(dict(np_, arch=t('arch_' + np_['arch'])) if 'arch' in np_ else np_))
                          for nk, np_ in notes]
                 self.warn_label.configure(text='\n'.join(lines))
-                self.warn_label.pack(anchor='w', pady=(px(4), 0))
+                self.warn_label.pack(anchor='w', pady=(px(3), 0))
 
     def show_status(self, color, text):
         self.pill.configure(text='● ' + text, style=f'{color}.Pill.TLabel')
@@ -1842,6 +2627,7 @@ class App:
                   'mode': cfg.get('mode', 'single'),
                   'bulk_levels': ','.join(str(lv) for lv in cfg.get('bulk_levels', score.SIM_LEVELS)),
                   'target': 'none' if cfg['target_score'] is None else cfg['target_score'],
+                  'speed_chase': cfg.get('speed_chase', True),
                   'target_speed': 'none' if cfg['target_speed'] is None else cfg['target_speed'],
                   'level': item['level'], 'rarity': item['rarity'], 'enhance': item['enhance'],
                   'slot': item.get('slot') or 'none', 'set': item.get('set') or 'none',

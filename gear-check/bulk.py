@@ -16,7 +16,7 @@ GRID_ROWS = 4
 GRID_COLS = 4
 GRID_SLOTS = GRID_ROWS * GRID_COLS
 BULK_MIN_W = 1280
-ENHANCE_MIN_W = 1280
+ENHANCE_MIN_W = 960
 UNIT_DIGIT_LEVEL = {'5': 85, '8': 88, '0': 90}
 BULK_MODEL = Path(__file__).with_name('bulk.npz')
 ENHANCE_MODEL = Path(__file__).with_name('enhance.npz')
@@ -74,6 +74,31 @@ def white_ink(bgr, thr=185):
     return np.where(lo > thr, lo, 0).astype(np.uint8)
 
 
+def _badge_pill_ink(patch, *, thr, min_orange, ksize):
+    """Mask white '+N' ink to the interior of the orange enhancement pill to avoid item-icon bleed."""
+    bb = patch[:, :, 0].astype(np.int16)
+    br = patch[:, :, 2].astype(np.int16)
+    orange = ((br > 175) & (br - bb > 90)).astype(np.uint8)
+    if int(orange.sum()) <= min_orange:
+        return None
+    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (ksize, ksize))
+    pill = cv2.morphologyEx(orange, cv2.MORPH_CLOSE, k)
+    return np.where(pill > 0, white_ink(patch, thr=thr), 0).astype(np.uint8)
+
+
+def _read_grey_roll(digit_reader, n_mask):
+    """Read grey trailing '(k)' roll count on reopened enhanced items when no orange highlight is shown."""
+    spans = [(a, b) for a, b in char_spans(n_mask, thr=75) if b - a >= 2]
+    if len(spans) < 4 or spans[-3][0] - spans[-4][1] < 5:
+        return 1
+    c0 = digit_reader.read_char(n_mask[:, spans[-3][0]:spans[-3][1]])
+    c1 = digit_reader.read_char(n_mask[:, spans[-2][0]:spans[-2][1]])
+    c2 = digit_reader.read_char(n_mask[:, spans[-1][0]:spans[-1][1]])
+    if c0 == '(' and c2 == ')' and c1 and len(c1) == 1 and '1' <= c1 <= '5':
+        return 1 + int(c1)
+    return 1
+
+
 def char_spans(mask, *, thr=80, max_gap=0):
     ink = (mask > thr).any(axis=0)
     if max_gap > 0 and ink.any():
@@ -108,6 +133,25 @@ def _read_spans(reader, mask, *, thr=75):
         chars.append(ch)
         i += 1
     return ''.join(chars)
+
+
+def _read_orange_paren(digit_reader, mask, *, thr=70, max_gap=1):
+    """Read orange '(k)' / '(+N%)' text; at 960p thin outer parens may fail to match so allow dropping <=8 px edges."""
+    direct = _read_spans(digit_reader, mask, thr=thr)
+    if direct:
+        return direct
+    spans = [(a, b) for a, b in char_spans(mask, thr=thr, max_gap=max_gap) if b - a >= 2]
+    if not spans:
+        return None
+    chars = []
+    for i, (a, b) in enumerate(spans):
+        ch = digit_reader.read_char(mask[:, a:b])
+        if ch is None and (i == 0 or i == len(spans) - 1) and (b - a) <= 8:
+            continue
+        if ch is None:
+            return None
+        chars.append(ch)
+    return ''.join(chars) if chars else None
 
 
 def crop_ink(mask, thr=80):
@@ -382,7 +426,7 @@ class EnhanceReading(NamedTuple):
     equipped: bool
 
     def valid(self):
-        if (type(self.level) is not int or not score.MIN_LEVEL <= self.level <= score.MAX_LEVEL
+        if (type(self.level) is not int or self.level not in score.SIM_LEVELS
                 or self.rarity not in score.RARITIES
                 or self.slot not in score.SLOTS or self.main not in score.SLOT_MAINS[self.slot]
                 or (self.gear_set is not None and self.gear_set not in score.SETS)
@@ -398,11 +442,8 @@ class EnhanceReading(NamedTuple):
             return False
         if not _gains_valid(self.subs, self.rolls, self.gains, self.rarity, self.level, self.mod):
             return False
-        if self.level in score.LEVELS:
-            return (score.main_shown(self.main, self.level, self.enhance) == self.shown
-                    and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
-        return (type(self.shown) is int and self.shown > 0
-                and abs(score.game_score_from_shown(self.main, self.shown, self.subs) - self.points) <= 1)
+        return (score.main_shown(self.main, self.level, self.enhance) == self.shown
+                and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
 
     def to_item(self):
         return {
@@ -544,10 +585,8 @@ class BulkReader:
 
         # Enhancement badge (+3, +12, +15...).
         b_patch = card[6:38, 86:136]
-        bb, _, br = b_patch[:, :, 0].astype(np.int16), b_patch[:, :, 1].astype(np.int16), b_patch[:, :, 2].astype(np.int16)
-        has_badge = bool(((br > 175) & (br - bb > 90)).sum() > 120)
-        if has_badge:
-            ink = white_ink(b_patch, thr=185)
+        ink = _badge_pill_ink(b_patch, thr=185, min_orange=120, ksize=11)
+        if ink is not None:
             bt = self.badge_digits.read(ink)
             if not bt or not bt.startswith('+') or not bt[1:].isdigit():
                 return None
@@ -621,10 +660,10 @@ class BulkReader:
                 o_txt = _read_spans(self.orange_digits, extra_mask, thr=70)
                 if not o_txt:
                     return None
-                m = re.fullmatch(r'\(\+(\d+)%?\)\((\d+)\)', o_txt)
+                m = re.fullmatch(r'(?:\(\+(\d+)%?\))?\((\d+)\)', o_txt)
                 if not m:
                     return None
-                gain = int(m.group(1))
+                gain = int(m.group(1)) if m.group(1) else 0
                 roll_n = 1 + int(m.group(2))
             subs.append([s_stat, int(s_num)])
             rolls.append(roll_n)
@@ -667,6 +706,20 @@ class BulkReader:
         return grid if grid.valid() else None
 
 
+def _title_rarity_color(title_bgr, title_mask):
+    """Disambiguate Epic (red), Rare (blue), and Heroic (purple) Enhance title text by color."""
+    if not (title_mask > 0).any():
+        return None
+    b, g, r = (float(x) for x in title_bgr[title_mask > 0].mean(axis=0))
+    if r - b > 45 and r > 150:
+        return 'Epic'
+    if b - r > 45 and b > 150:
+        return 'Rare'
+    if b > 130 and r > 110 and g < min(b, r) - 25:
+        return 'Heroic'
+    return None
+
+
 class EnhanceReader:
     """Closed-set reader for the single Enhance Equipment screen."""
 
@@ -679,7 +732,7 @@ class EnhanceReader:
         self.anchor_score = g['anchor_score']
         self.anchor_enhance = g['anchor_enhance']
         self.groups = g
-        self.main_digits = DigitReader(g['main_glyph'], thr=90, max_dist=0.16, min_cc=0.58, normalize=True)
+        self.main_digits = DigitReader(g['main_glyph'], thr=90, max_dist=0.16, min_cc=0.58, split_w=24, normalize=True)
         self.sub_digits = DigitReader(g['sub_glyph'], thr=75, max_dist=0.18, min_cc=0.55, normalize=True)
         self.score_digits = DigitReader(g['score_glyph'], thr=80, max_dist=0.16, min_cc=0.58, normalize=True)
         self.badge_digits = DigitReader(g['badge_glyph'], thr=110, max_dist=0.18, min_cc=0.52, split_w=21, normalize=True)
@@ -687,6 +740,19 @@ class EnhanceReader:
         self.orange_digits = DigitReader(g['orange_glyph'], thr=70, max_dist=0.22, min_cc=0.48, normalize=True)
         masks = dict(g.get('set_icon_mask', ()))
         self.set_icons = [(k, bgr, masks[k]) for k, bgr in g.get('set_icon_bgr', ()) if k in masks]
+
+    def _word_score(self, group, name, raw):
+        if group not in self.groups:
+            return -1.0
+        padded = cv2.copyMakeBorder(raw, 6, 6, 6, 6, cv2.BORDER_CONSTANT)
+        best = -1.0
+        for key, tmpl in self.groups[group]:
+            if key != name or padded.shape[0] < tmpl.shape[0] or padded.shape[1] < tmpl.shape[1]:
+                continue
+            sim = float(cv2.matchTemplate(padded, tmpl, cv2.TM_CCOEFF_NORMED).max())
+            if sim > best:
+                best = sim
+        return best
 
     def _match_word(self, group, raw, min_sim=0.68, left_anchor=False):
         if group not in self.groups:
@@ -729,7 +795,11 @@ class EnhanceReader:
         title_bgr = c[160:202, 205:535]
         tc = title_bgr.max(axis=2)
         title_mask = np.where((tc > 125) & (title_bgr.min(axis=2) < 165), tc, 0).astype(np.uint8)
-        rarity = self._match_word('rarity', title_mask, min_sim=0.68)
+        cr = _title_rarity_color(title_bgr, title_mask)
+        if cr and self._word_score('rarity', cr, title_mask) >= 0.68:
+            rarity = cr
+        else:
+            rarity = self._match_word('rarity', title_mask, min_sim=0.68)
         slot = self._match_word('slot', title_mask, min_sim=0.68)
         if rarity is None or slot is None:
             return None
@@ -743,9 +813,8 @@ class EnhanceReader:
 
         # Enhancement badge (+4, etc.).
         b_patch = c[124:176, 150:216]
-        bb, _, br = b_patch[:, :, 0].astype(np.int16), b_patch[:, :, 1].astype(np.int16), b_patch[:, :, 2].astype(np.int16)
-        if ((br > 175) & (br - bb > 90)).sum() > 160:
-            ink = white_ink(b_patch, thr=170)
+        ink = _badge_pill_ink(b_patch, thr=170, min_orange=160, ksize=15)
+        if ink is not None:
             bt = self.badge_digits.read(ink)
             if not bt or not bt.startswith('+') or not bt[1:].isdigit():
                 return None
@@ -780,7 +849,7 @@ class EnhanceReader:
             v_mask = neutral_mask(val_bgr, min_val=112, max_sat=45)
             if not (n_mask > 80).any() and not (v_mask > 80).any():
                 continue
-            s_base = self._match_word('sub', n_mask, min_sim=0.55)
+            s_base = self._match_word('sub', n_mask, min_sim=0.50)
             if s_base is None:
                 return None
             s_text = _read_spans(self.sub_digits, v_mask, thr=75)
@@ -798,16 +867,18 @@ class EnhanceReader:
             roll_n = 1
             gain = 0
             if (o_name > 80).any():
-                rt = self.orange_digits.read(o_name)
+                rt = _read_orange_paren(self.orange_digits, o_name, thr=70, max_gap=1)
                 if not rt:
                     return None
                 rc = rt.strip('()')
                 if not rc.isdigit():
                     return None
                 roll_n = 1 + int(rc)
+            else:
+                roll_n = _read_grey_roll(self.orange_digits, n_mask)
             if (o_val > 80).any():
-                gt = _read_spans(self.orange_digits, o_val, thr=70)
-                if not gt:
+                gt = _read_orange_paren(self.orange_digits, o_val, thr=70, max_gap=1)
+                if not gt or not (gt.startswith('+') or gt.startswith('(+')):
                     return None
                 gc = gt.strip('()+%')
                 if not gc.isdigit():
@@ -823,7 +894,7 @@ class EnhanceReader:
         # Equipment Score (gold digits only; ignore orange (+12) gain).
         sp = c[602:642, 390:555]
         sb, sg, sr = sp[:, :, 0].astype(np.int16), sp[:, :, 1].astype(np.int16), sp[:, :, 2].astype(np.int16)
-        s_gold = np.where((sr > 170) & (sg > 165) & (sb < 120), sr, 0).astype(np.uint8)
+        s_gold = np.where((sr > 160) & (sg > 155) & (sb < 125), sr, 0).astype(np.uint8)
         s_txt = self.score_digits.read(s_gold)
         if not s_txt or not s_txt.isdigit():
             return None

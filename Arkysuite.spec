@@ -19,6 +19,8 @@ datas = code + [
     ('gear-check/inventory.npz', 'gear-check'),
     ('gear-check/bulk.npz', 'gear-check'),
     ('gear-check/enhance.npz', 'gear-check'),
+    ('gear-check/assets/sets/*.png', 'gear-check/assets/sets'),
+    ('gear-check/assets/slots/*.png', 'gear-check/assets/slots'),
     ('assets/*.png', 'assets'), ('assets/*.wav', 'assets'), ('assets/arkysuite.ico', 'assets'), ('assets/*.ttf', 'assets'),
     ('secret-shop/assets/*.png', 'secret-shop/assets'), ('secret-shop/assets/*.npz', 'secret-shop/assets'),
     ('secret-shop/assets/ui/*.png', 'secret-shop/assets/ui'),

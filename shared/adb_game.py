@@ -639,6 +639,16 @@ class AdbGame:
             self.picked = False
         return img
 
+    def capture_native(self):
+        """Capture directly via ADB screencap at native Android resolution (ignores PC window render size)."""
+        if not self.serial:
+            return None
+        try:
+            img = self._screencap()
+        except AdbError:
+            return None
+        return None if no_picture(img) else img
+
     def _iconic(self):
         if not self.hwnd:
             return False

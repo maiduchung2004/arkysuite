@@ -335,13 +335,14 @@ class App:
         return widget
 
     def section(self, parent, key):
-        frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
+        pad = (CARD_PAD[0], 5, CARD_PAD[2], 5)
+        frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(pad))
         frame.pack(fill='x', pady=(0, self.skin.px(CARD_GAP)))
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x')
         self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
         content = ttk.Frame(frame, style='CardInner.TFrame')
-        content.pack(fill='x', pady=(self.skin.px(TITLE_GAP), 0))
+        content.pack(fill='x', pady=(self.skin.px(TITLE_GAP - 1), 0))
         return head, content
 
     def help_button(self, parent, title, message):
@@ -544,7 +545,7 @@ class App:
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
         s.configure('Icon.TCheckbutton', padding=(0, 1))
-        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 1))
+        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 2, 6, 3))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
