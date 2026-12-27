@@ -44,7 +44,7 @@ Labyrinths and Areas are not supported yet.
 | Camp once when Morale ≤ | Camps once when Morale is at this value or lower (on by default, −10) |
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
-| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus and writes it in the log. Off by default: the tool waits until you open the game |
+| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam window up without taking focus if its picture freezes, and writes it in the log. Off by default: the tool waits until you open the game |
 | Game window size *(Steam)* | No setting: **Start** resizes the game window by itself when it is not 16:9 or too small |
 | *Options:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 

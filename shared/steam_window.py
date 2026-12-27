@@ -106,6 +106,7 @@ def is_elevated():
 
 _kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
 _advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
+_dwmapi = ctypes.WinDLL('dwmapi', use_last_error=True)
 _gdi32 = ctypes.WinDLL('gdi32', use_last_error=True)
 _user32 = ctypes.WinDLL('user32', use_last_error=True)
 _kernel32.OpenProcess.restype = wintypes.HANDLE
@@ -140,6 +141,137 @@ _gdi32.GdiFlush.argtypes = ()
 _gdi32.GdiFlush.restype = wintypes.BOOL
 _user32.PrintWindow.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
 _user32.PrintWindow.restype = wintypes.BOOL
+_user32.OpenInputDesktop.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+_user32.OpenInputDesktop.restype = wintypes.HANDLE
+_user32.CloseDesktop.argtypes = (wintypes.HANDLE,)
+_user32.CloseDesktop.restype = wintypes.BOOL
+_user32.GetUserObjectInformationW.argtypes = (wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                              ctypes.POINTER(wintypes.DWORD))
+_user32.GetUserObjectInformationW.restype = wintypes.BOOL
+_user32.GetLayeredWindowAttributes.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD),
+                                               ctypes.POINTER(ctypes.c_ubyte), ctypes.POINTER(wintypes.DWORD))
+_user32.GetLayeredWindowAttributes.restype = wintypes.BOOL
+_user32.RedrawWindow.argtypes = (wintypes.HWND, ctypes.c_void_p, wintypes.HANDLE, wintypes.UINT)
+_user32.RedrawWindow.restype = wintypes.BOOL
+_dwmapi.DwmGetWindowAttribute.argtypes = (wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD)
+_dwmapi.DwmGetWindowAttribute.restype = ctypes.c_long
+
+
+def is_cloaked(hwnd) -> bool:
+    if not hwnd:
+        return False
+    try:
+        val = wintypes.DWORD()
+        hr = _dwmapi.DwmGetWindowAttribute(hwnd, 14, ctypes.byref(val), ctypes.sizeof(val))
+        return hr == 0 and bool(val.value)
+    except Exception:
+        return False
+
+
+def is_desktop_locked() -> bool:
+    try:
+        desk = _user32.OpenInputDesktop(0, False, 0x0001)
+        if not desk:
+            return True
+        try:
+            buf = ctypes.create_unicode_buffer(128)
+            need = wintypes.DWORD()
+            ok = _user32.GetUserObjectInformationW(desk, 2, buf, ctypes.sizeof(buf), ctypes.byref(need))
+            return bool(ok) and buf.value.lower() != 'default'
+        finally:
+            _user32.CloseDesktop(desk)
+    except Exception:
+        return False
+
+
+def _subtract_rect(rects, cover):
+    cx0, cy0, cx1, cy1 = cover
+    if cx1 <= cx0 or cy1 <= cy0:
+        return rects
+    out = []
+    for x0, y0, x1, y1 in rects:
+        if cx1 <= x0 or cx0 >= x1 or cy1 <= y0 or cy0 >= y1:
+            out.append((x0, y0, x1, y1))
+            continue
+        if cy0 > y0:
+            out.append((x0, y0, x1, cy0))
+        if cy1 < y1:
+            out.append((x0, cy1, x1, y1))
+        iy0, iy1 = max(y0, cy0), min(y1, cy1)
+        if cx0 > x0:
+            out.append((x0, iy0, cx0, iy1))
+        if cx1 < x1:
+            out.append((cx1, iy0, x1, iy1))
+        if len(out) > 64:
+            return rects
+    return out
+
+
+def _window_bounds(hwnd):
+    rect = wintypes.RECT()
+    if _dwmapi.DwmGetWindowAttribute(hwnd, 9, ctypes.byref(rect), ctypes.sizeof(rect)) == 0:
+        return rect.left, rect.top, rect.right, rect.bottom
+    return win32gui.GetWindowRect(hwnd)
+
+
+def is_occluded(hwnd) -> bool:
+    if not hwnd:
+        return False
+    try:
+        _, _, cw, ch = win32gui.GetClientRect(hwnd)
+        if cw <= 0 or ch <= 0:
+            return False
+        gx0, gy0 = win32gui.ClientToScreen(hwnd, (0, 0))
+        uncovered = [(gx0, gy0, gx0 + cw, gy0 + ch)]
+        cur = win32gui.GetWindow(hwnd, win32con.GW_HWNDPREV)
+        steps = 0
+        while cur and steps < 200:
+            steps += 1
+            if win32gui.IsWindowVisible(cur) and not win32gui.IsIconic(cur) and not is_cloaked(cur):
+                ex = win32gui.GetWindowLong(cur, win32con.GWL_EXSTYLE)
+                opaque = True
+                if ex & win32con.WS_EX_LAYERED:
+                    alpha, flags = ctypes.c_ubyte(), wintypes.DWORD()
+                    ok = _user32.GetLayeredWindowAttributes(cur, None, ctypes.byref(alpha), ctypes.byref(flags))
+                    # Per-pixel alpha layered windows fail GetLayeredWindowAttributes; treat as transparent.
+                    if not ok or (flags.value & 1) or ((flags.value & 2) and alpha.value < 255):
+                        opaque = False
+                if opaque:
+                    uncovered = _subtract_rect(uncovered, _window_bounds(cur))
+                    if not uncovered:
+                        return True
+            cur = win32gui.GetWindow(cur, win32con.GW_HWNDPREV)
+    except Exception:
+        return False
+    return False
+
+
+def capture_blocked(hwnd) -> str | None:
+    if is_desktop_locked():
+        return 'locked'
+    if hwnd and is_cloaked(hwnd):
+        return 'cloaked'
+    if hwnd and is_occluded(hwnd):
+        return 'occluded'
+    return None
+
+
+def wake_window_no_focus(hwnd) -> bool:
+    if not hwnd:
+        return False
+    try:
+        if win32gui.IsIconic(hwnd):
+            restore_no_focus(hwnd)
+        was_top = is_topmost(hwnd)
+        flags = win32con.SWP_NOMOVE | win32con.SWP_NOSIZE | win32con.SWP_NOACTIVATE
+        win32gui.SetWindowPos(hwnd, win32con.HWND_TOPMOST, 0, 0, 0, 0, flags)
+        if not was_top:
+            win32gui.SetWindowPos(hwnd, win32con.HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+        _user32.RedrawWindow(hwnd, None, None, 0x0001 | 0x0100 | 0x0080)
+        win32gui.PostMessage(hwnd, 0, 0, 0)
+        return True
+    except Exception:
+        return False
 
 
 class DibSurface:
@@ -165,7 +297,10 @@ class DibSurface:
             self.dc, self.bmp, self.bits, self.size = dc, bmp, bits.value, (w, h)
             self.view = np.frombuffer((ctypes.c_ubyte * (w * h * 4)).from_address(bits.value),
                                       dtype=np.uint8).reshape(h, w, 4)
+        # Clear reused buffer so a PrintWindow call that returns True without painting yields black (None), not a stale frame.
+        ctypes.memset(self.bits, 0, w * h * 4)
         if not _user32.PrintWindow(hwnd, self.dc, flags):
+            self.release()
             return None
         _gdi32.GdiFlush()
         return self.view
@@ -236,6 +371,7 @@ class GameWindow:
     CLICK_HOLD = CLICK_HOLD
     WHEEL_INTERVAL = 0.03
     CHECK_OFFSCREEN = False
+    CAN_FREEZE_CAPTURE = True
     NO_RECT_ERROR = 'err_no_rect'
     ADMIN_ERROR = 'err_need_admin'
 
@@ -365,6 +501,15 @@ class GameWindow:
             if s is not None:
                 s.release()
 
+    reset_capture = close
+
+    def capture_blocked(self):
+        return capture_blocked(self.hwnd) if self.alive() else None
+
+    def wake_no_focus(self):
+        self.reset_capture()
+        return wake_window_no_focus(self.hwnd) if self.alive() else False
+
     def __del__(self):
         try:
             s = getattr(self, '_surface', None)
@@ -402,6 +547,9 @@ class GameWindow:
             if crop.size == 0:
                 return None
             if crop[::16, ::16, :3].max() < 10 and crop[..., :3].max() < 10:
+                s = getattr(self, '_surface', None)
+                if s is not None:
+                    s.release()
                 return None
             img = cv2.cvtColor(crop, cv2.COLOR_BGRA2BGR)
         self.last_raw = img
@@ -428,6 +576,9 @@ class GameWindow:
             if raw is None:
                 return None
             if raw[::16, ::16, :3].max() < 10 and raw[..., :3].max() < 10:
+                s = getattr(self, '_surface', None)
+                if s is not None:
+                    s.release()
                 return None
             return cv2.cvtColor(raw, cv2.COLOR_BGRA2BGR)
 

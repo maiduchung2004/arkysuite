@@ -510,6 +510,72 @@ def balance_cases():
             ('popup bị che tối -> vùng nút Confirm khác hẳn', buy_diff > 3 * e7bot.BUTTON_DIFF, f'{buy_diff:.0f}')]
 
 
+def frozen_cases():
+    out = []
+
+    def run_frozen(mode, start, auto_restore, resume_to=None, scroll_freeze=False):
+        woke, resets, frozen, resumed = [], [], [None], [False]
+
+        class FrozenGame(Game):
+            CAN_FREEZE_CAPTURE = True
+
+            def capture_blocked(self):
+                return 'occluded'
+
+            def reset_capture(self):
+                resets.append(self.clock.now)
+
+            def wake_no_focus(self):
+                woke.append(self.clock.now)
+                return True
+
+            def capture(self):
+                trigger = bool(self.swipes) if scroll_freeze else bool(self.taps)
+                if trigger and not resumed[0]:
+                    if frozen[0] is None:
+                        frozen[0] = super().capture()
+                    if resume_to and woke:
+                        resumed[0] = True
+                        self.play([(0.0, resume_to)])
+                        return super().capture()
+                    self.clock.sleep(self.look)
+                    return frozen[0].copy()
+                return super().capture()
+
+        def action(bot):
+            bot.auto_restore = auto_restore
+            bot.sleep = bot.nap
+            if mode == 'buy':
+                buy(bot)
+            elif mode == 'refresh':
+                refresh(bot)
+            elif mode == 'scroll':
+                bot.scroll_list(False, img=FRAMES['shop'])
+
+        r = Run(action, start, adb=False, kind=FrozenGame, ignored={'Buy': 99, 'Refresh': 99})
+        return r, woke, resets
+
+    r, woke, resets = run_frozen('buy', 'shop', auto_restore=False)
+    out.append(('Buy đứng ảnh (auto_restore=False): 1 tap, báo err_picture_frozen',
+                'froze' in r.outcome and len(r.game.times('Buy')) == 1 and resets and not woke,
+                f'{r.outcome} taps={len(r.game.times("Buy"))}'))
+
+    r, woke, resets = run_frozen('refresh', 'old', auto_restore=False)
+    out.append(('Refresh đứng ảnh (auto_restore=False): 1 tap, báo err_picture_frozen',
+                'froze' in r.outcome and len(r.game.times('Refresh')) == 1 and resets and not woke,
+                f'{r.outcome} taps={len(r.game.times("Refresh"))}'))
+
+    r, woke, resets = run_frozen('buy', 'shop', auto_restore=True, resume_to='popup_buy')
+    out.append(('Buy đứng ảnh (auto_restore=True): đánh thức cửa sổ, không bấm mù lần 2',
+                bool(woke) and len(r.game.times('Buy')) == 1 and 'froze' not in r.outcome and r.outcome == 'ok',
+                f'{r.outcome} taps={len(r.game.times("Buy"))} woke={len(woke)}'))
+
+    r, woke, resets = run_frozen('scroll', 'shop', auto_restore=False, scroll_freeze=True)
+    out.append(('scroll_list đứng ảnh: báo err_picture_frozen, không nhận nhầm cuối danh sách',
+                'froze' in r.outcome and resets and not woke, r.outcome))
+    return out
+
+
 def main():
     i18n.set_language('en')
     load_frames()
@@ -519,7 +585,7 @@ def main():
             results += tap_cases(place, adb)
         results += cover_cases(place)
     return report(results + away_cases() + reconnect_cases() + odd_picture_cases() + stop_cases() + spend_cases() + popup_open_again_cases() + opening_cases()
-                  + scan_cases())
+                  + scan_cases() + frozen_cases())
 
 
 if __name__ == '__main__':

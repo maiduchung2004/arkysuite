@@ -45,7 +45,7 @@ order is: sell, FEVER, Missions, Requests, upgrades, Challenge.
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Game window* *(Steam)* | **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (a window that is too small becomes 960 × 540) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
-| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus. Off by default |
+| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam window up without taking focus if its picture freezes. Off by default |
 | *Options:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 
 ## Safety

@@ -840,5 +840,58 @@ class StartPictureTests(unittest.TestCase):
                                                laby.TEAM_POWER_DIFF))
 
 
+class FrozenCaptureTests(unittest.TestCase):
+    def _play_frozen(self, auto_restore, resume=False):
+        woke, resets, frozen, resumed, seq = [], [], [None], [False], [0]
+
+        class FrozenWindow(FakeWindow):
+            CAN_FREEZE_CAPTURE = True
+
+            def capture_blocked(self):
+                return 'occluded'
+
+            def reset_capture(self):
+                resets.append(self.game.clock.now)
+
+            def wake_no_focus(self):
+                woke.append(self.game.clock.now)
+                return True
+
+            def capture(self):
+                if self.game.at('Clear Portal') and not resumed[0]:
+                    if resume and woke:
+                        resumed[0] = True
+                        self.game.show({'screen': 'popup', 'kind': 'clear_portal'})
+                        frame = super().capture()
+                        seq[0] += 1
+                        frame[0, 0, 0] = (seq[0] % 250) + 1
+                        return frame
+                    self.game.clock.now += 0.05
+                    return frozen[0]
+                frame = super().capture()
+                seq[0] += 1
+                frame[0, 0, 0] = (seq[0] % 250) + 1
+                frozen[0] = frame
+                return frame
+
+        game = LagGame(Clock(), ignored={'Clear Portal': NEVER}, **SITES['Clear Portal'][0])
+        bot, _ = run_bot(game, window=FrozenWindow(game), auto_restore=auto_restore)
+        return game, bot, woke, resets
+
+    def test_frozen_after_tap_stops_with_err_picture_frozen_after_one_tap(self):
+        game, bot, woke, resets = self._play_frozen(auto_restore=False)
+        self.assertEqual(bot.outcome, 'failed')
+        self.assertTrue(bot.result.startswith('err_picture_frozen'), bot.result)
+        self.assertEqual(len(game.at('Clear Portal')), 1)
+        self.assertTrue(resets)
+        self.assertFalse(woke)
+
+    def test_frozen_after_tap_wakes_and_resumes_when_auto_restore_is_on(self):
+        game, bot, woke, _ = self._play_frozen(auto_restore=True, resume=True)
+        self.assertEqual(len(game.at('Clear Portal')), 1)
+        self.assertTrue(woke)
+        self.assertNotEqual(bot.result.split()[0], 'err_picture_frozen')
+
+
 if __name__ == '__main__':
     unittest.main()

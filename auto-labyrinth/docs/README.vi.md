@@ -44,7 +44,7 @@ kê mọi lần chạy; chọn một dòng để xem lý do dừng.
 | Cắm trại một lần khi Morale ≤ | Cắm trại một lần khi Morale bằng hoặc thấp hơn số này (mặc định bật, −10) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
-| *Nâng cao:* Tự mở lại game khi bị thu nhỏ | Mở lại game ở chế độ nền, không chiếm focus, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
+| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Mở lại game thu nhỏ ở chế độ nền và đưa cửa sổ Steam bị che lên không chiếm focus nếu ảnh chụp bị đứng, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
 | Cỡ cửa sổ game *(Steam)* | Không có cài đặt: **Bắt đầu** tự đổi cỡ cửa sổ game khi cửa sổ không đúng 16:9 hoặc quá nhỏ |
 | *Tuỳ chọn:* Nhịp / Vị trí click ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
 

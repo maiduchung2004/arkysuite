@@ -21,7 +21,8 @@ import win32process
 
 from i18n import t
 from adb_game import restore_emulator
-from bot_base import DiagBuffer, prepare_emulator, template_best
+from bot_base import (FROZEN_WAIT, DiagBuffer, is_picture_frozen, prepare_emulator,
+                      recover_frozen_capture, template_best)
 from ocr import NumberReader
 from run_log import RunLog
 import steam_window
@@ -577,6 +578,7 @@ class ShopBot(RunLog):
         self.adb = getattr(window, 'via_adb', False)
         self._grab_secs = 0.0
         self._list_end = None
+        self._tap_img = None
         self.limits = limits
         self.targets = [k for k, on in targets.items() if on]
         self.auto_restore = auto_restore
@@ -902,6 +904,7 @@ class ShopBot(RunLog):
         if self._picture_at != newest_at:
             decided_at = self._picture_at
         age = time.perf_counter() - decided_at
+        self._tap_img = self._picture
         hold = tap_random.hold_s(self.tap_delay, shop=True)
         if hold is not None:
             self.win.click(bx, by, hold=hold)
@@ -1284,6 +1287,28 @@ class ShopBot(RunLog):
                            f'{time.time() - away.since:.1f} s, connection lost={away.was_lost}, {self._diag_buf.still()}')
         return False
 
+    def _check_stop(self):
+        if self.stopping:
+            raise StopRequested()
+
+    def _recover_if_frozen(self, what, cur_img, recovered):
+        win, tap_img = getattr(self, 'win', None), getattr(self, '_tap_img', None)
+        if win is None or tap_img is None:
+            return 'not_frozen', None
+        frozen, _ = is_picture_frozen(win, tap_img, cur_img)
+        if not frozen:
+            return 'not_frozen', None
+        if recovered:
+            raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
+                          path=self.save_debug(cur_img, 'picture_frozen'))
+        resumed, img, _ = recover_frozen_capture(
+            win, tap_img, self.auto_restore, self.grab, self.sleep, time.time,
+            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self._check_stop)
+        if not resumed:
+            raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
+                          path=self.save_debug(img, 'picture_frozen'))
+        return 'resumed', img
+
     def tap_until(self, point, done, offered, same, check, step, before_tap=None, away=None, taps=None, img=None):
         away, taps = away or Away(), taps or Taps()
         button, popup = BUTTONS.get(point, BUY_BUTTON)
@@ -1334,6 +1359,16 @@ class ShopBot(RunLog):
                         taps.unanswered = taps.count
                         self.trace(lambda: f'no answer to {button} in {now - taps.offered_since:.1f} s, '
                                            f'try {taps.count}/{TAPS}, {self._diag_buf.still()}')
+                        state, fresh = self._recover_if_frozen(button, img, getattr(taps, 'recovered', False))
+                        if state == 'resumed':
+                            taps.recovered = True
+                            img = fresh
+                            if done(img):
+                                if step != 'confirm':
+                                    self.screen_is(popup if step == 'open' else 'popup_closed')
+                                return img, False
+                            taps.offered_since = time.time()
+                            continue
                     if taps.count < TAPS and not (taps.refused and step == 'confirm'):
                         taps.refused = False
                         self._try = taps.count + 1
@@ -1498,6 +1533,7 @@ class ShopBot(RunLog):
             self._list_end = None
             img = self.wait_stable()
         swiped = False
+        scroll_recovered = False
         for attempt in range(SCROLL_TRIES):
             self.need_shop(img)
             seen = self.vision.list_position(img)
@@ -1510,15 +1546,29 @@ class ShopBot(RunLog):
                     self._list_end, swiped = None, False
                     continue
                 ref = self._small(img)
+                before_scroll = img
                 self.wheel(*LIST_POINT, 3 if to_top else -3)
                 self.sleep(SCROLL_SETTLE)
                 nxt = self.wait_stable()
+                if is_picture_frozen(self.win, before_scroll, nxt)[0]:
+                    if scroll_recovered:
+                        raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
+                                      path=self.save_debug(nxt, 'picture_frozen'))
+                    resumed, fresh, _ = recover_frozen_capture(
+                        self.win, before_scroll, self.auto_restore, self.grab, self.sleep, time.time,
+                        self.trace, self.log, t('log_auto_woke'), what='scroll', check_stop=self._check_stop)
+                    if not resumed:
+                        raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
+                                      path=self.save_debug(fresh, 'picture_frozen'))
+                    scroll_recovered, img = True, fresh
+                    continue
                 if np.abs(self._small(nxt) - ref).mean() < STILL_DIFF and self.vision.list_position(nxt) == want:
                     return nxt
                 img = nxt
                 continue
             if self.adb or attempt:
                 self.trace(f'swipe to the {want} try {attempt + 1}/{SCROLL_TRIES} (list looked: {seen})')
+            before_scroll = img
             if attempt < 4:
                 self.wheel(*LIST_POINT, notches)
             else:
@@ -1528,6 +1578,18 @@ class ShopBot(RunLog):
             else:
                 self.sleep(SCROLL_SETTLE)
             img = self.wait_stable()
+            if is_picture_frozen(self.win, before_scroll, img)[0]:
+                if scroll_recovered:
+                    raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
+                                  path=self.save_debug(img, 'picture_frozen'))
+                resumed, fresh, _ = recover_frozen_capture(
+                    self.win, before_scroll, self.auto_restore, self.grab, self.sleep, time.time,
+                    self.trace, self.log, t('log_auto_woke'), what='scroll', check_stop=self._check_stop)
+                if not resumed:
+                    raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
+                                  path=self.save_debug(fresh, 'picture_frozen'))
+                scroll_recovered, img = True, fresh
+                continue
         path = self.save_debug(img, f'scroll_{want}_failed')
         raise failure('err_scroll_top' if to_top else 'err_scroll_bottom', path=path)
 

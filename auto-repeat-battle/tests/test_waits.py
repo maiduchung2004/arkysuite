@@ -640,9 +640,48 @@ def run_log():
            and not any('after AUTO' in line for line in lines)), 'nhật ký: điểm số khi quyết định bấm AUTO', lines
 
 
+def frozen_capture():
+    def run_frozen(auto_restore, resume_in_battle=False):
+        woke, resets = [], []
+        frozen_img, resumed = [None], [False]
+
+        def prepare(g):
+            g.CAN_FREEZE_CAPTURE = True
+            g.capture_blocked = lambda: 'occluded'
+            g.reset_capture = lambda: resets.append(g.clock.now)
+            g.wake_no_focus = lambda: woke.append(g.clock.now) or True
+            real = g.capture
+
+            def capture():
+                if g.taps and not resumed[0]:
+                    if frozen_img[0] is None:
+                        frozen_img[0] = real()
+                    if resume_in_battle and woke:
+                        resumed[0] = True
+                        g.go('battle')
+                        return real()
+                    g.clock.now += 0.05
+                    return frozen_img[0].copy()
+                return real()
+            g.capture = capture
+
+        return (*play('ready', ignore('ready', 99) if not resume_in_battle else None, prepare=prepare, auto_restore=auto_restore),
+                woke, resets)
+
+    bot, win, _logs, _secs, woke, resets = run_frozen(auto_restore=False)
+    yield (bot.outcome == 'failed' and 'code=err_picture_frozen' in log_lines(bot)[-1]
+           and len(win.times('ready')) == 1 and resets and not woke), \
+        'frozen after Start tap (auto_restore=False): 1 tap, err_picture_frozen', (win.taps, log_lines(bot)[-1])
+
+    bot, win, _logs, _secs, woke, resets = run_frozen(auto_restore=True, resume_in_battle=True)
+    yield (bot.outcome == 'done' and len(win.times('ready')) == 1 and bool(woke)), \
+        'frozen after Start tap (auto_restore=True): wakes, resumes in battle with 1 tap', (bot.outcome, win.taps, woke)
+
+
 def main():
     checks = [*repeated_taps(), *late_success(), *popup_chain(), *purchases(), *popup_leaves_before_tap(), *popup_buttons(),
-              *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *next_stages(), *run_log()]
+              *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *next_stages(), *run_log(),
+              *frozen_capture()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])
 
 

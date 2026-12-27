@@ -1097,6 +1097,67 @@ def log_of_a_gap():
            and any(re.match(r'picture back after [34]\.\d s$', line) for line in text)), 'log: pictures missing for a while', text
 
 
+def frozen_capture():
+    def run_frozen(auto_restore, resume_to=None, idle=False):
+        woke, resets = [], []
+        began = [None]
+        frozen_img, resumed = [None], [False]
+
+        def setup(bot):
+            g = bot.win
+            began[0] = g.clock.now
+            g.CAN_FREEZE_CAPTURE = True
+            g.capture_blocked = lambda: 'occluded'
+            g.reset_capture = lambda: resets.append(g.clock.now)
+            g.wake_no_focus = lambda: woke.append(g.clock.now) or True
+            real = g.capture
+
+            def capture():
+                if idle:
+                    if frozen_img[0] is None:
+                        frozen_img[0] = real()
+                    if not woke:
+                        g.clock.now += PICTURE_SECS
+                        return frozen_img[0]
+                    return real()
+                if g.taps and not resumed[0]:
+                    if frozen_img[0] is None:
+                        frozen_img[0] = real()
+                    if resume_to is not None and woke:
+                        resumed[0] = True
+                        g.world.screen = resume_to
+                        return real()
+                    g.clock.now += PICTURE_SECS
+                    return frozen_img[0]
+                return real()
+            g.capture = capture
+
+        world = {} if idle else {'count': 300}
+        react = None if idle else ignore('storage', 99)
+        goal = (lambda g: g.clock.now - began[0] > 40.0) if idle else None
+        bot, game = fresh(lambda: play(world, react, None, goal, setup, auto_restore=auto_restore,
+                                       sell=not idle, fever=False, missions=False,
+                                       claim_requests=False, upgrade=False, challenge=False))
+        return bot, game, woke, resets
+
+    bot, game, woke, resets = run_frozen(auto_restore=False)
+    end_line = open(bot.logfile, encoding='utf-8').read().splitlines()[-1]
+    yield (bot.outcome == 'failed' and 'code=err_picture_frozen' in end_line
+           and len(game.taps) == 1 and resets and not woke), \
+        'frozen after Storage tap (auto_restore=False): 1 tap, resets capture, err_picture_frozen', \
+        (end_line, len(game.taps), woke, resets)
+
+    bot, game, woke, resets = run_frozen(auto_restore=True, resume_to='storage')
+    yield (bool(woke) and len([n for n, _ in game.taps if n == 'storage']) == 1
+           and any(t('log_auto_woke') in line for line in open(bot.logfile, encoding='utf-8'))), \
+        'frozen after Storage tap (auto_restore=True): wakes without focus, no blind retap', \
+        (bot.outcome, game.taps, woke)
+
+    bot, game, woke, resets = run_frozen(auto_restore=True, idle=True)
+    yield (len(woke) == 1 and len(resets) >= 1), \
+        'frozen in main idle loop (auto_restore=True): wakes once after 15 s', (woke, resets)
+
+
 def main():
     checks = [*standard(), *ignored_taps(), *late_success(), *hidden_screens(), *hidden_for_good(),
               *interrupted_taps(), *message_at_every_picture(), *dead_connection(), *two_losses(), *rests_after_a_loss(),
@@ -1104,7 +1165,8 @@ def main():
               *popup_that_comes_back(), *popups_in_a_row(), *popup_that_always_comes_back(), *result_popup_back_for_a_moment(),
               *challenge_cut_by_a_loss(), *fight_without_an_end(), *spending(),
               *waiting_in_the_main_loop(), *popup_before_the_claim(), *reward_banner(), *shimmering_cards(), *mission_glow(), *first_tap_after_a_sale(),
-              *stored_messages(), *log_of_a_failure(), *log_in_vietnamese(), *log_of_a_crash(), *log_of_sales(), *log_of_idling(), *log_of_a_gap()]
+              *stored_messages(), *log_of_a_failure(), *log_in_vietnamese(), *log_of_a_crash(), *log_of_sales(), *log_of_idling(), *log_of_a_gap(),
+              *frozen_capture()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])
 
 

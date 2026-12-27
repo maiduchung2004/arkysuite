@@ -22,7 +22,8 @@ import win32api
 
 from i18n import t
 from adb_game import restore_emulator
-from bot_base import DiagBuffer, VisionMixin, WhiteIcon, prepare_emulator
+from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, WhiteIcon,
+                      is_picture_frozen, prepare_emulator, recover_frozen_capture, wake_frozen_window)
 from run_log import RunLog
 import steam_window
 import tap_random
@@ -704,6 +705,9 @@ class RepeatBot(RunLog):
         self._slow_logged_at = 0.0
         self._reconnected_at = None
         self._last_check = None
+        self._last_img = None
+        self._tap_img = None
+        self._battle_wake_at = -WAKE_COOLDOWN
         self._purchase_unproven = False
         os.makedirs(LOGS, exist_ok=True)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
@@ -958,6 +962,7 @@ class RepeatBot(RunLog):
                     self.trace(lambda: f'game too small: {self._window_text()} limit={MIN_CONTENT_W}')
                     raise BotError(t('err_small', min=MIN_CONTENT_W), 'err_small')
                 self._remember(img)
+                self._last_img = img
                 return img
             if time.time() > deadline:
                 self._waited(self._no_picture_since, 'a picture')
@@ -1020,6 +1025,7 @@ class RepeatBot(RunLog):
         if self.cfg.tap_offset:
             bx, by = tap_random.jitter(bx, by, spread)
         sent_at = time.time()
+        self._tap_img = img
         hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
         if hold is not None:
             self.win.click(bx, by, hold=hold)
@@ -1070,8 +1076,24 @@ class RepeatBot(RunLog):
         return BotError(t('err_screen_changed', what=what) + t('image', path=self.save_debug(self._last_check, 'screen_changed')),
                         'err_screen_changed')
 
+    def _recover_if_frozen(self, what, recovered):
+        frozen, _ = is_picture_frozen(self.win, self._tap_img, self._last_img)
+        if not frozen:
+            return 'not_frozen', None
+        if recovered:
+            raise BotError(t('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}')
+                           + t('image', path=self.save_debug(self._last_img, 'picture_frozen')), 'err_picture_frozen')
+        resumed, img, _ = recover_frozen_capture(
+            self.win, self._tap_img, self.cfg.auto_restore, self.grab, self._stop.wait, self._game_time,
+            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self.check_stop)
+        if not resumed:
+            raise BotError(t('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}')
+                           + t('image', path=self.save_debug(img, 'picture_frozen')), 'err_picture_frozen')
+        return 'resumed', img
+
     def click_in_popup(self, point, check, what, done, shown=None):
         """`what` is the English name for the log, `shown` the name in the message for the player."""
+        recovered = False
         for tap in range(TAPS):
             self.pause(0)
             if not self.click(point, check, what, nth=tap + 1):
@@ -1084,6 +1106,12 @@ class RepeatBot(RunLog):
                 self._answered('answer')
                 return True
             self._no_answer(what, tap + 1)
+            state, img = self._recover_if_frozen(what, recovered)
+            if state == 'resumed':
+                recovered = True
+                if done(img):
+                    self._answered('answer')
+                    return True
         return False
 
     def reconnect(self, img):
@@ -1130,6 +1158,7 @@ class RepeatBot(RunLog):
             self._purchase_unproven |= offered
             return offered
 
+        recovered = False
         for tap in range(TAPS):
             self.pause(0)
             if not self.click(point, about_to_buy, 'Buy', nth=tap + 1) and not tap:
@@ -1137,6 +1166,15 @@ class RepeatBot(RunLog):
             answer = self.wait_for_purchase(is_offered)
             if answer is BuyAnswer.STILL_OFFERED:
                 self._no_answer('Buy', tap + 1)
+                state, img = self._recover_if_frozen('Buy', recovered)
+                if state == 'resumed':
+                    recovered = True
+                    if self._look(img) in BETWEEN_BATTLES:
+                        answer = BuyAnswer.PROVEN
+                        break
+                    if not is_offered(img):
+                        answer = self.wait_for_purchase(is_offered)
+                        break
             if answer is not BuyAnswer.STILL_OFFERED or self.time_up():
                 break
         self._purchase_unproven = answer is not BuyAnswer.PROVEN
@@ -1223,6 +1261,7 @@ class RepeatBot(RunLog):
         Returns False if no tap was sent."""
         is_state = check or (lambda im: self.vision.is_screen(im, state))
         self.pause(SETTLE.get(state, SETTLE_DEFAULT) if settle is None else settle)
+        recovered = False
         for tap in range(1, TAPS + 1):
             if tap > 1:
                 self.pause(0)
@@ -1231,6 +1270,11 @@ class RepeatBot(RunLog):
             if self.left_state(state):
                 return True
             self._no_answer(what, tap)
+            res, img = self._recover_if_frozen(what, recovered)
+            if res == 'resumed':
+                recovered = True
+                if not self.vision.is_screen(img, state):
+                    return True
         raise BotError(t('err_stuck', what=what, n=TAPS)
                        + t('image', path=self.save_debug(self.grab(), 'stuck')), 'err_stuck')
 
@@ -1239,12 +1283,18 @@ class RepeatBot(RunLog):
         clear_pt = self._pt(CLEAR_TAP, 'C', img)
         if self.wait_for(lambda im: not is_clear(im), CLEAR_FIRST) is not None:
             return
+        recovered = False
         for tap in range(1, TAPS + 1):
             self.pause(0)
             self.click(clear_pt, is_clear, 'CLEAR', nth=tap)
             if self.wait_for(lambda im: not is_clear(im), ANSWER_WAIT) is not None:
                 return
             self._no_answer('CLEAR', tap)
+            res, img = self._recover_if_frozen('CLEAR', recovered)
+            if res == 'resumed':
+                recovered = True
+                if not is_clear(img):
+                    return
         raise BotError(t('err_clear_stuck') + t('image', path=self.save_debug(self.grab(), 'clear_stuck')), 'err_clear_stuck')
 
     def popup_point(self, img):
@@ -1263,6 +1313,7 @@ class RepeatBot(RunLog):
             point = self.popup_point(img)
             return point is None or max(abs(a - b) for a, b in zip(point, tapped)) > POPUP_MOVED
 
+        recovered = False
         for tap in range(1, TAPS + 1):
             self.pause(SETTLE_DEFAULT)
             if not self.click(lambda _img: tapped, place, 'Tap to close', nth=tap):
@@ -1271,6 +1322,12 @@ class RepeatBot(RunLog):
                 self.step(t('log_popup_closed'))
                 return
             self._no_answer('Tap to close', tap)
+            res, img = self._recover_if_frozen('Tap to close', recovered)
+            if res == 'resumed':
+                recovered = True
+                if is_closed(img):
+                    self.step(t('log_popup_closed'))
+                    return
         raise BotError(t('err_popup_stuck') + t('image', path=self.save_debug(self.grab(), 'popup_stuck')), 'err_popup_stuck')
 
     def enter_stage(self, img):
@@ -1339,7 +1396,7 @@ class RepeatBot(RunLog):
             self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
         in_battle, battle_started, clear_seen = False, 0.0, False
         battle_auto_at, battle_auto_streak, battle_auto_off = 0.0, 0, None
-        ref, still_since, covered_since = None, time.time(), None
+        ref, raw_ref, still_since, covered_since = None, None, time.time(), None
         known_at = time.time()
         conn_lost, conn_since, conn_seen_at, message_since = False, None, None, None
         while True:
@@ -1513,7 +1570,13 @@ class RepeatBot(RunLog):
                 small = small_gray(img)
                 moved = ref is not None and np.abs(small - ref).mean() > STILL_DIFF
                 if ref is None or moved:
-                    ref, still_since = small, time.time()
+                    ref, raw_ref, still_since = small, img, time.time()
+                if time.time() - still_since >= IDLE_FROZEN_CHECK and time.time() - self._battle_wake_at >= WAKE_COOLDOWN:
+                    frozen, reason = is_picture_frozen(self.win, raw_ref, img)
+                    if frozen:
+                        woke = wake_frozen_window(self.win, self.cfg.auto_restore, reason, self.log, t('log_auto_woke'))
+                        if woke or reason is None:
+                            self._battle_wake_at = time.time()
                 if conn_lost:
                     if time.time() - still_since > STATIC_LIMIT:
                         raise self._connection_lost(img, conn_since)

@@ -58,9 +58,13 @@ class RunLog:
 
     def trace_stop(self, error):
         self.trace(lambda: f'stop at {places(error, STOP_FRAMES)}')
-        hwnd = getattr(getattr(self, 'win', None), 'hwnd', 0)
+        win = getattr(self, 'win', None)
+        hwnd = getattr(win, 'hwnd', 0)
         if isinstance(hwnd, int) and hwnd:
             self.trace(lambda: f'game window answers Windows: {"no" if ctypes.windll.user32.IsHungAppWindow(hwnd) else "yes"}')
+        blocked_fn = getattr(win, 'capture_blocked', None)
+        if callable(blocked_fn):
+            self.trace(lambda: f'game window state: blocked={blocked_fn() or "none"}')
 
     def trace_crash(self, error):
         self.trace(lambda: f'stack {type(error).__name__}: {error} | {places(error)}')

@@ -46,6 +46,9 @@ STRINGS = {
     'err_no_effect': {
         'en': 'Tapped {what} {n} times but nothing changed: stopped.',
         'vi': 'Đã bấm {what} {n} lần mà không có tác dụng: dừng.'},
+    'err_picture_frozen': {
+        'en': 'The game picture froze for more than {secs} s: stopped to avoid a wrong click (check if the game is covered or locked, or pin the game window).',
+        'vi': 'Ảnh chụp từ game bị đứng quá {secs} giây: đã dừng để tránh bấm nhầm (kiểm tra xem game có bị cửa sổ khác che kín, khoá màn hình, hoặc ghim cửa sổ game).'},
     'err_fever_no_effect': {
         'en': 'Tapped FEVER {n} times but Fever did not start: stopped.',
         'vi': 'Đã bấm FEVER {n} lần mà Fever không bật: dừng.'},
@@ -210,6 +213,9 @@ STRINGS = {
     'log_auto_restored': {
         'en': 'The game window was minimized: restored it.',
         'vi': 'Cửa sổ game bị thu nhỏ: đã tự mở lại.'},
+    'log_auto_woke': {
+        'en': 'The game picture froze: brought the game window up without taking focus.',
+        'vi': 'Ảnh chụp game bị đứng: đã tự đưa cửa sổ game lên (không chiếm focus).'},
     'log_diag_saved': {
         'en': 'Saved the last {n} screenshots before the error: {folder}',
         'vi': 'Đã lưu {n} ảnh màn hình trước lỗi: {folder}'},
@@ -347,7 +353,7 @@ STRINGS = {
         'en': 'Could not resize the game window (it is now {cw} × {ch}).',
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
-    'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
+    'auto_restore': {'en': 'Restore game when minimized or covered', 'vi': 'Tự mở lại game khi thu nhỏ hoặc bị che'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},
     'opt_tracker': {'en': 'Compact tracker while running', 'vi': 'Thanh theo dõi nhỏ khi chạy'},

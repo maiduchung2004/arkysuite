@@ -89,7 +89,7 @@ def advanced_checks(a, lang):
                         and offset_row.master is opt_body and adv.opened == was
                         and shown == [(t('sec_options'), t('msg_options_help'))],
                         f'opened={adv.opened} shown={[s[0] for s in shown]}'))
-        name = {'vi': 'Tự mở lại game khi bị thu nhỏ', 'en': 'Restore the game when minimized'}[lang]
+        name = {'vi': 'Tự mở lại game khi thu nhỏ hoặc bị che', 'en': 'Restore game when minimized or covered'}[lang]
         switches = []
         stack = [a.advanced.body]
         while stack:

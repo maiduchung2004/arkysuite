@@ -61,6 +61,31 @@ def main():
                       and got.flags['C_CONTIGUOUS'] and np.array_equal(got, want))
                 detail = f'shape={got.shape} khác={int(np.count_nonzero(got != want)) if got.shape == want.shape else "?"}'
             results.append((f'{cw}x{ch} {name}: giống cách cũ', ok, detail))
+    surf = steam_window.DibSurface()
+    released = []
+    real_memset, real_pw, real_release = steam_window.ctypes.memset, steam_window._user32.PrintWindow, surf.release
+    surf.dc, surf.bits, surf.size = 1, 1, (4, 4)
+    surf.view = np.full((4, 4, 4), 200, dtype=np.uint8)
+    steam_window.ctypes.memset = lambda ptr, val, n: surf.view.fill(val)
+    steam_window._user32.PrintWindow = lambda hwnd, dc, flags: 1
+    surf.release = lambda: released.append(True)
+    try:
+        out = surf.grab_view(1, 4, 4)
+        cleared_ok = out is not None and int(out.max()) == 0 and not released
+        steam_window._user32.PrintWindow = lambda hwnd, dc, flags: 0
+        fail_out = surf.grab_view(1, 4, 4)
+        release_ok = fail_out is None and released == [True]
+    finally:
+        steam_window.ctypes.memset, steam_window._user32.PrintWindow, surf.release = real_memset, real_pw, real_release
+    results.append(('DibSurface xoá trắng buffer trước PrintWindow', cleared_ok, ''))
+    results.append(('DibSurface giải phóng surface khi PrintWindow thất bại', release_ok, str(released)))
+    base = [(0, 0, 100, 100)]
+    half = steam_window._subtract_rect(base, (0, 0, 50, 100))
+    rect_ok = (steam_window._subtract_rect(base, (200, 200, 300, 300)) == base
+               and steam_window._subtract_rect(base, (0, 0, 100, 100)) == []
+               and steam_window._subtract_rect(half, (50, 0, 100, 100)) == []
+               and len(steam_window._subtract_rect(base, (20, 20, 80, 80))) == 4)
+    results.append(('_subtract_rect trừ vùng bị che đúng', rect_ok, ''))
     return report(results)
 
 

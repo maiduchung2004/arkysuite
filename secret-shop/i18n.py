@@ -109,6 +109,12 @@ STRINGS = {
     'err_no_buy_popup': {
         'vi': 'Bấm Buy nhưng không thấy popup mua (ảnh: {path}).',
         'en': 'Clicked Buy but the purchase popup did not appear (screenshot: {path}).'},
+    'err_picture_frozen': {
+        'vi': 'Ảnh chụp từ game bị đứng quá {secs} giây: đã dừng để tránh bấm nhầm (kiểm tra xem game có bị cửa sổ khác che kín, khoá màn hình, hoặc ghim cửa sổ game). Ảnh: {path}',
+        'en': 'The game picture froze for more than {secs} s: stopped to avoid a wrong click (check if the game is covered or locked, or pin the game window). Screenshot: {path}'},
+    'log_auto_woke': {
+        'vi': 'Ảnh chụp game bị đứng: đã tự đưa cửa sổ game lên (không chiếm focus).',
+        'en': 'The game picture froze: brought the game window up without taking focus.'},
     'err_wrong_item': {
         'vi': 'Popup mua không phải {name} (khớp {score:.2f}) - đã hủy. Ảnh: {path}',
         'en': 'The purchase popup is not {name} (match {score:.2f}) - cancelled. Screenshot: {path}'},
@@ -269,8 +275,8 @@ STRINGS = {
         'en': 'Could not resize the game window (it is now {cw} × {ch}).'},
     'box_items': {'vi': 'Vật phẩm cần mua', 'en': 'Items to buy'},
     'auto_restore': {
-        'vi': 'Tự mở lại game khi bị thu nhỏ',
-        'en': 'Restore the game when minimized'},
+        'vi': 'Tự mở lại game khi thu nhỏ hoặc bị che',
+        'en': 'Restore game when minimized or covered'},
     'sec_options': {'vi': 'Tuỳ chọn', 'en': 'Options'},
     'msg_options_help': {
         'vi': '• Thanh theo dõi nhỏ khi chạy: khi bấm Bắt đầu, cửa sổ thu lại thành một thanh nhỏ có số liệu, nút tạm dừng và '

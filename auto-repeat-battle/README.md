@@ -34,7 +34,7 @@ stages or **Stop after (minutes)** is set. The *History* tab lists every run.
 | *Advanced:* Game window *(Steam)* | No size setting: **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (to 960 × 540 at the smallest) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
 | *Limits:* Max minutes per battle | A longer battle stops the run |
-| *Advanced:* Restore the game when minimized | Restores the game in the background without taking focus and writes it in the log. Off by default: the tool waits until you open the game |
+| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam window up without taking focus if its picture freezes, and writes it in the log. Off by default: the tool waits until you open the game |
 | *Options:* Random tap delay / offset | Waits an extra 150–450 ms before each click / clicks a random point near the button centre. This does **not** protect your account |
 
 To report a problem or send feedback, use the bug button at the top right. A problem report shows you first what it adds (game window

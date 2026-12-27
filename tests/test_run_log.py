@@ -162,5 +162,72 @@ class ReportTextTest(unittest.TestCase):
         self.assertNotIn('\ufffd', text)
 
 
+class FrozenCaptureTest(unittest.TestCase):
+    def test_still_secs_tracks_identical_frames(self):
+        buf = bot_base.DiagBuffer(5, 0)
+        frame = np.zeros((10, 10, 3), np.uint8)
+        buf.remember(frame, now=100.0)
+        self.assertIsNone(buf.still_secs())
+        buf.remember(frame, now=105.5)
+        self.assertAlmostEqual(buf.still_secs(), 5.5)
+        other = np.full((10, 10, 3), 255, np.uint8)
+        buf.remember(other, now=106.0)
+        self.assertAlmostEqual(buf.still_secs(), 0.0)
+
+    def test_is_picture_frozen_checks_diff_and_capability(self):
+        a = np.zeros((8, 8, 3), np.uint8)
+        b = np.full((8, 8, 3), 10, np.uint8)
+        self.assertEqual(bot_base.is_picture_frozen(types.SimpleNamespace(CAN_FREEZE_CAPTURE=True), a, b), (False, None))
+        self.assertEqual(bot_base.is_picture_frozen(types.SimpleNamespace(), a, a.copy()), (False, None))
+        self.assertEqual(bot_base.is_picture_frozen(types.SimpleNamespace(CAN_FREEZE_CAPTURE=True), a, a.copy()), (True, None))
+        occ = types.SimpleNamespace(capture_blocked=lambda: 'occluded')
+        self.assertEqual(bot_base.is_picture_frozen(occ, a, a.copy()), (True, 'occluded'))
+
+    def test_recover_frozen_capture_modes(self):
+        a = np.zeros((8, 8, 3), np.uint8)
+        b = np.full((8, 8, 3), 200, np.uint8)
+
+        def run(auto_restore, blocked, frames):
+            clock = [0.0]
+            events = []
+            win = types.SimpleNamespace(
+                capture_blocked=lambda: blocked,
+                reset_capture=lambda: events.append('reset'),
+                wake_no_focus=lambda: events.append('wake') or True,
+            )
+            it = iter(frames)
+            res = bot_base.recover_frozen_capture(
+                win, a, auto_restore, lambda: next(it, a),
+                lambda s: clock.__setitem__(0, clock[0] + s), lambda: clock[0],
+                lambda msg: events.append(msg() if callable(msg) else msg),
+                lambda msg, lvl='info': events.append((lvl, msg)), 'woke', limit=1.0)
+            return res, events
+
+        (resumed, img, _), events = run(True, 'occluded', [a, b])
+        self.assertTrue(resumed)
+        self.assertTrue(np.array_equal(img, b))
+        self.assertIn('reset', events)
+        self.assertIn('wake', events)
+        self.assertIn(('warn', 'woke'), events)
+
+        for reason in ('locked', 'cloaked'):
+            (resumed, _, _), events = run(True, reason, [a, b])
+            self.assertTrue(resumed)
+            self.assertIn('reset', events)
+            self.assertNotIn('wake', events)
+
+        (resumed, _, _), events = run(False, 'occluded', [a] * 10)
+        self.assertFalse(resumed)
+        self.assertIn('reset', events)
+        self.assertNotIn('wake', events)
+
+    def test_trace_stop_logs_blocked_state_when_available(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bot = Bot(folder)
+            bot.win = types.SimpleNamespace(capture_blocked=lambda: 'occluded')
+            bot.trace_stop(ValueError())
+            self.assertEqual(bot.lines()[-1], ('TRACE', 'game window state: blocked=occluded'))
+
+
 if __name__ == '__main__':
     unittest.main()

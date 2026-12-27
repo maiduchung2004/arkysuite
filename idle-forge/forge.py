@@ -35,7 +35,8 @@ from i18n import t
 import steam_window
 import tap_random
 from adb_game import restore_emulator
-from bot_base import DiagBuffer, VisionMixin, prepare_emulator
+from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, is_picture_frozen,
+                      prepare_emulator, recover_frozen_capture, wake_frozen_window)
 from checklist import SERVERS, period
 from run_log import RunLog
 from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY
@@ -946,6 +947,9 @@ class ForgeBot(RunLog):
         self._recent = self._diag_buf.recent
         self._slow_logged_at = 0.0
         self._shown, self._shown_at, self._tapped = None, time.time(), None
+        self._tap_img = None
+        self._idle_frame, self._idle_same_since, self._idle_frozen_logged = None, None, False
+        self._last_wake_at = -WAKE_COOLDOWN
         self._idle_seen, self._idle_times, self._idle_totals = None, 0, None
         self._tired_since = None
         os.makedirs(LOGS, exist_ok=True)
@@ -1360,6 +1364,7 @@ class ForgeBot(RunLog):
             self.trace(f'tap {name} ({bx:.0f}, {by:.0f}) held back: in the {zone} zone of {screen}')
             raise self.fail('err_forbidden_tap', 'forbidden', img, what=what, zone=t(ZONE_KEYS[zone]))
         age = self.game_time() - self._frame_at
+        self._tap_img = img
         try:
             hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
             if hold is not None:
@@ -1402,6 +1407,20 @@ class ForgeBot(RunLog):
                 continue
             rest(0.1)
 
+    def _recover_if_frozen(self, what, recovered):
+        frozen, _ = is_picture_frozen(self.win, self._tap_img, self._img)
+        if not frozen:
+            return 'not_frozen'
+        if recovered:
+            raise self.fail('err_picture_frozen', 'picture_frozen', self._img, secs=f'{FROZEN_WAIT:.0f}')
+        resumed, img, _ = recover_frozen_capture(
+            self.win, self._tap_img, self.cfg.auto_restore, self.look, self._stop_now.wait, self.game_time,
+            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self.check_stop)
+        if not resumed:
+            raise self.fail('err_picture_frozen', 'picture_frozen', img, secs=f'{FROZEN_WAIT:.0f}')
+        self._img = img
+        return 'resumed'
+
     def press(self, point, check, what, screen, spread, took, tag, still=None, shown=None, allow=(), skip=None, label=None,
               tapped=None, rest=None, stuck=None, popup=None):
         name = label or what
@@ -1421,6 +1440,7 @@ class ForgeBot(RunLog):
             tries = 1
             if tapped:
                 tapped(pressed)
+        recovered = False
         while True:
             if popup:
                 self._popup_taps, self._popup_away = {popup: tries}, None
@@ -1433,6 +1453,12 @@ class ForgeBot(RunLog):
                 return LOST
             if not shown and self.see(self._img) != screen:
                 return LEFT
+            if self._recover_if_frozen(name, recovered) == 'resumed':
+                recovered = True
+                if took(self._img):
+                    return TOOK
+                if not shown and self.see(self._img) != screen:
+                    return LEFT
             if self.click_again(tries, name, point, still or check, what, screen, spread, took, allow) is None:
                 return TOOK if took(self._img) else GAVE_UP
             if tries >= TAPS:
@@ -1443,11 +1469,17 @@ class ForgeBot(RunLog):
         return self.stopping or self.time_up()
 
     def spend_until_proven(self, point, what, screen, spread, proven, offered, label=None):
-        since, taps, tries, name = self._pressed_at, 1, 1, label or what
+        since, taps, tries, name, recovered = self._pressed_at, 1, 1, label or what, False
         while True:
             answer = self.wait_answer(screen, proven, since=since)
             if answer == IGNORED and self._shown == screen and since is not None:
                 self.no_answer(name, tries, offered)
+                if self._recover_if_frozen(name, recovered) == 'resumed':
+                    recovered = True
+                    if proven(self._img):
+                        return TOOK, taps
+                    if not offered(self._img):
+                        return answer, taps
             if answer != IGNORED or tries >= TAPS or self.spending_is_over():
                 return answer, taps
             since = None
@@ -1810,6 +1842,7 @@ class ForgeBot(RunLog):
             if v.artena_tired(im):
                 tired_seen.append(True)
             return v.fever_active(im)
+        recovered = False
         for tries in itertools.count(1):
             answer = self.wait_answer('main', started, since=self._pressed_at, stoppable=True)
             if answer == TOOK:
@@ -1822,6 +1855,13 @@ class ForgeBot(RunLog):
                 self.no_answer('FEVER', tries)
                 self._fever_tired_miss()
                 return
+            if self._recover_if_frozen('FEVER', recovered) == 'resumed':
+                recovered = True
+                if started(self._img):
+                    break
+                if tired_seen:
+                    self._fever_tired_miss()
+                    return
             if self.click_again(tries, 'FEVER', FEVER_TAP, ready, 'FEVER', 'main', SPREAD['fever'],
                                 lambda im: started(im) or bool(tired_seen)) is None:
                 if started(self._img):
@@ -2407,16 +2447,33 @@ class ForgeBot(RunLog):
                     self._tired_since = None
                 if job:
                     idle_logged = False
+                    self._idle_frame = self._idle_same_since = None
+                    self._idle_frozen_logged = False
                     job(img)
                     continue
                 if not idle_logged:
                     done = self.totals()
                     self.log(t('log_idle', secs=f'{self.cfg.check_every:g}'), 'step' if done == self._idle_totals else 'info')
                     self._idle_totals, idle_logged = done, True
+                frozen, reason = is_picture_frozen(self.win, self._idle_frame, img)
+                if frozen:
+                    if self.game_time() - self._idle_same_since >= IDLE_FROZEN_CHECK:
+                        if not self._idle_frozen_logged:
+                            self._idle_frozen_logged = True
+                            self.trace(lambda: f'idle picture still for {self.game_time() - self._idle_same_since:.1f} s '
+                                               f'(blocked={reason or "none"})')
+                        if self.game_time() - self._last_wake_at >= WAKE_COOLDOWN:
+                            woke = wake_frozen_window(self.win, self.cfg.auto_restore, reason, self.log, t('log_auto_woke'))
+                            if woke or reason is None:
+                                self._last_wake_at = self.game_time()
+                else:
+                    self._idle_frame, self._idle_same_since, self._idle_frozen_logged = img, self.game_time(), False
                 self._note_idle(img)
                 mission_in = self._cool['mission'] - time.time() if self.cfg.missions and self.cooling('mission') else None
                 self.idle(self.cfg.check_every if mission_in is None else min(self.cfg.check_every, mission_in))
             else:
+                self._idle_frame = self._idle_same_since = None
+                self._idle_frozen_logged = False
                 ask = v.retry_confirm(img) if self.game_time() < self._retry_until else None
                 if ask != ask_logged:
                     ask_logged = ask

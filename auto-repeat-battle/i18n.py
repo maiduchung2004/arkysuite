@@ -60,6 +60,9 @@ STRINGS = {
     'err_stuck': {
         'en': 'Clicked {what} {n} times but the screen did not change.',
         'vi': 'Bấm {what} {n} lần nhưng màn hình không đổi.'},
+    'err_picture_frozen': {
+        'en': 'The game picture froze for more than {secs} s: stopped to avoid a wrong click (check if the game is covered or locked, or pin the game window).',
+        'vi': 'Ảnh chụp từ game bị đứng quá {secs} giây: đã dừng để tránh bấm nhầm (kiểm tra xem game có bị cửa sổ khác che kín, khoá màn hình, hoặc ghim cửa sổ game).'},
     'err_clear_stuck': {
         'en': 'Tapped many times but the CLEAR screen did not go away.',
         'vi': 'Chạm nhiều lần vẫn không qua màn CLEAR.'},
@@ -175,6 +178,9 @@ STRINGS = {
     'log_auto_restored': {
         'en': 'The game was minimized: restored it. Do not minimize the game while the tool runs.',
         'vi': 'Game bị thu nhỏ: đã tự mở lại. Đừng thu nhỏ game khi tool đang chạy.'},
+    'log_auto_woke': {
+        'en': 'The game picture froze: brought the game window up without taking focus.',
+        'vi': 'Ảnh chụp game bị đứng: đã tự đưa cửa sổ game lên (không chiếm focus).'},
     'rec_begin': {
         'en': 'Recording to {folder} (capture only, no clicks). Play one battle yourself, then press Stop.',
         'vi': 'Ghi hình vào {folder} (chỉ chụp, không bấm). Tự đánh 1 trận rồi bấm Dừng.'},
@@ -281,7 +287,7 @@ STRINGS = {
         'en': 'Could not resize the game window (it is now {cw} × {ch}).',
         'vi': 'Không đổi được kích thước cửa sổ game (hiện là {cw} × {ch}).'},
     'sec_options': {'en': 'Options', 'vi': 'Tuỳ chọn'},
-    'auto_restore': {'en': 'Restore the game when minimized', 'vi': 'Tự mở lại game khi bị thu nhỏ'},
+    'auto_restore': {'en': 'Restore game when minimized or covered', 'vi': 'Tự mở lại game khi thu nhỏ hoặc bị che'},
     'opt_tap_delay': {'en': 'Random tap delay', 'vi': 'Nhịp bấm ngẫu nhiên'},
     'opt_tap_offset': {'en': 'Random tap offset', 'vi': 'Vị trí bấm ngẫu nhiên'},
     'opt_auto_always_on': {'en': 'Auto always on', 'vi': 'Luôn bật AUTO'},

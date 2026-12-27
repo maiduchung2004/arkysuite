@@ -79,6 +79,12 @@ class WhiteIcon:
         return score, float(white), (x + x0 + w // 2, y + y0 + h // 2)
 
 
+FROZEN_WAIT = 30.0
+FROZEN_POLL = 0.25
+IDLE_FROZEN_CHECK = 15.0
+WAKE_COOLDOWN = 30.0
+
+
 class DiagBuffer:
     def __init__(self, maxlen, every):
         self.recent = collections.deque(maxlen=maxlen)
@@ -86,8 +92,8 @@ class DiagBuffer:
         self.last_at = 0.0
         self.changed_at = None
 
-    def remember(self, img):
-        now = time.time()
+    def remember(self, img, now=None):
+        now = time.time() if now is None else now
         if now - self.last_at >= self.every:
             ok, buf = cv2.imencode('.jpg', img, [cv2.IMWRITE_JPEG_QUALITY, 85])
             if ok:
@@ -96,11 +102,17 @@ class DiagBuffer:
                 self.recent.append((now, buf))
             self.last_at = now
 
+    def still_secs(self, now=None):
+        if len(self.recent) < 2 or self.changed_at is None:
+            return None
+        return max(0.0, (self.last_at if now is None else now) - self.changed_at)
+
     def still(self):
         """How long the kept pictures have been identical. A stuck capture, a stuck game and a still screen look the same."""
-        if len(self.recent) < 2:
+        secs = self.still_secs()
+        if secs is None:
             return 'too few pictures kept to tell if it moves'
-        return f'picture still for {self.last_at - self.changed_at:.1f} s'
+        return f'picture still for {secs:.1f} s'
 
     def dump(self, folder, keep_root=None, keep_runs=0, newest=0):
         """keep_runs counts only folders with the same first word as `folder`; newest=0 writes every picture kept."""
@@ -119,6 +131,54 @@ class DiagBuffer:
         except OSError:
             return None
         return folder
+
+
+def is_picture_frozen(win, ref, cur):
+    if ref is None or cur is None or ref.shape != cur.shape or not np.array_equal(ref, cur):
+        return False, None
+    blocked_fn = getattr(win, 'capture_blocked', None)
+    reason = blocked_fn() if callable(blocked_fn) else None
+    if reason is not None or getattr(win, 'CAN_FREEZE_CAPTURE', False):
+        return True, reason
+    return False, None
+
+
+def wake_frozen_window(win, auto_restore, reason, log_fn=None, woke_msg=''):
+    reset_fn = getattr(win, 'reset_capture', None)
+    if callable(reset_fn):
+        reset_fn()
+    if auto_restore and reason in (None, 'occluded'):
+        wake_fn = getattr(win, 'wake_no_focus', None)
+        if callable(wake_fn) and wake_fn():
+            if log_fn and woke_msg:
+                log_fn(woke_msg, 'warn')
+            return True
+    return False
+
+
+def recover_frozen_capture(win, ref, auto_restore, grab, sleep_fn, clock, trace_fn, log_fn=None, woke_msg='',
+                           limit=FROZEN_WAIT, what='', check_stop=None):
+    blocked_fn = getattr(win, 'capture_blocked', None)
+    reason = blocked_fn() if callable(blocked_fn) else None
+    label = f' after {what}' if what else ''
+    trace_fn(lambda: f'picture frozen{label} (blocked={reason or "none"}): resetting capture and waiting up to {limit:g} s')
+    wake_frozen_window(win, auto_restore, reason, log_fn, woke_msg)
+    started = clock()
+    deadline = started + limit
+    img = ref
+    while True:
+        if check_stop:
+            check_stop()
+        img = grab()
+        if img is not None and (img.shape != ref.shape or not np.array_equal(img, ref)):
+            trace_fn(lambda: f'picture moved again after {clock() - started:.1f} s')
+            return True, img, reason
+        if clock() >= deadline:
+            break
+        sleep_fn(FROZEN_POLL)
+    reason = blocked_fn() if callable(blocked_fn) else reason
+    trace_fn(lambda: f'picture stayed frozen for {clock() - started:.1f} s (blocked={reason or "none"})')
+    return False, img, reason
 
 
 def prepare_emulator(win, auto_restore, log_fn, t_fn, restore_fn, restored_key):
