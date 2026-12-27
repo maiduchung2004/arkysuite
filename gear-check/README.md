@@ -3,7 +3,7 @@
 **English** | [Tiếng Việt](docs/README.vi.md)
 
 Type the stats of an *Epic Seven* item to get the score the game shows for it (*Equipment Score*), the score after reforge and,
-below +15, whether it is worth enhancing further. You can also read an item from Steam.
+below +15, whether it is worth enhancing further. You can also read items from Steam and BlueStacks 5 (Inventory, Bulk Enhancement 4×4 and Enhance Equipment).
 Part of [Arkysuite](../README.md#install) (introduced in 1.4.0), in English and Vietnamese.
 
 ## Use
@@ -11,7 +11,7 @@ Part of [Arkysuite](../README.md#install) (introduced in 1.4.0), in English and 
 In the English Steam or BlueStacks client (switch **Steam** ↔ **BlueStacks** at the top right), open **Inventory**, select an item and press **Read from game**.
 You can also switch between **Single item** and **Bulk Enhancement** at the top left (the reader switches modes automatically when it detects the other screen).
 **Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**, **Other**), inspect each slot's set icon, exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely). All 3 readers recognize any gear level (1–90) and all 24 official set icons; +15 simulation and roll checks stay for levels 85 and 88 only.
-**Auto-read on screen or item change** starts off. Editing the form stops it.
+**Auto-read** (on screen or item change) starts off. Editing the form stops it.
 Gear Check compares two pictures about 150 ms apart. It never clicks, resizes the game or saves the pictures.
 Use a 16:9 window at least 960 × 540 for Inventory (1280 × 720 or larger for Bulk Enhancement). Recognition covers Rare, Heroic and Epic items, all 24 official set icons, and any gear level from 1 to 90 (simulation stays for levels 85 and 88).
 If verification fails, the previous values stay on screen. Enter the item manually in that case.

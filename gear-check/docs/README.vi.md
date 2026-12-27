@@ -3,7 +3,7 @@
 [English](../README.md) | **Tiếng Việt**
 
 Nhập chỉ số của một món trang bị *Epic Seven* để xem điểm game hiện cho món đó (*Equipment Score*), điểm sau khi reforge và, nếu
-dưới +15, có nên cường hoá tiếp không. Bạn cũng có thể đọc trang bị từ Steam.
+dưới +15, có nên cường hoá tiếp không. Bạn cũng có thể đọc trang bị từ Steam và BlueStacks 5 (Túi đồ, Bulk Enhancement 4×4 và Enhance Equipment).
 Là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắt ở bản 1.4.0), có tiếng Việt và tiếng Anh.
 
 ## Cách dùng
@@ -11,7 +11,7 @@ Là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắ
 Trong game Steam hoặc BlueStacks tiếng Anh (chọn **Steam** ↔ **BlueStacks** ở góc trên bên phải), mở **Túi đồ** (Inventory), chọn một món rồi bấm **Đọc từ game**.
 Bạn cũng có thể chuyển giữa **1 trang bị** và **Bulk Enhancement** ở góc trên bên trái (khi đọc thấy màn còn lại, tool tự chuyển chế độ).
 **Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**, **Khác**), xem chi tiết bộ trang bị, số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn). Cả 3 bộ đọc đều nhận diện mọi cấp trang bị (1–90) và đủ 24 icon bộ chính thức; giả lập +15 và kiểm tra số roll chỉ áp dụng cho cấp 85 và 88.
-**Tự đọc khi đổi màn/món** mặc định tắt. Khi bạn sửa dữ liệu, tool ngừng tự đọc.
+**Tự đọc** (khi đổi màn hình hoặc đổi món) mặc định tắt. Khi bạn sửa dữ liệu, tool ngừng tự đọc.
 Gear Check so hai ảnh cách nhau khoảng 150 ms, không bấm, đổi cỡ cửa sổ game hay lưu ảnh.
 Dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ (từ 1280 × 720 cho Bulk Enhancement). Tool đã đọc được đồ Rare, Heroic và Epic, đủ 24 icon bộ chính thức và mọi cấp trang bị từ 1 đến 90 (giả lập +15 chỉ áp dụng cho cấp 85 và 88).
 Nếu chưa xác minh được, tool giữ nguyên số cũ. Khi đó bạn hãy nhập tay.

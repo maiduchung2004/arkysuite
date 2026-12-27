@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.10.3](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.3) - 2026-12-27
+
+### Changed
+
+- **Gear Check (PC): redesigned layout with roll quality bars and beginner guidance.** Single-item mode places the Item and Target cards (with **Early 78**, **Mid 85** and **Late 92** presets and a **Speed** target) on the left, and three summary tiles, a **Quick verdict** card, per-substat Min–Max quality bars and a collapsed **More · Details & Mod Gem** section on the right; Bulk Enhancement uses a compact detail card.
+
+### Added
+
+- **Gear Check (PC): read items directly from Steam and BlueStacks 5.** Supports Inventory, Bulk Enhancement (4×4 grid with level filters and **Open in Single**) and Enhance Equipment across all 24 official sets and levels 1–90, with optional auto-read; it never clicks or resizes the game.
+- **Gear Check (PC): role fit, Speed check, Last roll and Mod Gem preview.** Adds optional slot, set and modified-substat fields, roll efficiency %, role synergy (DPS, Bruiser, Support, Opener), Speed target simulation, Last roll feedback, short tips, and exact Fribbels Modification Gem previews and +15 suggestions.
+
+### Fixed
+
+- **PC (Steam): handle frozen game capture without blind repeated taps.** Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth now reset capture when the picture stays identical after a tap, optionally bring a covered window forward when *Restore game when minimized or covered* is on, wait up to 30 seconds for a new frame, and stop with a clear message if the picture stays frozen.
+- **Gear Check (PC): corrected flat Defense substat weight to 0.134.** Matches in-game Equipment Scores while keeping all 208 reference items exact.
+
 ## [1.10.2](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.2) - 2026-12-27
 
 ### Changed

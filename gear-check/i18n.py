@@ -72,12 +72,12 @@ STRINGS = {
     'help_bulk': {
         'en': '• Mode & Source: switch between Single item and Bulk Enhancement (4×4), and between Steam and BlueStacks (read-only pixels).\n'
               '• Gear levels (85 / 88 / Other): reads the level digits and cross-checks them with the main stat and in-game score; simulation +15 stays for 85 and 88 only.\n'
-              '• Set icon: matches all 22 official set icons automatically.\n'
+              '• Set icon: matches all 24 official set icons automatically.\n'
               '• Grid: matches the 4×4 Bulk Enhancement layout; click a slot to view its exact rolls, score, simulation and Speed check.\n'
               '• Open in Single: sends the selected item and its exact rolls to Single item mode.',
         'vi': '• Chế độ & Nguồn: chuyển giữa 1 trang bị và Bulk Enhancement (4×4), và giữa Steam với BlueStacks (chỉ đọc ảnh).\n'
               '• Cấp trang bị (85 / 88 / Khác): đọc số cấp và đối chiếu với chỉ số chính và điểm game; giả lập +15 chỉ tính cho cấp 85 và 88.\n'
-              '• Biểu tượng bộ: tự nhận diện đủ 22 bộ trang bị chính thức.\n'
+              '• Biểu tượng bộ: tự nhận diện đủ 24 bộ trang bị chính thức.\n'
               '• Lưới 4×4: khớp đúng vị trí trong game; bấm một ô để xem số roll thật, điểm, giả lập và Săn Speed.\n'
               '• Mở sang 1 trang bị: đưa món đang chọn cùng số roll thật sang chế độ 1 trang bị.'},
     'tip_clear': {'en': 'Clear the main stat, substats and enhancement. Level and rarity stay.',

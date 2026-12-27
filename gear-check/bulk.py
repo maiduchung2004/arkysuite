@@ -27,8 +27,6 @@ CARD_W, CARD_H = 357, 185
 SUB_YS = ((52, 84), (84, 114), (114, 146), (146, 178))
 ENH_SUB_YS = ((410, 448), (448, 486), (486, 524), (524, 562))
 
-BASE_STATS = ('atk', 'def', 'hp', 'spd', 'cc', 'cd', 'eff', 'res')
-
 
 def canon_16x9(frame, min_w=960):
     """Warp centered 16:9 content onto 1920x1080; returns None if content width < min_w."""
