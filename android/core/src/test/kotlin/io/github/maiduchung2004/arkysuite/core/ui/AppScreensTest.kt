@@ -299,4 +299,20 @@ class AppScreensTest {
         assertTrue("""android:canPerformGestures="true"""" in tapXml)
         assertTrue("""android:accessibilityEventTypes="typeWindowStateChanged"""" in tapXml)
     }
+
+    @Test
+    fun advancedCardClosedAndOptionsDefaultOff() {
+        val main = source("MainActivity.kt")
+        val prefs = source("Prefs.kt")
+        assertTrue("private var advancedExpanded = false" in main, "Advanced card must start collapsed")
+        val body = main.substringAfter("private fun addAdvancedCard(").substringBefore("\n    private fun ")
+        val getters = Regex("""isChecked\s*=\s*Prefs\.(\w+)\(""").findAll(body).map { it.groupValues[1] }.toSet()
+        assertTrue(getters.size >= 2, "Expected at least 2 Advanced toggles in addAdvancedCard, found $getters")
+        for (getter in getters) {
+            val line = Regex("""fun\s+$getter\([^)]*\)[^\n]*""").find(prefs)?.value
+                ?: error("Prefs.$getter not found in Prefs.kt")
+            assertTrue(line.contains("getBoolean(") && line.contains(", false)"),
+                "Advanced toggle Prefs.$getter must default to false: $line")
+        }
+    }
 }

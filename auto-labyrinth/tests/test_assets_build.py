@@ -1,28 +1,11 @@
 from pathlib import Path
 import os
-import sys
 import tempfile
 import unittest
 
 import cv2
 
-TOOL = Path(__file__).resolve().parents[1]
-SHARED = TOOL.parent / 'shared'
-sys.path.insert(0, str(TOOL))
-if str(SHARED) not in sys.path:
-    sys.path.append(str(SHARED))
-
-import adb_game  # noqa: E402
-
-
-def _no_adb_server(serial, service, timeout=10.0):
-    raise adb_game.AdbServerDown('tests never talk to the real adb server')
-
-
-adb_game.adb_open = _no_adb_server
-adb_game.listening_pids = lambda: {}
-adb_game.port_open = lambda serial, timeout=0.1: False
-
+import _common  # noqa: F401, E402
 import build_assets  # noqa: E402
 from base_layout import layout, load_frame  # noqa: E402
 
