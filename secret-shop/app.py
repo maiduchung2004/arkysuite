@@ -305,8 +305,8 @@ class App:
         self._tr(self.advanced.label, 'adv_title')
         adv = self.advanced.body
         self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
-        self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore', True)
-        self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', True, var=self.restore_var)
+        self.restore_var = self.add_check(self.steam_adv, 'auto_restore', 'auto_restore', False)
+        self.add_check(self.emu_restore, 'auto_restore', 'auto_restore', False, var=self.restore_var)
         row = ttk.Frame(adv, style='CardInner.TFrame')
         row.pack(fill='x', pady=(px(4), 0))
         row.columnconfigure(0, weight=1)

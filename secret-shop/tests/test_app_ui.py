@@ -273,6 +273,8 @@ def main():
                         app.needs_resize(900, 600) and not app.needs_resize(1280, 720)
                         and not app.needs_resize(1366, 768) and not app.needs_resize(960, 540)
                         and app.needs_resize(901, 507), ''))
+        results.append(('Mục Nâng cao: "Tự mở lại game" mặc định tắt', not a.restore_var.get(),
+                        str(a.restore_var.get())))
         game.iconify()
         pump(game)
         a.restore_var.set(False)

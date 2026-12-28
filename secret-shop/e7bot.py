@@ -563,7 +563,7 @@ class ShopBot(RunLog):
     _try = 1
 
     def __init__(self, window: GameWindow, limits: Limits, targets: dict,
-                 auto_restore=True, log=print, on_stats=None, on_finish=None, tap_delay=False, tap_offset=False,
+                 auto_restore=False, log=print, on_stats=None, on_finish=None, tap_delay=False, tap_offset=False,
                  diagnostics=True, wait_user=True, on_activity=None, on_crash=None):
         self.diagnostics = diagnostics
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)

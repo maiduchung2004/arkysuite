@@ -100,6 +100,7 @@ def main():
                     not win.clicks and outcome == 'quét lại', outcome))
 
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
+    bot.auto_restore = True
     state = {'min': False, 'restored': 0}
     win.minimized = lambda: state['min']
     real_capture = win.capture

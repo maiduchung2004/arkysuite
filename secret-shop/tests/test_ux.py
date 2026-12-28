@@ -68,7 +68,7 @@ def main():
     win.capture = lambda: None if state['min'] else real_capture()
     win.restore_no_focus = lambda: state.update(min=False, restored=state['restored'] + 1)
     lines = []
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: lines.append(a))
+    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, auto_restore=True, log=lambda *a: lines.append(a))
     first = bot.grab() is not None
     state['min'] = True
     second = bot.grab() is not None
