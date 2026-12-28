@@ -1006,6 +1006,12 @@ class HubTest(unittest.TestCase):
         self.assertEqual((self.laby.label['text'], str(self.laby.label['fg'])), ('Running', h.colors['ok']))
         self.close_all()
 
+    def test_auto_arena_is_registered_as_a_clicker_in_development(self):
+        tool = next(item for item in hub.TOOLS if item[0] == 'auto-arena')
+        self.assertEqual(tool[1], 'Auto Arena')
+        self.assertIn(tool[0], hub.CLICKERS)
+        self.assertIn(tool[0], hub.IN_DEVELOPMENT)
+
     def test_two_tools_pin_the_game(self):
         self.open(tool='secret-shop')
         self.ready(self.shop)

@@ -1,0 +1,310 @@
+"""NPC Challenge and Battle run policy. Only verified observations can authorize taps."""
+
+from dataclasses import dataclass
+
+MODES = ('npc', 'battle')
+ALL_SLOTS = (0, 1, 2)
+
+
+@dataclass(frozen=True)
+class Options:
+    max_battles: int
+    max_seconds: float
+    max_losses: int = 3
+    quick_battle: bool = False
+    buy_flag_skystone: bool = False
+    max_flag_skystone: int = 0
+    mode: str = 'npc'
+    allowed_slots: tuple[int, ...] = ALL_SLOTS
+
+    def __post_init__(self):
+        if min(self.max_battles, self.max_seconds, self.max_losses) <= 0 or self.max_flag_skystone < 0:
+            raise ValueError('invalid Arena limits')
+        if self.mode not in MODES:
+            raise ValueError('invalid Arena mode')
+        if (not self.allowed_slots or any(slot not in ALL_SLOTS for slot in self.allowed_slots)
+                or len(set(self.allowed_slots)) != len(self.allowed_slots)):
+            raise ValueError('invalid opponent slots')
+
+
+@dataclass(frozen=True)
+class Observation:
+    screen: str
+    targets: dict[str, tuple[int, int]]
+    flags: int | None = None
+    skystone: int | None = None
+    price: int | None = None
+    lost_slots: frozenset[int] = frozenset()
+    selected_slot: int | None = None
+
+
+@dataclass(frozen=True)
+class Action:
+    name: str
+    point: tuple[int, int]
+
+
+class ArenaRun:
+    """Call advance once per fresh frame, then send a returned action at most once."""
+
+    RESULTS = {'victory', 'quick_victory', 'defeat'}
+    NPC_TEAM = {'npc_team_ready', 'npc_team_quick'}
+    BATTLE_TEAM = {'battle_team_ready', 'battle_team_quick'}
+    OPPONENTS = {'opponents', 'opponents_selected', 'opponents_retry'}
+
+    def __init__(self, options, started):
+        self.options = options
+        self.started = started
+        self.pending = None
+        self.sent_screen = None
+        self.sent_at = started
+        self.seen_at = started
+        self.screen = None
+        self.battles = self.wins = self.losses = self.loss_streak = self.purchases = 0
+        self.refreshes = 0
+        self.lost_slots = set()
+        self.target_slot = None
+        self.activity = False
+        self.stop_reason = None
+        self.balance_before_buy = None
+        self.select_attempts = 0
+        self.connection_since = None
+        self.connection_seen = None
+        self.connection_tap = None
+        self.repeat_attempts = 0
+
+    def _team_screens(self):
+        return self.BATTLE_TEAM if self.options.mode == 'battle' else self.NPC_TEAM
+
+    def _choose_slot(self, frame):
+        blocked = self.lost_slots | frame.lost_slots
+        return next((slot for slot in sorted(self.options.allowed_slots) if slot not in blocked), None)
+
+    def stop(self, reason):
+        self.stop_reason = reason
+        return None
+
+    def send(self, frame, name, now):
+        point = frame.targets.get(name)
+        if point is None:
+            return self.stop('UNVERIFIED_TARGET')
+        self.pending = name
+        self.sent_screen = frame.screen
+        self.sent_at = now
+        self.repeat_attempts = 1
+        return Action(name, point)
+
+    def count_result(self, screen):
+        self.battles += 1
+        self.activity = True
+        if screen == 'defeat':
+            self.losses += 1
+            self.loss_streak += 1
+            if self.options.mode == 'battle' and self.target_slot is not None:
+                self.lost_slots.add(self.target_slot)
+        else:
+            self.wins += 1
+            self.loss_streak = 0
+            if self.options.mode == 'battle':
+                self.lost_slots.clear()
+        self.target_slot = None
+
+    def advance(self, frame, now, *, stopped=False):
+        if self.stop_reason:
+            return None
+        if stopped:
+            return self.stop('STOPPED')
+        if now - self.started >= self.options.max_seconds:
+            return self.stop('TIME_LIMIT')
+        screen = frame.screen
+        previous_screen = self.screen
+        if screen != self.screen:
+            self.screen = screen
+            self.seen_at = now
+        if screen in ('date_changed', 'unassigned_hero'):
+            return self.stop(screen.upper())
+        if screen == 'connection_lost':
+            return self._connection_retry(frame, now, previous_screen)
+        if self.connection_seen is not None and now - self.connection_seen >= 15 and screen != 'covered':
+            self.connection_since = self.connection_seen = self.connection_tap = None
+        if screen == 'popup_refresh_paid':
+            return self.stop('NO_OPPONENT' if self.options.mode == 'battle' else 'UNEXPECTED_POPUP')
+        if self.pending:
+            return self._resolve(frame, now)
+        if screen in self.RESULTS:
+            return self.stop('UNEXPECTED_RESULT')
+        if screen in self.NPC_TEAM or screen in self.BATTLE_TEAM:
+            return self.stop('UNVERIFIED_TEAM_ENTRY')
+        if self.options.mode == 'npc':
+            if screen == 'npc_list':
+                self.select_attempts = 1
+                return self.send(frame, 'select_npc', now)
+            if screen == 'npc_selected':
+                return self.send(frame, 'challenge', now)
+        elif screen in self.OPPONENTS:
+            return self._pick_opponent(frame, now)
+        if now - self.seen_at >= (15 if screen == 'covered' else 30):
+            return self.stop('COVERED_LIMIT' if screen == 'covered' else 'UNKNOWN_LIMIT')
+        return None
+
+    def _pick_opponent(self, frame, now):
+        slot = self._choose_slot(frame)
+        if slot is not None:
+            self.target_slot = slot
+            if frame.screen == 'opponents_selected' and frame.selected_slot == slot and 'challenge' in frame.targets:
+                return self.send(frame, 'challenge', now)
+            self.select_attempts = 1
+            return self.send(frame, f'slot_{slot}', now)
+        self.target_slot = None
+        if 'refresh_free' in frame.targets:
+            return self.send(frame, 'refresh_free', now)
+        return self.stop('NO_OPPONENT')
+
+    def _resolve(self, frame, now):
+        screen = frame.screen
+        elapsed = now - self.sent_at
+        pending = self.pending
+        team_screens = self._team_screens()
+        if pending == 'select_npc':
+            if screen == 'npc_selected':
+                return self.send(frame, 'challenge', now)
+            if screen == 'npc_list' and elapsed >= 3 and self.select_attempts < 3:
+                self.select_attempts += 1
+                return self.send(frame, pending, now)
+        elif pending in ('slot_0', 'slot_1', 'slot_2'):
+            if screen == 'opponents_retry' and frame.selected_slot == self.target_slot:
+                if self.target_slot is not None:
+                    self.lost_slots.add(self.target_slot)
+                self.target_slot = None
+                self.pending = None
+                return self._pick_opponent(frame, now)
+            if (screen == 'opponents_selected' and frame.selected_slot == self.target_slot
+                    and self.target_slot not in frame.lost_slots):
+                return self.send(frame, 'challenge', now)
+            if screen in self.OPPONENTS and elapsed >= 3 and self.select_attempts < 3:
+                self.select_attempts += 1
+                return self.send(frame, pending, now)
+        elif pending == 'refresh_free':
+            if screen == 'popup_refresh_free':
+                return self.send(frame, 'confirm_refresh', now)
+            if screen in self.OPPONENTS and elapsed >= 3:
+                if 'refresh_free' not in frame.targets:
+                    return self.stop('NO_OPPONENT')
+                if self.repeat_attempts == 3:
+                    return self.stop('NO_ANSWER')
+                point = frame.targets.get('refresh_free')
+                if point is not None:
+                    self.sent_at = now
+                    self.repeat_attempts += 1
+                    return Action('refresh_free', point)
+        elif pending == 'confirm_refresh':
+            if screen in self.OPPONENTS:
+                if ('refresh_free' not in frame.targets
+                        or not (set(self.options.allowed_slots) <= set(frame.lost_slots))):
+                    self.lost_slots.clear()
+                    self.target_slot = None
+                    self.refreshes += 1
+                    self.pending = None
+                    return self.advance(frame, now)
+                if elapsed >= 9:
+                    return self.stop('NO_ANSWER')
+                return None
+            if screen == 'popup_refresh_free' and elapsed >= 3:
+                if self.repeat_attempts == 3:
+                    return self.stop('NO_ANSWER')
+                point = frame.targets.get('confirm_refresh')
+                if point is not None:
+                    self.sent_at = now
+                    self.repeat_attempts += 1
+                    return Action('confirm_refresh', point)
+        elif pending in ('challenge', 'quick_toggle', 'buy_flags'):
+            if screen in team_screens:
+                if pending == 'buy_flags':
+                    balance, price = self.balance_before_buy
+                    if frame.flags is None or frame.flags <= 0 or frame.skystone != balance - price:
+                        if elapsed >= 15:
+                            return self.stop('PURCHASE_UNPROVEN')
+                        return None
+                    self.purchases += 1
+                if pending == 'quick_toggle' and screen.endswith('_quick') != self.options.quick_battle:
+                    if elapsed >= 9:
+                        return self.stop('QUICK_MODE_UNPROVEN')
+                    return None
+                return self._start_battle(frame, now)
+        elif pending in ('start', 'quick_match'):
+            if screen == 'purchase_flags':
+                return self._buy_flags(frame, now)
+            if pending == 'start' and screen == 'battle_auto_off':
+                self.activity = True
+                return self.send(frame, 'auto', now)
+            if screen in self.RESULTS:
+                if (screen == 'quick_victory') != (pending == 'quick_match'):
+                    return self.stop('UNEXPECTED_RESULT')
+                self.count_result(screen)
+                return self.send(frame, 'confirm_result', now)
+        elif pending == 'auto':
+            if screen in ('victory', 'defeat'):
+                self.count_result(screen)
+                return self.send(frame, 'confirm_result', now)
+            if screen == 'covered' and now - self.seen_at >= 15:
+                return self.stop('COVERED_LIMIT')
+            if elapsed >= 600:
+                return self.stop('BATTLE_TIMEOUT')
+            return None
+        elif pending == 'confirm_result':
+            in_lobby = (screen in self.OPPONENTS) if self.options.mode == 'battle' else (screen == 'npc_list')
+            if in_lobby:
+                self.pending = None
+                if self.battles >= self.options.max_battles:
+                    return self.stop('BATTLE_LIMIT')
+                if self.loss_streak >= self.options.max_losses:
+                    return self.stop('LOSS_LIMIT')
+                return self.advance(frame, now)
+        if screen == 'covered' and now - self.seen_at >= 15:
+            return self.stop('COVERED_LIMIT')
+        if pending in ('challenge', 'confirm_result'):
+            if screen == self.sent_screen and elapsed >= 3:
+                if self.repeat_attempts == 3:
+                    return self.stop('NO_ANSWER')
+                point = frame.targets.get(pending)
+                if point is not None:
+                    self.sent_at = now
+                    self.repeat_attempts += 1
+                    return Action(pending, point)
+        timeout = {'select_npc': 3, 'slot_0': 3, 'slot_1': 3, 'slot_2': 3,
+                   'buy_flags': 15, 'start': 30, 'quick_match': 30}.get(pending, 9)
+        if elapsed >= timeout:
+            return self.stop('PURCHASE_UNPROVEN' if pending == 'buy_flags' else 'NO_ANSWER')
+        return None
+
+    def _start_battle(self, frame, now):
+        quick = frame.screen.endswith('_quick')
+        if quick != self.options.quick_battle:
+            if not quick and 'quick_toggle' not in frame.targets:
+                return self.send(frame, 'start', now)
+            return self.send(frame, 'quick_toggle', now)
+        return self.send(frame, 'quick_match' if quick else 'start', now)
+
+    def _buy_flags(self, frame, now):
+        if not self.options.buy_flag_skystone or self.purchases >= self.options.max_flag_skystone:
+            return self.stop('OUT_OF_FLAGS')
+        if not frame.price or frame.skystone is None or frame.skystone < frame.price:
+            return self.stop('OUT_OF_FLAGS')
+        if 'buy_flags' not in frame.targets:
+            return self.stop('UNVERIFIED_CURRENCY')
+        self.balance_before_buy = frame.skystone, frame.price
+        return self.send(frame, 'buy_flags', now)
+
+    def _connection_retry(self, frame, now, previous_screen):
+        if self.connection_since is None:
+            self.connection_since = now
+        elif now - self.connection_since >= 60:
+            return self.stop('CONNECTION_LOST')
+        if previous_screen == 'connection_lost' and self.connection_seen is not None:
+            self.sent_at += now - self.connection_seen
+        self.connection_seen = now
+        point = frame.targets.get('connection_retry')
+        if point is not None and (self.connection_tap is None or now - self.connection_tap >= 5):
+            self.connection_tap = now
+            return Action('connection_retry', point)
+        return None

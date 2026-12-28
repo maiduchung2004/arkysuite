@@ -107,7 +107,7 @@ class PickTest(unittest.TestCase):
         self.assertIsNone(self.pick([sample()], tool='gear-check'))
         self.assertIsNotNone(self.pick([sample(tools=['hub'])], tool='gear-check'))
         self.assertEqual(set(notices.TOOLS), {'secret-shop', 'auto-repeat-battle', 'idle-forge', 'draft-helper', 'gear-check',
-                                              'auto-labyrinth', 'hub'})
+                                              'auto-labyrinth', 'auto-arena', 'hub'})
 
     def test_order(self):
         old, new = '2026-12-20T03:00:00.000Z', '2026-12-22T03:00:00.000Z'

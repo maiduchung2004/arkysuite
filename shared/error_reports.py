@@ -13,7 +13,7 @@ from opt_in import day_vn, default_dir, file_lock, load_json, save_json
 
 ENDPOINT = 'https://arkysuite-activity.maiduchung2004.workers.dev/v1/error'
 STATE_FILE = 'error_reports.json'
-TOOL_FOLDERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth', 'draft-helper', 'gear-check')
+TOOL_FOLDERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth', 'draft-helper', 'gear-check', 'auto-arena')
 TOOLS = (*TOOL_FOLDERS, 'hub')
 CODE_FOLDERS = ('shared', *TOOL_FOLDERS)
 MAX_QUEUE = 5

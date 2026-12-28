@@ -10,7 +10,7 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
-> **Tự chịu rủi ro khi sử dụng.** Secret Shop, Auto Repeat Battle, Artena's Idle Forge và Auto Labyrinth tự bấm trong game thay bạn. Việc này có thể vi phạm Điều khoản
+> **Tự chịu rủi ro khi sử dụng.** Secret Shop, Auto Repeat Battle, Artena's Idle Forge, Auto Labyrinth và Auto Arena tự bấm trong game thay bạn. Việc này có thể vi phạm Điều khoản
 > dịch vụ của game và khiến tài khoản bị khoá. Draft Helper chỉ đọc màn hình, nhưng cũng chưa ai xác nhận là được phép. Arkysuite là dự
 > án không chính thức do người chơi làm, không liên quan tới Smilegate hay Super Creative. Xem
 > [tuyên bố miễn trách nhiệm](#tuyên-bố-miễn-trách-nhiệm).
@@ -22,6 +22,7 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
 | [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), chất lượng roll, vai trò hợp, săn Speed, xem thử Đá đổi, điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp. Có thể đọc trang bị từ Steam và BlueStacks 5 (Túi đồ, Bulk Enhancement và Enhance Equipment) | Không |
 | [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100%, bấm Challenge khi đủ 4 điều kiện và đã mua hết nâng cấp, nhận thưởng Mission, Request. Cần có nâng cấp Auto Forging | Có |
+| [Auto Arena](../auto-arena/docs/README.vi.md) (đang phát triển) | Tự chạy Thử Thách NPC và Đấu đối thủ (3 ô, bỏ qua người đã thua, chỉ Refresh miễn phí), có tuỳ chọn đánh nhanh trên Steam và BlueStacks 5 | Có |
 | [Auto Labyrinth](../auto-labyrinth/docs/README.vi.md) (đang phát triển) | Tự chơi Tirel Castle in Chaos, Khu 1 theo một tuyến cố định: bắt đầu từ màn Khu 1 (nút **Select Team**) hoặc màn xếp đội (nút **Start**), bật Auto, đi qua từng ngã rẽ, nói chuyện với Aither, đánh trận và ra bằng Clear Portal. Thua trận thì chỉ bấm Retry khi nút ghi Free, rồi rời đi | Có |
 
 ## Nền tảng hỗ trợ
@@ -139,7 +140,7 @@ giữ lại làm mẫu riêng. *Tra cứu báo cáo* mở một trang ở cùng 
 
 Cần Python 3.12 trên Windows.
 
-1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check`, `idle-forge` và `auto-labyrinth` (mỗi tool tự tạo môi trường Python riêng).
+1. Chạy `run.bat` một lần trong `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check`, `idle-forge`, `auto-labyrinth` và `auto-arena` (mỗi tool tự tạo môi trường Python riêng).
 2. Trong Draft Helper, mở *Dữ liệu* và bấm **Cập nhật dữ liệu** (khoảng 40 phút): dữ liệu trận không có trong repository.
 3. Chạy `run.bat` trong thư mục chính.
 

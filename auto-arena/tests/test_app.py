@@ -1,0 +1,138 @@
+import _common  # noqa: F401
+from pathlib import Path
+import tkinter as tk
+import unittest
+from unittest.mock import patch
+
+from app import App
+from hub_link import TOOL_SIZE
+
+
+def destroy_root(root):
+    try:
+        root.destroy()
+    except tk.TclError:
+        pass
+
+
+class ArenaAppTest(unittest.TestCase):
+    def setUp(self):
+        class FakeHotkey:
+            def remove(self):
+                pass
+        hotkey_patch = patch('app.Hotkey', side_effect=lambda name, cb: FakeHotkey())
+        hotkey_patch.start()
+        self.addCleanup(hotkey_patch.stop)
+        steam_patch = patch('app.SteamArena.find', return_value=False)
+        steam_patch.start()
+        self.addCleanup(steam_patch.stop)
+        emu_patch = patch('app.BlueStacksArena.find', return_value=False)
+        emu_patch.start()
+        self.addCleanup(emu_patch.stop)
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.addCleanup(destroy_root, self.root)
+        self.app = App(self.root)
+
+    def test_options_defaults_and_language_switch(self):
+        self.assertFalse(self.app.buy.get())
+        self.assertTrue(self.app.purchase_field.instate(['disabled']))
+        self.app.buy.set(True)
+        self.app.update_controls()
+        self.assertTrue(self.app.purchase_field.instate(['!disabled']))
+        self.app.set_language('vi')
+        self.assertEqual(self.app.start_button['text'], self.app.t('Start'))
+        self.assertNotEqual(self.app.start_button['text'], 'Start')
+        self.app.set_theme('dark')
+        self.assertEqual(self.app.theme, 'dark')
+
+    def test_mode_switch_slots_and_persistence(self):
+        self.assertEqual(self.app.mode.get(), 'npc')
+        self.assertTrue(all(check.instate(['disabled']) for check in self.app.slot_checks))
+        self.app.mode.set('battle')
+        self.app.on_mode_change()
+        self.assertTrue(all(check.instate(['!disabled']) for check in self.app.slot_checks))
+        self.assertEqual(self.app.status_message, 'Open Opponents in the game, then press Start.')
+        self.app.set_language('vi')
+        self.assertEqual(self.app.status['text'], self.app.t('Open Opponents in the game, then press Start.'))
+        for var in self.app.slot_vars:
+            var.set(False)
+        self.app.begin()
+        self.assertIsNone(self.app.worker)
+        self.assertEqual(self.app.status_message, 'Select at least one opponent slot.')
+        self.app.slot_vars[1].set(True)
+        with patch('app.find_source', return_value=None):
+            self.app.begin()
+            self.app.worker.join(timeout=2)
+            self.app.pump()
+        self.root.destroy()
+        self.root = tk.Tk()
+        self.root.withdraw()
+        self.addCleanup(destroy_root, self.root)
+        reloaded = App(self.root)
+        self.assertEqual(reloaded.mode.get(), 'battle')
+        self.assertEqual([var.get() for var in reloaded.slot_vars], [False, True, False])
+
+    def test_layout_fits_standard_window_and_history_loads(self):
+        for lang in ('en', 'vi'):
+            self.app.set_language(lang)
+            self.root.update_idletasks()
+            self.assertLessEqual(self.root.winfo_reqwidth(), TOOL_SIZE[0], lang)
+            self.assertLessEqual(self.root.winfo_reqheight(), TOOL_SIZE[1] - 4, lang)
+        self.assertEqual(set(self.app.card_values), {'battles', 'wins', 'losses', 'time'})
+        self.assertIsNotNone(self.app.bar)
+        self.app.logs.mkdir(parents=True, exist_ok=True)
+        sample = Path(self.app.logs) / 'run_20261228_120000.log'
+        sample.write_text(
+            '12:00:00.000 [INFO] Arkysuite 1.10.3 (source) | Tool: Auto Arena\n'
+            '12:02:30.000 [TRACE] end: result=done code=BATTLE_LIMIT after=150.0s warnings=0 errors=0 '
+            'battles=5 wins=4 losses=1 purchases=0 refreshes=1\n',
+            encoding='utf-8',
+        )
+        self.app.restore_history()
+        children = self.app.history.get_children()
+        self.assertEqual(len(children), 1)
+        self.assertEqual(self.app.history_reason['text'], self.app.t('Battle limit reached'))
+        self.app.set_theme('light')
+        self.assertEqual(self.app.theme, 'light')
+        self.app.set_theme('dark')
+        self.assertEqual(self.app.theme, 'dark')
+
+    def test_advanced_section_adb_visibility_and_hotkey(self):
+        self.assertFalse(self.app.advanced.opened)
+        self.assertFalse(self.app.restore_var.get())
+        self.app.source_var.set('emulator')
+        self.app.emu.show_source()
+        self.app.emu.emu_window.problem = 'adb_off_bluestacks'
+        self.app.emu.show_window_status()
+        self.app.advanced.toggle()
+        self.assertTrue(self.app.advanced.opened)
+        self.assertIsNotNone(self.app.device_box)
+        self.assertTrue(bool(self.app.emu_adv.winfo_manager()))
+        self.assertFalse(bool(self.app.steam_adv.winfo_manager()))
+        for lang in ('en', 'vi'):
+            self.app.set_language(lang)
+            self.root.update_idletasks()
+            self.assertLessEqual(self.root.winfo_reqwidth(), TOOL_SIZE[0], lang)
+            self.assertLessEqual(self.root.winfo_reqheight(), TOOL_SIZE[1] - 4, lang)
+        self.app.pick_hotkey('a')
+        self.assertEqual(self.app.stop_hotkey, 'f11')
+        self.app.pick_hotkey('f12')
+        self.assertEqual(self.app.stop_hotkey, 'f12')
+        self.assertIn('F12', self.app.stop_button['text'])
+        self.app.source_var.set('steam')
+        self.app.emu.show_source()
+        self.app.emu.show_window_status()
+        self.assertTrue(bool(self.app.steam_adv.winfo_manager()))
+        self.assertFalse(bool(self.app.emu_adv.winfo_manager()))
+        self.assertFalse(bool(self.app.emu.emu_rows.winfo_manager()))
+
+    def test_no_game_returns_to_idle(self):
+        with patch('app.find_source', return_value=None):
+            self.app.begin()
+            self.assertIsNotNone(self.app.worker)
+            self.app.worker.join(timeout=2)
+            self.app.pump()
+        self.assertIsNone(self.app.worker)
+        self.assertEqual(self.app.status_message, 'Game not found or unavailable.')
+

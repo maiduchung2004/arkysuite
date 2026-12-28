@@ -13,7 +13,8 @@ TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py', 'planner.py'
                           'speed.py', 'stove.py', 'tracker.py', 'train.py', 'vision.py', 'watch.py', 'widgets.py'),
          'gear-check': ('app.py', 'i18n.py', 'score.py', 'inventory.py', 'gamewin.py', 'bulk.py'),
          'idle-forge': ('app.py', 'forge.py', 'i18n.py'),
-         'auto-labyrinth': ('app.py', 'i18n.py', 'laby.py', 'laby_ui_style.py', 'routes.py')}
+         'auto-labyrinth': ('app.py', 'i18n.py', 'laby.py', 'laby_ui_style.py', 'routes.py'),
+         'auto-arena': ('app.py', 'arena.py', 'i18n.py', 'runner.py', 'sources.py', 'vision.py')}
 code = [(f'{tool}/{name}', tool) for tool, names in TOOLS.items() for name in names] + [(f, 'shared') for f in glob.glob('shared/*.py')]
 datas = code + [
     ('gear-check/inventory.npz', 'gear-check'),
@@ -27,6 +28,7 @@ datas = code + [
     ('auto-repeat-battle/assets', 'auto-repeat-battle/assets'),
     ('idle-forge/assets', 'idle-forge/assets'),
     ('auto-labyrinth/assets/*.png', 'auto-labyrinth/assets'),
+    ('auto-arena/assets/*.png', 'auto-arena/assets'),
     ('draft-helper/assets/labels', 'draft-helper/assets/labels'), ('draft-helper/assets/icons', 'draft-helper/assets/icons'),
     ('draft-helper/assets/*.wav', 'draft-helper/assets'),
     ('draft-helper/assets/heroes.json', 'draft-helper/assets'), ('draft-helper/assets/items.json', 'draft-helper/assets'),

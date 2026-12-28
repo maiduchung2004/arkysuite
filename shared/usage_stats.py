@@ -17,6 +17,7 @@ TOOLS = {
     'auto-repeat-battle': ('steam', 'emulator'),
     'idle-forge': ('steam', 'emulator'),
     'auto-labyrinth': ('steam', 'emulator'),
+    'auto-arena': ('steam', 'emulator'),
     'draft-helper': ('steam', 'emulator'),
     'gear-check': ('steam', 'emulator', 'manual'),
 }

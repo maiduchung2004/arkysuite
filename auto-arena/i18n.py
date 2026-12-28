@@ -1,0 +1,110 @@
+from emu_source import TEXTS as EMU_TEXTS
+
+SHARED = {
+    **EMU_TEXTS,
+    'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
+    'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
+    'win_missing': {'en': '● Game not found', 'vi': '● Không tìm thấy game'},
+    'win_minimized': {'en': '● Epic Seven · minimized', 'vi': '● Epic Seven · đang thu nhỏ'},
+    'auto_restore': {'en': 'Restore game when minimized or covered', 'vi': 'Tự mở lại game khi thu nhỏ hoặc bị che'},
+    'title_error': {'en': 'Error', 'vi': 'Lỗi'},
+}
+
+TEXT = {
+    'Game': 'Game',
+    'Mode': 'Chế độ',
+    'NPC Challenge': 'Thử Thách NPC',
+    'Battle': 'Đấu đối thủ',
+    'Opponent slots': 'Ô đối thủ',
+    'Options': 'Tuỳ chọn',
+    'Limits': 'Giới hạn',
+    'Quick Battle': 'Đánh nhanh',
+    'Buy flags with Skystone': 'Mua cờ bằng Skystone',
+    'Max purchases': 'Số lần mua tối đa',
+    'Max battles': 'Số trận tối đa',
+    'Max minutes': 'Số phút tối đa',
+    'Consecutive losses': 'Số trận thua liên tiếp',
+    'Start': 'Bắt đầu',
+    'Stop': 'Dừng',
+    'Stop ({hotkey})': 'Dừng ({hotkey})',
+    'Advanced': 'Nâng cao',
+    'Stop hotkey': 'Phím tắt dừng',
+    'Press keys... (Esc: cancel)': 'Nhấn phím... (Esc: huỷ)',
+    'Stop hotkey changed to {hotkey}.': 'Đã đổi phím tắt dừng thành {hotkey}.',
+    'Unsupported key.': 'Phím này không được hỗ trợ.',
+    'Use F1-F24, Scroll Lock, or add Ctrl/Alt to {hotkey}.': 'Hãy dùng F1-F24, Scroll Lock hoặc thêm Ctrl/Alt cho {hotkey}.',
+    '{hotkey} is already used by another program.': 'Phím {hotkey} đang được chương trình khác dùng.',
+    'Ready': 'Sẵn sàng',
+    'Running': 'Đang chạy',
+    'Done': 'Xong',
+    'Error': 'Lỗi',
+    'Finished': 'Hoàn thành',
+    'Battles': 'Trận',
+    'Wins': 'Thắng',
+    'Losses': 'Thua',
+    'Time': 'Thời gian',
+    'Log': 'Nhật ký',
+    'History': 'Lịch sử',
+    'Copy log': 'Sao chép nhật ký',
+    'Clear': 'Xoá',
+    'Copied': 'Đã sao chép',
+    'Started': 'Bắt đầu',
+    'Min': 'Phút',
+    'Result': 'Kết quả',
+    'Open logs': 'Mở thư mục log',
+    'No runs yet.': 'Chưa có lượt chạy nào.',
+    'Press Start; run actions will appear here.': 'Bấm Bắt đầu; các bước chạy sẽ hiện ở đây.',
+    'Turn off sound': 'Tắt âm thanh',
+    'Turn on sound': 'Bật âm thanh',
+    'Pin game is not available in Auto Arena yet': 'Chưa hỗ trợ ghim cửa sổ game ở Auto Arena',
+    'Compact tracker is not available in Auto Arena yet': 'Chưa hỗ trợ khung thu gọn ở Auto Arena',
+    'Switch to light theme': 'Chuyển sang giao diện sáng',
+    'Switch to dark theme': 'Chuyển sang giao diện tối',
+    'Total: {runs} runs · {battles} battles · {wins} wins · {losses} losses':
+        'Tổng: {runs} lượt · {battles} trận · {wins} thắng · {losses} thua',
+    'Open NPC Challenge in the game, then press Start.': 'Mở Thử Thách NPC trong game, rồi bấm Bắt đầu.',
+    'Open Opponents in the game, then press Start.': 'Mở tab Opponents trong game, rồi bấm Bắt đầu.',
+    'Select at least one opponent slot.': 'Chọn ít nhất một ô đối thủ.',
+    'Enter valid limits.': 'Nhập giới hạn hợp lệ.',
+    'Could not save settings.': 'Không lưu được cài đặt.',
+    'Another tool is running.': 'Một công cụ khác đang chạy.',
+    'Looking for game…': 'Đang tìm game…',
+    'Game not found or unavailable.': 'Không tìm thấy hoặc không thể dùng cửa sổ game.',
+    'NPC Challenge started.': 'Đã bắt đầu Thử Thách NPC.',
+    'Battle started.': 'Đã bắt đầu Đấu đối thủ.',
+    'Stopped': 'Đã dừng',
+    'Battle limit reached': 'Đã đủ số trận',
+    'Time limit reached': 'Đã hết thời gian',
+    'Loss limit reached': 'Đã đủ số trận thua liên tiếp',
+    'Out of flags': 'Đã hết cờ',
+    'No eligible opponent left (refresh is not free)': 'Không còn đối thủ phù hợp (làm mới không miễn phí)',
+    'Could not verify the purchase': 'Chưa xác minh được giao dịch mua cờ',
+    'The game screen could not be verified': 'Chưa xác minh được màn hình game',
+    'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}':
+        'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}',
+    'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}':
+        'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}  Làm mới: {refreshes}',
+    'NPC Challenge: runs the NPC Challenge tab.\nBattle: runs the Opponents tab, skips lost opponents, resets after a win, and only uses Free refresh.\nOpponent slots: choose which of the 3 Battle slots (top to bottom) to fight.':
+        'Thử Thách NPC: chạy ở tab NPC Challenge.\nĐấu đối thủ: chạy ở tab Opponents, bỏ qua đối thủ đã thua, làm mới danh sách sau khi thắng và chỉ bấm Refresh khi miễn phí.\nÔ đối thủ: chọn các ô trong 3 đối thủ (từ trên xuống dưới) được phép đánh.',
+    'Quick Battle: switches to Quick Match when offered.\nBuy flags with Skystone: off by default; buys at most the configured limit.':
+        'Đánh nhanh: chuyển sang Quick Match khi có sẵn nút.\nMua cờ bằng Skystone: mặc định tắt; không vượt số lần mua tối đa đã đặt.',
+}
+
+REASONS = {
+    'STOPPED': 'Stopped',
+    'BATTLE_LIMIT': 'Battle limit reached',
+    'TIME_LIMIT': 'Time limit reached',
+    'LOSS_LIMIT': 'Loss limit reached',
+    'OUT_OF_FLAGS': 'Out of flags',
+    'NO_OPPONENT': 'No eligible opponent left (refresh is not free)',
+    'PURCHASE_UNPROVEN': 'Could not verify the purchase',
+}
+
+
+def translate(language, text, **kw):
+    if text in SHARED:
+        entry = SHARED[text]
+        out = entry.get(language, entry['en'])
+    else:
+        out = TEXT.get(text, text) if language == 'vi' else text
+    return out.format(**kw) if kw else out

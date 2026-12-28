@@ -10,7 +10,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
-> **Use at your own risk.** Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth click in the game for you. That may break the game's Terms of Service
+> **Use at your own risk.** Secret Shop, Auto Repeat Battle, Artena's Idle Forge, Auto Labyrinth and Auto Arena click in the game for you. That may break the game's Terms of Service
 > and get your account banned. Draft Helper only reads the screen, but nobody has confirmed that it is allowed either. Arkysuite is an
 > unofficial fan project, not affiliated with Smilegate or Super Creative. See the [disclaimer](#disclaimer).
 
@@ -21,6 +21,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, roll quality, role fit, Speed check, Mod Gem preview, score after reforge and the chance that enhancing it further reaches your target score. Can also read items from Steam and BlueStacks 5 (Inventory, Bulk Enhancement and Enhance Equipment) | No |
 | [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Needs the Auto Forging upgrade | Yes |
+| [Auto Arena](auto-arena/README.md) (work in progress) | Runs NPC Challenge and Battle (3 opponent slots, skips lost opponents, free-only Refresh) with optional Quick Battle on Steam and BlueStacks 5 | Yes |
 | [Auto Labyrinth](auto-labyrinth/README.md) (work in progress) | Plays Tirel Castle in Chaos, Area 1 on a fixed route: starts on the Area 1 screen (with **Select Team**) or the team screen (with **Start**), turns Auto on, takes each junction, talks to Aither, fights the battles and leaves through the Clear Portal. After a lost battle it presses Retry only when it shows Free, then leaves | Yes |
 
 ## Supported platforms
@@ -139,7 +140,7 @@ covered, but the match can still be found by its heroes; useful pictures may be 
 
 Needs Python 3.12 on Windows.
 
-1. Run `run.bat` once in `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check`, `idle-forge` and `auto-labyrinth` (each sets up its own Python environment).
+1. Run `run.bat` once in `secret-shop`, `auto-repeat-battle`, `draft-helper`, `gear-check`, `idle-forge`, `auto-labyrinth` and `auto-arena` (each sets up its own Python environment).
 2. In Draft Helper, open *Data* and press **Update data** (about 40 minutes): match data is not in the repository.
 3. Run `run.bat` in the main folder.
 

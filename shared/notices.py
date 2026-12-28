@@ -12,7 +12,7 @@ import report
 PLATFORM = 'pc'
 PLATFORMS = ('pc', 'android', 'ios')
 WHOLE_APP = 'hub'
-TOOLS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'draft-helper', 'gear-check', 'auto-labyrinth', WHOLE_APP)
+TOOLS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'draft-helper', 'gear-check', 'auto-labyrinth', 'auto-arena', WHOLE_APP)
 LEVELS = ('warning', 'info')
 LANGUAGES = ('vi', 'en')
 MAX_NOTICES = 5

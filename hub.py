@@ -40,16 +40,17 @@ SETTINGS = os.path.join(DATA, 'settings.json')
 LOGS = os.path.join(DATA, 'logs')
 HUB_LOG_MAX = 200_000
 SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py', 'gear-check/app.py', 'idle-forge/app.py',
-           'auto-labyrinth/app.py', 'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
+           'auto-labyrinth/app.py', 'auto-arena/app.py', 'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
 FONT = 'Segoe UI'
 TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.path.join(HERE, 'assets', 'shop_{}.png')),
          ('auto-repeat-battle', 'Auto Repeat Battle', os.path.join(HERE, 'auto-repeat-battle'), os.path.join(HERE, 'assets', 'repeat_{}.png')),
          ('draft-helper', 'Draft Helper', os.path.join(HERE, 'draft-helper'), os.path.join(HERE, 'assets', 'draft_{}.png')),
          ('gear-check', 'Gear Check', os.path.join(HERE, 'gear-check'), os.path.join(HERE, 'assets', 'gear_{}.png')),
          ('idle-forge', "Artena's Idle Forge", os.path.join(HERE, 'idle-forge'), os.path.join(HERE, 'assets', 'forge_{}.png')),
-         ('auto-labyrinth', 'Auto Labyrinth', os.path.join(HERE, 'auto-labyrinth'), os.path.join(HERE, 'assets', 'labyrinth_{}.png'))]
-CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth')
-IN_DEVELOPMENT = ('auto-labyrinth',)
+         ('auto-labyrinth', 'Auto Labyrinth', os.path.join(HERE, 'auto-labyrinth'), os.path.join(HERE, 'assets', 'labyrinth_{}.png')),
+         ('auto-arena', 'Auto Arena', os.path.join(HERE, 'auto-arena'), os.path.join(HERE, 'assets', 'repeat_{}.png'))]
+CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth', 'auto-arena')
+IN_DEVELOPMENT = ('auto-labyrinth', 'auto-arena')
 SYNCED = {'sound': None,
           'pin_game': ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth'),
           'topmost': ('draft-helper', 'gear-check')}
