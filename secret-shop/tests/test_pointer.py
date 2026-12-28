@@ -1,7 +1,7 @@
 import sys
 import time
 
-from _common import Done, FakeWindow, e7bot, load_frame, report, temp_logs
+from _common import Done, FakeWindow, shop, load_frame, report, temp_logs
 
 
 def make_bot(cursor):
@@ -11,7 +11,7 @@ def make_bot(cursor):
     t0 = time.time()
     win.cursor_on_game = lambda: cursor(time.time() - t0)
     logs, states = [], []
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda m, level='info': logs.append(level),
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda m, level='info': logs.append(level),
                         on_stats=lambda s: states.append(s.status))
     return bot, win, logs, states
 
@@ -39,7 +39,7 @@ def main():
     bot.watch_pointer()
     time.sleep(0.1)
     took = click_time(bot)
-    want = 0.5 + e7bot.POINTER_STILL
+    want = 0.5 + shop.POINTER_STILL
     results.append(('chuột đang di chuyển -> chờ tới khi đứng yên 1s rồi mới bấm',
                     want - 0.2 < took < want + 0.5 and win.clicks and 'warn' in logs, f'{took:.2f}s (cần ~{want:.1f}s)'))
     results.append(('trạng thái "tạm dừng" được báo rồi xoá', 'pointer' in states and states[-1] is None, str(states)))
@@ -50,8 +50,8 @@ def main():
     took = click_time(bot)
     results.append(('chuột rời khỏi game -> tiếp tục ngay', 0.2 < took < 0.8 and win.clicks, f'{took:.2f}s'))
 
-    old = e7bot.POINTER_TIMEOUT
-    e7bot.POINTER_TIMEOUT = 1.0
+    old = shop.POINTER_TIMEOUT
+    shop.POINTER_TIMEOUT = 1.0
     try:
         bot, win, logs, _ = make_bot(lambda t: (500 + int(t * 1000) // 50, 400))
         bot.watch_pointer()
@@ -59,11 +59,11 @@ def main():
         try:
             bot.click(100, 100)
             error = None
-        except e7bot.BotError as e:
+        except shop.BotError as e:
             error = str(e)
         results.append(('di chuyển liên tục -> dừng, không bấm', error is not None and not win.clicks, error))
     finally:
-        e7bot.POINTER_TIMEOUT = old
+        shop.POINTER_TIMEOUT = old
 
     bot, win, logs, _ = make_bot(lambda t: (500 + int(t * 1000) // 50, 400))
     bot.watch_pointer()
@@ -72,14 +72,14 @@ def main():
     try:
         bot.click(100, 100)
         kind = 'bấm'
-    except e7bot.StopRequested:
+    except shop.StopRequested:
         kind = 'StopRequested'
     except Exception as e:
         kind = repr(e)
     results.append(('bấm Dừng khi đang chờ chuột -> dừng theo yêu cầu', kind == 'StopRequested', kind))
 
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
-    win.frames['popup'] = load_frame(f'{e7bot.ROOT}/calib/epic_seven_1.0.1053/popup_buy_friendship_960x540.png')
+    win.frames['popup'] = load_frame(f'{shop.ROOT}/calib/epic_seven_1.0.1053/popup_buy_friendship_960x540.png')
     win.pos = 'popup'
     bot.watch_pointer()
     time.sleep(0.1)
@@ -92,9 +92,9 @@ def main():
     bot.watch_pointer = watch_and_close
     start = time.time()
     try:
-        bot.close_popup(e7bot.BUY_CONFIRM, bot.vision.is_buy_popup, spends=True)
+        bot.close_popup(shop.BUY_CONFIRM, bot.vision.is_buy_popup, spends=True)
         outcome = 'bấm'
-    except e7bot.ShopWasAway:
+    except shop.ShopWasAway:
         outcome = 'quét lại'
     results.append(('popup bị đóng trong lúc chờ chuột -> không bấm Confirm, quét lại danh sách',
                     not win.clicks and outcome == 'quét lại', outcome))
@@ -121,7 +121,7 @@ def main():
         outcome = 'không bấm'
     except Done:
         outcome = 'bấm'
-    except e7bot.BotError as e:
+    except shop.BotError as e:
         outcome = str(e)
     results.append(('game bị thu nhỏ trong lúc chờ chuột -> tự mở lại rồi bấm', outcome == 'bấm'
                     and state['restored'] == 1, f'{outcome}, mở lại {state["restored"]} lần'))
@@ -131,14 +131,14 @@ def main():
     win.minimized = lambda: True
     win.capture = lambda: None
     out = {}
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, auto_restore=False, log=lambda *a: None,
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, auto_restore=False, log=lambda *a: None,
                         on_finish=lambda r: out.setdefault('reason', r))
     bot.start()
     time.sleep(0.8)
     bot.stop()
     bot.thread.join(5)
     results.append(('bấm Dừng khi đang chờ game bị thu nhỏ -> dừng theo yêu cầu, không phải lỗi',
-                    not bot.failed and out.get('reason') == e7bot.t('stop_user'), str(out.get('reason'))))
+                    not bot.failed and out.get('reason') == shop.t('stop_user'), str(out.get('reason'))))
     return report(results)
 
 

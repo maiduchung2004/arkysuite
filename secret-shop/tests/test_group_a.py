@@ -3,7 +3,7 @@ import sys
 import time
 import tkinter as tk
 
-from _common import FakeWindow, e7bot, report, temp_logs
+from _common import FakeWindow, shop, report, temp_logs
 import i18n
 
 
@@ -17,7 +17,7 @@ def main():
     kernel32.SetThreadExecutionState = lambda flags: calls.append(flags) or 1
     try:
         temp_logs()
-        bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
+        bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {}, log=lambda *a: None)
         bot._run()
     finally:
         kernel32.SetThreadExecutionState = real
@@ -31,7 +31,7 @@ def main():
         w.title('E7 multi-window test')
         w.geometry('200x100+30000+30000')
     root.update()
-    finder = e7bot.GameWindow(title='E7 multi-window test')
+    finder = shop.GameWindow(title='E7 multi-window test')
     finder.find()
     two = finder.count
     wins[1].destroy()
@@ -45,7 +45,7 @@ def main():
     win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     logs = []
     out = {}
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda m, level='info': logs.append(m),
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda m, level='info': logs.append(m),
                         on_finish=lambda r: out.setdefault('reason', r))
     bot.pause()
     bot.start()
@@ -63,12 +63,12 @@ def main():
     results.append(('thời gian tạm dừng không tính vào thời gian chạy', elapsed_paused < 1.2,
                     f'elapsed {elapsed_paused:.1f}s sau 1.5s tạm dừng'))
     results.append(('chạy tiếp -> đọc lại vàng / Skystone (không báo "bị trừ thêm"), chạy tới lúc bấm Refresh',
-                    resumed and win.clicks == [e7bot.REFRESH_BTN] and 'lower than the expected' not in out['reason'],
+                    resumed and win.clicks == [shop.REFRESH_BTN] and 'lower than the expected' not in out['reason'],
                     out.get('reason', '')[:80]))
 
     temp_logs()
     out = {}
-    bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {'friendship': True},
+    bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {'friendship': True},
                         log=lambda *a: None, on_finish=lambda r: out.setdefault('reason', r))
     bot.pause()
     bot.start()
@@ -85,7 +85,7 @@ def main():
     rows = [['2026-11-14 10:00:00', '1.0', '10', '30', '18000', '0', '0', '1', 'x'],
             ['2026-11-14 11:00:00', '5.1', '69', '207', '464000', '1', '1', '0', 'y'],
             ['2026-11-13 09:00:00', '0.4', '3', '9', '', '1', '0', '', 'cũ']]
-    T = e7bot.history_totals(rows)
+    T = shop.history_totals(rows)
     results.append(('tổng lịch sử (ô trống tính 0)', T == {'runs': 3, 'refresh': 82, 'sky': 246, 'gold': 482000,
                                                          'covenant': 2, 'mystic': 1, 'friendship': 1}, str(T)))
     return report(results)

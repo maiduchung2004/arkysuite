@@ -5,19 +5,19 @@ import types
 
 import numpy as np
 
-from _common import FakeWindow, e7bot, report, temp_logs
+from _common import FakeWindow, shop, report, temp_logs
 import app
 import i18n
 
-IMG = np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
+IMG = np.zeros((shop.BASE_H, shop.BASE_W, 3), np.uint8)
 
 
 def new_bot():
     temp_logs()
     lines = []
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     win = types.SimpleNamespace(last_raw=None)
-    e7bot.ShopBot.__init__(bot, win, e7bot.Limits(), {'covenant': True}, log=lambda line, level='info': lines.append((line, level)))
+    shop.ShopBot.__init__(bot, win, shop.Limits(), {'covenant': True}, log=lambda line, level='info': lines.append((line, level)))
     bot.grab = lambda timeout=15.0: IMG
     bot.saved = []
     bot.save_debug = lambda img, tag: bot.saved.append(tag)
@@ -34,13 +34,13 @@ def main():
 
     bot, lines = new_bot()
     waits = []
-    bot.read_steady = lambda which, img=None, timeout=e7bot.READ_WAIT: waits.append(timeout)
+    bot.read_steady = lambda which, img=None, timeout=shop.READ_WAIT: waits.append(timeout)
     first = bot.baseline(0)
     bot.expected[0] = 5000
     second = bot.baseline(0)
     results.append(('không đọc được: không dừng, dùng số tự tính, ghi lỗi và lưu ảnh một lần, lần sau chờ ngắn',
                     (first, second, bot.stats.gold, bot.stats.number_errors) == (None, 5000, 5000, 2) and len(errors(lines)) == 1
-                    and bot.saved == ['number_unread'] and waits == [e7bot.READ_WAIT, e7bot.READ_WAIT_AGAIN],
+                    and bot.saved == ['number_unread'] and waits == [shop.READ_WAIT, shop.READ_WAIT_AGAIN],
                     f'{first} {second} {lines} {bot.saved} {waits}'))
 
     bot, lines = new_bot()
@@ -60,7 +60,7 @@ def main():
     try:
         bot.need_shop(np.ones_like(IMG))
         away = False
-    except e7bot.ShopWasAway:
+    except shop.ShopWasAway:
         away = True
     bot.read_steady = lambda which, img=None, timeout=0: 100_000
     results.append(('rời shop rồi quay lại: tin số đọc mới dù thấp hơn số tự tính trước đó',
@@ -78,7 +78,7 @@ def main():
         try:
             bot.confirm('buy', 0, 10_000_000, 9_816_000, lambda im: True, 'buy_covenant', name='Covenant')
             stopped = False
-        except e7bot.BotError:
+        except shop.BotError:
             stopped = True
         results.append((f'không thấy dòng đã bán ({status}): vẫn dừng', stopped, str(lines)))
 
@@ -96,24 +96,24 @@ def main():
     temp_logs()
     out = {}
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None,
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda *a: None,
                         on_finish=lambda reason: out.setdefault('reason', reason))
     bot.vision.read_resource = lambda img, which, expected=None: None
-    waits = e7bot.READ_WAIT, e7bot.READ_WAIT_AGAIN
-    e7bot.READ_WAIT = e7bot.READ_WAIT_AGAIN = 0.1
+    waits = shop.READ_WAIT, shop.READ_WAIT_AGAIN
+    shop.READ_WAIT = shop.READ_WAIT_AGAIN = 0.1
     try:
         started = time.time()
         bot._run()
     finally:
-        e7bot.READ_WAIT, e7bot.READ_WAIT_AGAIN = waits
-    results.append(('cả lượt không đọc được số nào: vẫn bấm Buy dòng còn hàng', win.clicks[:1] == [(e7bot.BUY_BTN_X, 231)]
+        shop.READ_WAIT, shop.READ_WAIT_AGAIN = waits
+    results.append(('cả lượt không đọc được số nào: vẫn bấm Buy dòng còn hàng', win.clicks[:1] == [(shop.BUY_BTN_X, 231)]
                     and bot.stats.number_errors >= 2, f'{win.clicks} {out} {time.time() - started:.1f}s'))
 
     runs = app.report_runs()
-    clean = os.path.join(e7bot.LOGS, 'run_20200101_000000.log')
+    clean = os.path.join(shop.LOGS, 'run_20200101_000000.log')
     with open(clean, 'w', encoding='utf-8') as f:
         f.write('Gold: number-error\n')
-    old = os.path.join(e7bot.LOGS, 'run_20200102_000000.log')
+    old = os.path.join(shop.LOGS, 'run_20200102_000000.log')
     with open(old, 'w', encoding='utf-8') as f:
         f.write('[05:12:33] (trace) number-error which=0 seen=None expected=5\n')
     results.append(('đọc được dòng lỗi số của log cũ', app.has_number_errors(old), ''))
@@ -125,7 +125,7 @@ def main():
     app.report.ask_after_error = lambda *a: asked.append(a[-1])
     try:
         for n, failed in ((0, False), (3, False), (3, True)):
-            fake = Finished(e7bot.Stats(number_errors=n), failed)
+            fake = Finished(shop.Stats(number_errors=n), failed)
             app.App.finish(fake)
     finally:
         app.report.ask_after_error = keep

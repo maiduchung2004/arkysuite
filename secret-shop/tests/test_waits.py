@@ -4,15 +4,15 @@ import time
 
 import numpy as np
 
-from _common import CALIB, e7bot, load_frame, report, temp_logs
+from _common import CALIB, shop, load_frame, report, temp_logs
 from build_assets import GAME_COMMON_CALIB
 import i18n
 
 LIVE = os.path.join(CALIB, 'epic_seven_1.0.1053')
 ROW = 340
-POINTS = {e7bot.REFRESH_BTN: 'Refresh', e7bot.REFRESH_CONFIRM: 'Confirm refresh', e7bot.REFRESH_CANCEL: 'Cancel refresh',
-          e7bot.BUY_CONFIRM: 'Confirm buy', e7bot.BUY_CANCEL: 'Cancel buy', e7bot.CONNECTION_TAP: 'message',
-          (e7bot.BUY_BTN_X, ROW): 'Buy'}
+POINTS = {shop.REFRESH_BTN: 'Refresh', shop.REFRESH_CONFIRM: 'Confirm refresh', shop.REFRESH_CANCEL: 'Cancel refresh',
+          shop.BUY_CONFIRM: 'Confirm buy', shop.BUY_CANCEL: 'Cancel buy', shop.CONNECTION_TAP: 'message',
+          (shop.BUY_BTN_X, ROW): 'Buy'}
 POPUPS = {'Confirm refresh': 'popup_refresh', 'Cancel refresh': 'popup_refresh', 'Confirm buy': 'popup_buy',
           'Cancel buy': 'popup_buy'}
 ANSWERS = {'Refresh': [(0.3, 'popup_refresh')], 'Buy': [(0.3, 'popup_buy')],
@@ -32,24 +32,24 @@ def load_frames():
                   lost=load_frame(os.path.join(GAME_COMMON_CALIB, 'connection_error_retry_960x540.png')))
     FRAMES['new'] = FRAMES['shop']
     FRAMES['row_grey'] = FRAMES['shop'].copy()
-    button = slice(ROW - 14, ROW + 14), slice(e7bot.BUY_COLOR_X[0] - 10, e7bot.BUY_COLOR_X[1] + 10)
+    button = slice(ROW - 14, ROW + 14), slice(shop.BUY_COLOR_X[0] - 10, shop.BUY_COLOR_X[1] + 10)
     FRAMES['row_grey'][button] = FRAMES['bought'][button]
-    for name, button_at in (('popup_buy', e7bot.BUY_CONFIRM), ('popup_refresh', e7bot.REFRESH_CONFIRM)):
-        area = e7bot.ShopBot._button_area(button_at)
+    for name, button_at in (('popup_buy', shop.BUY_CONFIRM), ('popup_refresh', shop.REFRESH_CONFIRM)):
+        area = shop.ShopBot._button_area(button_at)
         FRAMES[f'{name}_opening'] = FRAMES[name].copy()
         FRAMES[f'{name}_opening'][area] = (FRAMES[name][area] * 0.6).astype(np.uint8)
     for name in ('popup_buy', 'popup_refresh'):
         FRAMES[f'{name}_dark'] = (FRAMES[name] * 0.4).astype(np.uint8)
         paid = FRAMES[name].copy()
-        x0, y0, x1, y1 = e7bot.BALANCE_REGION
+        x0, y0, x1, y1 = shop.BALANCE_REGION
         paid[y0:y1, x0:x1] = np.roll(paid[y0:y1, x0:x1], 7, axis=1)
         FRAMES[f'{name}_paid'] = paid
-    noise = np.random.default_rng(3).integers(0, 256, (2, e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
+    noise = np.random.default_rng(3).integers(0, 256, (2, shop.BASE_H, shop.BASE_W, 3), np.uint8)
     FRAMES['unknown'], FRAMES['unknown_other'] = noise
-    FRAMES['vision'] = e7bot.Vision()
+    FRAMES['vision'] = shop.Vision()
 
 
-class LoadedVision(e7bot.Vision):
+class LoadedVision(shop.Vision):
     def __init__(self):
         self.__dict__.update(FRAMES['vision'].__dict__)
 
@@ -88,7 +88,7 @@ class Game:
     offscreen = minimized
 
     def content_width(self):
-        return e7bot.BASE_W
+        return shop.BASE_W
 
     def screen(self):
         return [name for at, name in self.plan if self.clock.now >= at][-1]
@@ -132,14 +132,14 @@ class Game:
 class Run:
     def __init__(self, action, start='shop', adb=False, kind=Game, **game):
         temp_logs()
-        real, clock = (e7bot.time, e7bot.Vision), Clock()
-        e7bot.time, e7bot.Vision = clock, LoadedVision
+        real, clock = (shop.time, shop.Vision), Clock()
+        shop.time, shop.Vision = clock, LoadedVision
         try:
             self.game = kind(clock, start, **game)
             if adb:
                 self.game.via_adb = True
             self.logs = []
-            self.bot = e7bot.ShopBot(self.game, e7bot.Limits(), {'friendship': True}, log=lambda m, level='info': self.logs.append(m),
+            self.bot = shop.ShopBot(self.game, shop.Limits(), {'friendship': True}, log=lambda m, level='info': self.logs.append(m),
                                      diagnostics=False, on_finish=lambda r: setattr(self, 'reason', r))
             self.game.bot = self.bot
             self.bot.stats.gold, self.bot.stats.skystone = 210685606, 19342
@@ -152,7 +152,7 @@ class Run:
                 self.outcome = f'{type(e).__name__}: {e}'
             self.secs = clock.now - began
         finally:
-            e7bot.time, e7bot.Vision = real
+            shop.time, shop.Vision = real
 
     def __str__(self):
         taps = [(n, round(t - self.game.taps[0][1], 1)) for n, t, _ in self.game.taps]
@@ -169,11 +169,11 @@ def refresh(bot):
 
 
 def cancel_buy(bot):
-    return bot.close_popup(e7bot.BUY_CANCEL, bot.vision.is_buy_popup)[0]
+    return bot.close_popup(shop.BUY_CANCEL, bot.vision.is_buy_popup)[0]
 
 
 def cancel_refresh(bot):
-    return bot.close_popup(e7bot.REFRESH_CANCEL, bot.vision.is_refresh_popup)[0]
+    return bot.close_popup(shop.REFRESH_CANCEL, bot.vision.is_refresh_popup)[0]
 
 
 PLACES = {'Buy': (buy, 'shop', 'popup did not appear'), 'Refresh': (refresh, 'old', 'popup did not appear'),
@@ -186,9 +186,9 @@ LOST = 'lost its connection'
 def counted(run, place):
     S = run.bot.stats
     if place in ('Buy', 'Confirm buy'):
-        return S.bought['friendship'] == 1 and S.gold_spent == e7bot.ITEMS['friendship']['price']
+        return S.bought['friendship'] == 1 and S.gold_spent == shop.ITEMS['friendship']['price']
     if place in ('Refresh', 'Confirm refresh'):
-        return S.refreshes == 1 and S.skystone_spent == e7bot.REFRESH_COST
+        return S.refreshes == 1 and S.skystone_spent == shop.REFRESH_COST
     return run.value is True
 
 
@@ -198,7 +198,7 @@ def nothing_counted(run):
 
 
 def in_time(gaps):
-    return all(e7bot.ANSWER_WAIT <= gap < e7bot.ANSWER_WAIT + 0.5 for gap in gaps)
+    return all(shop.ANSWER_WAIT <= gap < shop.ANSWER_WAIT + 0.5 for gap in gaps)
 
 
 def after_first(place, steps):
@@ -219,15 +219,15 @@ def tap_cases(place, adb):
     r = Run(act, start, adb, ignored={place: 99})
     times = r.game.times(place)
     waited = r.game.clock.now - times[0]
-    least = e7bot.SERVER_TIMEOUT if place in SPENDS else e7bot.TAPS * e7bot.ANSWER_WAIT
+    least = shop.SERVER_TIMEOUT if place in SPENDS else shop.TAPS * shop.ANSWER_WAIT
     stopped = reason in r.outcome if reason else r.value is False
-    out.append((f'{where}: game bỏ qua mọi lần bấm -> bấm đúng {e7bot.TAPS} lần rồi dừng như trước, không tính gì',
-                stopped and len(times) == e7bot.TAPS and in_time(r.game.gaps(place)) and least <= waited < least + 1.5
+    out.append((f'{where}: game bỏ qua mọi lần bấm -> bấm đúng {shop.TAPS} lần rồi dừng như trước, không tính gì',
+                stopped and len(times) == shop.TAPS and in_time(r.game.gaps(place)) and least <= waited < least + 1.5
                 and nothing_counted(r), f'{waited:.1f}s {r}'))
     late = 6.0 if place in SPENDS else 2.2
     r = Run(act, start, adb, ignored={place: 2}, answers={place: [(late + at, name) for at, name in ANSWERS[place][-1:]]})
     out.append((f'{where}: màn hình đổi muộn {late:g}s sau lần bấm cuối -> vẫn là được',
-                r.outcome == 'ok' and len(r.game.times(place)) == e7bot.TAPS and counted(r, place), str(r)))
+                r.outcome == 'ok' and len(r.game.times(place)) == shop.TAPS and counted(r, place), str(r)))
     return out
 
 
@@ -236,16 +236,16 @@ def cover_cases(place):
     seen = POPUPS.get(place, start)
     dark = f'{seen}_dark' if place in POPUPS else 'dark'
     out = []
-    for secs, comes_back in ((e7bot.COVERED_WAIT - 2, True), (e7bot.COVERED_WAIT + 5, False)):
+    for secs, comes_back in ((shop.COVERED_WAIT - 2, True), (shop.COVERED_WAIT + 5, False)):
         r = Run(act, start, ignored={place: 1}, on_tap=after_first(place, [(0.5, dark), (0.5 + secs, seen)]), look=SLOW_LOOK)
         times = r.game.times(place)
         clean = all(name != dark for n, _, name in r.game.taps if n == place)
         if comes_back:
-            ok = r.outcome == 'ok' and len(times) == 2 and times[1] - times[0] >= secs + e7bot.ANSWER_WAIT and counted(r, place)
+            ok = r.outcome == 'ok' and len(times) == 2 and times[1] - times[0] >= secs + shop.ANSWER_WAIT and counted(r, place)
         else:
             waited = r.game.clock.now - times[0]
             ok = (reason in r.outcome if reason else r.value is False) and len(times) == 1 and nothing_counted(r) \
-                and e7bot.COVERED_WAIT <= waited < e7bot.COVERED_WAIT + 1.5
+                and shop.COVERED_WAIT <= waited < shop.COVERED_WAIT + 1.5
         out.append((f'{place}: bị che {secs:g}s -> không bấm lúc bị che, {"rồi bấm lại" if comes_back else "rồi dừng"}', ok and clean, str(r)))
     return out
 
@@ -254,7 +254,7 @@ def away_cases():
     out = []
     for place in ('Buy', 'Refresh'):
         act, start, reason = PLACES[place]
-        for screen, limit in (('lost', e7bot.CONNECTION_WAIT), ('unknown', e7bot.STILL_WAIT), ('moving', e7bot.UNKNOWN_WAIT)):
+        for screen, limit in (('lost', shop.CONNECTION_WAIT), ('unknown', shop.STILL_WAIT), ('moving', shop.UNKNOWN_WAIT)):
             for secs in (limit - 7, limit + 20):
                 r = Run(act, start, ignored={place: 1}, on_tap=after_first(place, [(0.5, screen), (0.5 + secs, start)]), look=SLOW_LOOK)
                 message = r.game.times('message')
@@ -262,7 +262,7 @@ def away_cases():
                 gaps = r.game.gaps('message')
                 if screen == 'lost':
                     first = message[0] - r.game.times(place)[0]
-                    clean = clean and first < 1.5 and all(e7bot.CONNECTION_TAP_EVERY <= g < e7bot.CONNECTION_TAP_EVERY + 1 for g in gaps)
+                    clean = clean and first < 1.5 and all(shop.CONNECTION_TAP_EVERY <= g < shop.CONNECTION_TAP_EVERY + 1 for g in gaps)
                 else:
                     clean = clean and not message
                 if secs < limit:
@@ -278,13 +278,13 @@ def reconnect_cases():
     for place in POPUPS:
         act, start, _ = PLACES[place]
         r = Run(act, start, ignored={place: 1}, look=SLOW_LOOK,
-                on_tap=after_first(place, [(0.5, 'lost'), (e7bot.CONNECTION_WAIT - 7, POPUPS[place])]))
+                on_tap=after_first(place, [(0.5, 'lost'), (shop.CONNECTION_WAIT - 7, POPUPS[place])]))
         out.append((f'{place}: mất kết nối khi popup đang mở, có lại thì popup vẫn mở -> bấm lại, chỉ tính một lần',
                     r.outcome == 'ok' and len(r.game.times(place)) == 2 and len(r.game.times('message')) > 5 and counted(r, place)
                     and all(name == POPUPS[place] for n, _, name in r.game.taps if n == place), str(r)))
 
     def moved(bot):
-        return bot.click_until((e7bot.BUY_BTN_X, ROW), bot.vision.is_buy_popup, same=lambda im: False)
+        return bot.click_until((shop.BUY_BTN_X, ROW), bot.vision.is_buy_popup, same=lambda im: False)
     for screen, outcome in (('lost', 'ShopWasAway'), ('dark', 'ok')):
         r = Run(moved, ignored={'Buy': 99}, on_tap=after_first('Buy', [(0.5, screen), (10.0, 'shop')]))
         out.append((f'Buy: "{screen}" rồi có lại nhưng dòng cũ đã dời chỗ -> không bấm lại, {"quét lại" if screen == "lost" else "dừng"}',
@@ -300,15 +300,15 @@ def odd_picture_cases():
         out.append((f'Buy: dòng trông như đã bán từ {at:g}s tới {back:g}s -> xem lại rồi bấm lại, không dừng',
                     r.outcome == 'ok' and len(times) == 2 and back <= times[1] - times[0] < back + 0.3 and counted(r, 'Buy'), str(r)))
     r = Run(buy, ignored={'Buy': 1}, on_tap=after_first('Buy', [(2.4, 'row_grey')]))
-    out.append((f'Buy: dòng trông như đã bán mãi -> dừng sau {e7bot.TAPS * e7bot.ANSWER_WAIT:g}s như trước, không bấm lại',
+    out.append((f'Buy: dòng trông như đã bán mãi -> dừng sau {shop.TAPS * shop.ANSWER_WAIT:g}s như trước, không bấm lại',
                 'popup did not appear' in r.outcome and len(r.game.times('Buy')) == 1
-                and e7bot.TAPS * e7bot.ANSWER_WAIT <= r.secs < e7bot.TAPS * e7bot.ANSWER_WAIT + 1, str(r)))
+                and shop.TAPS * shop.ANSWER_WAIT <= r.secs < shop.TAPS * shop.ANSWER_WAIT + 1, str(r)))
 
     def stopped(game, name, nth):
         game.play([(2.0, 'row_grey')])
         game.bot.stop()
     r = Run(buy, ignored={'Buy': 1}, on_tap=stopped)
-    out.append(('Buy: đã bấm Dừng, dòng trông như đã bán -> dừng như trước', r.outcome.startswith('StopRequested') and r.secs < e7bot.ANSWER_WAIT + 0.5, str(r)))
+    out.append(('Buy: đã bấm Dừng, dòng trông như đã bán -> dừng như trước', r.outcome.startswith('StopRequested') and r.secs < shop.ANSWER_WAIT + 0.5, str(r)))
     for place in PLACES:
         act, start, reason = PLACES[place]
         seen = POPUPS.get(place, start)
@@ -317,13 +317,13 @@ def odd_picture_cases():
         def flicker(secs, every):
             return after_first(place, [(every * k + d, name) for k in range(1, 60) for d, name in ((0, dark), (secs, seen))])
         r = Run(act, start, ignored={place: 1}, on_tap=flicker(0.3, 2.0), look=SLOW_LOOK)
-        out.append((f'{place}: cứ 2s lại tối một ảnh -> vẫn bấm lại sau {e7bot.ANSWER_WAIT:g}s',
-                    r.outcome == 'ok' and len(r.game.times(place)) == 2 and r.game.gaps(place)[0] < e7bot.ANSWER_WAIT + 1 and counted(r, place), str(r)))
+        out.append((f'{place}: cứ 2s lại tối một ảnh -> vẫn bấm lại sau {shop.ANSWER_WAIT:g}s',
+                    r.outcome == 'ok' and len(r.game.times(place)) == 2 and r.game.gaps(place)[0] < shop.ANSWER_WAIT + 1 and counted(r, place), str(r)))
         r = Run(act, start, ignored={place: 99}, on_tap=flicker(1.0, 3.0), look=SLOW_LOOK)
         waited = r.game.clock.now - r.game.times(place)[0]
-        out.append((f'{place}: nút chưa bao giờ hiện đủ {e7bot.ANSWER_WAIT:g}s -> dừng trong {e7bot.UNKNOWN_WAIT:g}s',
+        out.append((f'{place}: nút chưa bao giờ hiện đủ {shop.ANSWER_WAIT:g}s -> dừng trong {shop.UNKNOWN_WAIT:g}s',
                     (reason in r.outcome if reason else r.value is False) and len(r.game.times(place)) == 1 and nothing_counted(r)
-                    and waited < e7bot.UNKNOWN_WAIT + 3, f'{waited:.1f}s {r}'))
+                    and waited < shop.UNKNOWN_WAIT + 3, f'{waited:.1f}s {r}'))
     return out
 
 
@@ -367,9 +367,9 @@ def spend_cases():
         def once(name, on_tap, extra=lambda r: True):
             r = Run(act, start, ignored={place: 99}, on_tap=on_tap)
             waited = r.game.clock.now - r.game.times(place)[0]
-            out.append((f'{place}: {name} -> không bấm lại, chờ đủ {e7bot.SERVER_TIMEOUT:g}s rồi dừng, báo chưa chắc',
+            out.append((f'{place}: {name} -> không bấm lại, chờ đủ {shop.SERVER_TIMEOUT:g}s rồi dừng, báo chưa chắc',
                         reason in r.outcome and 'not known' in r.outcome and len(r.game.times(place)) == 1
-                        and e7bot.SERVER_TIMEOUT <= waited < e7bot.SERVER_TIMEOUT + 1 and nothing_counted(r), str(r)))
+                        and shop.SERVER_TIMEOUT <= waited < shop.SERVER_TIMEOUT + 1 and nothing_counted(r), str(r)))
         once('số vàng / Skystone đã đổi', after_first(place, [(1.0, f'{popup}_paid')]))
         once('bấm Dừng trong lúc chờ', lambda game, name, nth: name == place and game.bot.stop())
 
@@ -384,22 +384,22 @@ def spend_cases():
                     str([(len(r.game.times(place)), r.outcome) for r in gone])))
         r = Run(act, start, answers={place: [(0.2, 'lost'), (40, start), (42, 'dark'), (56, 'lost'), (95, ANSWERS[place][-1][1])]}, look=SLOW_LOOK)
         waited = r.game.clock.now - (r.game.times('message') or [0])[0]
-        out.append((f'{place}: đang chờ kết quả thì mất kết nối, thấy shop 2s, vòng xoay 14s rồi mất tiếp -> một lần mất, dừng sau {e7bot.CONNECTION_WAIT:g}s',
-                    LOST in r.outcome and len(r.game.times(place)) == 1 and e7bot.CONNECTION_WAIT <= waited < e7bot.CONNECTION_WAIT + 1.5, f'{waited:.1f}s {r}'))
+        out.append((f'{place}: đang chờ kết quả thì mất kết nối, thấy shop 2s, vòng xoay 14s rồi mất tiếp -> một lần mất, dừng sau {shop.CONNECTION_WAIT:g}s',
+                    LOST in r.outcome and len(r.game.times(place)) == 1 and shop.CONNECTION_WAIT <= waited < shop.CONNECTION_WAIT + 1.5, f'{waited:.1f}s {r}'))
         r = Run(act, start, answers={place: [(0.2, 'dark')] + [(9.0 * k + d, s) for k in range(1, 12) for d, s in ((0, start), (0.3, 'dark'))]}, look=SLOW_LOOK)
         waited = r.game.clock.now - r.game.times(place)[0]
-        out.append((f'{place}: shop cứ sáng một ảnh mỗi 9s rồi lại tối -> cả lượt chờ không quá {e7bot.UNKNOWN_WAIT:g}s',
-                    'before' in r.outcome and len(r.game.times(place)) == 1 and e7bot.UNKNOWN_WAIT <= waited < e7bot.UNKNOWN_WAIT + 1, str(r)))
+        out.append((f'{place}: shop cứ sáng một ảnh mỗi 9s rồi lại tối -> cả lượt chờ không quá {shop.UNKNOWN_WAIT:g}s',
+                    'before' in r.outcome and len(r.game.times(place)) == 1 and shop.UNKNOWN_WAIT <= waited < shop.UNKNOWN_WAIT + 1, str(r)))
     r = Run(buy, ignored={'Confirm buy': 99}, on_tap=after_first('Confirm buy', [(1.0, 'popup_mystic')]))
     out.append(('Confirm buy: popup đổi sang món khác -> không bấm lại', len(r.game.times('Confirm buy')) == 1 and 'not known' in r.outcome, str(r)))
     for place, message in (('Confirm buy', 'gold before'), ('Confirm refresh', 'Skystone before')):
         act, start, _ = PLACES[place]
         done = ANSWERS[place][-1][1]
-        cases = [('dark', e7bot.COVERED_WAIT - 2, True), ('dark', e7bot.COVERED_WAIT + 5, False), ('lost', e7bot.CONNECTION_WAIT - 7, True),
-                 ('lost', e7bot.CONNECTION_WAIT + 9, False)]
+        cases = [('dark', shop.COVERED_WAIT - 2, True), ('dark', shop.COVERED_WAIT + 5, False), ('lost', shop.CONNECTION_WAIT - 7, True),
+                 ('lost', shop.CONNECTION_WAIT + 9, False)]
         for screen, secs, comes_back in cases:
             r = Run(act, start, answers={place: [(0.2, screen), (0.2 + secs, done)]}, look=SLOW_LOOK)
-            limit = e7bot.CONNECTION_WAIT if screen == 'lost' else e7bot.COVERED_WAIT
+            limit = shop.CONNECTION_WAIT if screen == 'lost' else shop.COVERED_WAIT
             waited = r.game.clock.now - r.game.times(place)[0]
             ok = counted(r, place) and r.outcome == 'ok' if comes_back else message in r.outcome and limit <= waited < limit + 1.5
             out.append((f'{place}: chờ kết quả, "{screen}" {secs:g}s -> {"có kết quả" if comes_back else "dừng, chưa chắc"}, không bấm Confirm lại',
@@ -423,27 +423,27 @@ def popup_open_again_cases():
             return r, r.game.times(place), r.game.clock.now - r.game.times(place)[0]
 
         def refused(times, waited, r):
-            return len(times) == 1 and reason in r.outcome and nothing_counted(r) and e7bot.SERVER_TIMEOUT <= waited < e7bot.SERVER_TIMEOUT + 1
+            return len(times) == 1 and reason in r.outcome and nothing_counted(r) and shop.SERVER_TIMEOUT <= waited < shop.SERVER_TIMEOUT + 1
         for at, secs in ((0.3, 0.1), (1.0, 0.4), (1.0, 3.0), (2.4, 0.2)):
-            back = at + secs if secs >= e7bot.BUTTON_GONE else 0.0
+            back = at + secs if secs >= shop.BUTTON_GONE else 0.0
             for ignored in (1, 2):
                 r, times, _ = run(ignored, [(at, 'unknown'), (at + secs, popup)])
                 ok = r.outcome == 'ok' and counted(r, place) and len(times) == ignored + 1
                 out.append((f'{place}: game bỏ qua {ignored} lần bấm, ảnh lạ {secs:g}s ở giây {at:g} rồi popup lại hiện -> bấm lại, chỉ tính một lần',
-                            ok and back + e7bot.ANSWER_WAIT <= times[1] - times[0] < max(at + secs, back + e7bot.ANSWER_WAIT) + 0.6 and in_time(r.game.gaps(place)[1:]), str(r)))
+                            ok and back + shop.ANSWER_WAIT <= times[1] - times[0] < max(at + secs, back + shop.ANSWER_WAIT) + 0.6 and in_time(r.game.gaps(place)[1:]), str(r)))
         r, times, waited = run(99, [(1.0, 'unknown'), (1.2, popup)])
-        out.append((f'{place}: ảnh lạ rồi popup vẫn mở mãi -> bấm đúng {e7bot.TAPS} lần rồi dừng như popup không đóng',
-                    len(times) == e7bot.TAPS and in_time(r.game.gaps(place)) and reason in r.outcome and nothing_counted(r)
-                    and e7bot.SERVER_TIMEOUT <= waited < e7bot.SERVER_TIMEOUT + 1, f'{waited:.1f}s {r}'))
+        out.append((f'{place}: ảnh lạ rồi popup vẫn mở mãi -> bấm đúng {shop.TAPS} lần rồi dừng như popup không đóng',
+                    len(times) == shop.TAPS and in_time(r.game.gaps(place)) and reason in r.outcome and nothing_counted(r)
+                    and shop.SERVER_TIMEOUT <= waited < shop.SERVER_TIMEOUT + 1, f'{waited:.1f}s {r}'))
         for name, screen, stop in (('số vàng / Skystone đã đổi', f'{popup}_paid', False), ('đã bấm Dừng', popup, True)):
             r, times, waited = run(99, [(1.0, 'unknown'), (1.2, screen)], stop_at_tap=stop)
             out.append((f'{place}: ảnh lạ rồi popup lại hiện, {name} -> không bấm lại', refused(times, waited, r), f'{waited:.1f}s {r}'))
         r, times, _ = run(1, [(1.0, 'unknown'), (1.3, 'lost'), (20.0, popup)], look=SLOW_LOOK)
         out.append((f'{place}: ảnh lạ, mất kết nối rồi popup lại hiện -> bấm lại, chỉ tính một lần',
-                    r.outcome == 'ok' and counted(r, place) and len(times) == 2 and times[1] - times[0] >= 20 + e7bot.ANSWER_WAIT and len(r.game.times('message')) == 4, str(r)))
+                    r.outcome == 'ok' and counted(r, place) and len(times) == 2 and times[1] - times[0] >= 20 + shop.ANSWER_WAIT and len(r.game.times('message')) == 4, str(r)))
         r, times, waited = run(99, [(3.0 * k + d, name) for k in range(1, 40) for d, name in ((0, 'unknown'), (1.0, popup))], look=SLOW_LOOK)
-        out.append((f'{place}: cứ 3s lại 1s ảnh lạ -> dừng trong {e7bot.UNKNOWN_WAIT:g}s, không bấm lại sớm hơn {e7bot.ANSWER_WAIT:g}s',
-                    r.outcome != 'ok' and nothing_counted(r) and waited < e7bot.UNKNOWN_WAIT + 3 and all(gap >= e7bot.ANSWER_WAIT for gap in r.game.gaps(place)), f'{waited:.1f}s {r}'))
+        out.append((f'{place}: cứ 3s lại 1s ảnh lạ -> dừng trong {shop.UNKNOWN_WAIT:g}s, không bấm lại sớm hơn {shop.ANSWER_WAIT:g}s',
+                    r.outcome != 'ok' and nothing_counted(r) and waited < shop.UNKNOWN_WAIT + 3 and all(gap >= shop.ANSWER_WAIT for gap in r.game.gaps(place)), f'{waited:.1f}s {r}'))
     return out
 
 
@@ -469,8 +469,8 @@ def scan(screen, secs, adb=False):
 
 def scan_cases():
     out = []
-    for screen, limit, reason in (('dark', e7bot.COVERED_WAIT, 'Secret Shop screen not found'), ('unknown', e7bot.STILL_WAIT, 'Secret Shop screen not found'),
-                                  ('moving', e7bot.UNKNOWN_WAIT, 'Secret Shop screen not found'), ('lost', e7bot.CONNECTION_WAIT, LOST)):
+    for screen, limit, reason in (('dark', shop.COVERED_WAIT, 'Secret Shop screen not found'), ('unknown', shop.STILL_WAIT, 'Secret Shop screen not found'),
+                                  ('moving', shop.UNKNOWN_WAIT, 'Secret Shop screen not found'), ('lost', shop.CONNECTION_WAIT, LOST)):
         for adb in (False, True):
             r = scan(screen, limit - 5, adb)
             again = r.game.swipes[r.game.swipes_before:]
@@ -494,20 +494,20 @@ def opening_cases():
             r = Run(action, start, adb, ignored={place: 1}, answers={opened: [(0.0, f'{popup}_opening'), (0.25, popup)]})
             waited = r.game.times(place)[0] - r.game.times(opened)[0]
             out.append((f'{place} ({"giả lập" if adb else "Steam"}): popup đang mở -> đợi mở xong mới lấy ảnh mốc, bấm trượt thì bấm lại',
-                        r.outcome == 'ok' and len(r.game.times(place)) == 2 and waited >= e7bot.CONFIRM_AFTER_SEEN, str(r)))
+                        r.outcome == 'ok' and len(r.game.times(place)) == 2 and waited >= shop.CONFIRM_AFTER_SEEN, str(r)))
     return out
 
 
 def balance_cases():
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     near = [np.clip(FRAMES[n].astype(int) + 6, 0, 255).astype(np.uint8) for n in ('popup_buy', 'popup_refresh')]
-    buy_diff = bot._button_diff(FRAMES['popup_buy'], FRAMES['popup_buy_dark'], e7bot.BUY_CONFIRM)
+    buy_diff = bot._button_diff(FRAMES['popup_buy'], FRAMES['popup_buy_dark'], shop.BUY_CONFIRM)
     return [('dải vàng / Skystone dưới popup: cùng số (nhiễu nhỏ) -> như nhau, số khác -> khác',
              bot._same_balance(FRAMES['popup_buy'], near[0]) and bot._same_balance(FRAMES['popup_refresh'], near[1])
              and bot._same_balance(FRAMES['popup_buy'], FRAMES['popup_refresh'])
              and not bot._same_balance(FRAMES['popup_buy'], FRAMES['popup_buy_paid'])
              and not bot._same_balance(FRAMES['popup_refresh'], FRAMES['popup_refresh_paid']), ''),
-            ('popup bị che tối -> vùng nút Confirm khác hẳn', buy_diff > 3 * e7bot.BUTTON_DIFF, f'{buy_diff:.0f}')]
+            ('popup bị che tối -> vùng nút Confirm khác hẳn', buy_diff > 3 * shop.BUTTON_DIFF, f'{buy_diff:.0f}')]
 
 
 def frozen_cases():

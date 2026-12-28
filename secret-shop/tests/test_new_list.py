@@ -3,16 +3,16 @@ import sys
 
 import numpy as np
 
-from _common import CALIB, e7bot, load_frame, report
+from _common import CALIB, shop, load_frame, report
 
 
 def main():
-    v = e7bot.Vision()
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    v = shop.Vision()
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     a = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_960x540.png'))
     other = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
     b = a.copy()
-    x0, x1, size = e7bot.ICON_X, e7bot.ICON_X + e7bot.ICON_SIZE, e7bot.ICON_SIZE
+    x0, x1, size = shop.ICON_X, shop.ICON_X + shop.ICON_SIZE, shop.ICON_SIZE
     b[185:185 + size, x0:x1] = other[403:403 + size, x0:x1]
     whole = float(np.abs(bot._small(a) - bot._small(b)).mean())
     results = [

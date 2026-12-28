@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from _common import e7bot, pump, report, scratch, ui_data
+from _common import shop, pump, report, scratch, ui_data
 import app
 import i18n
 import report as shared_report
@@ -30,7 +30,7 @@ class FakeBot:
     logfile = os.devnull
 
     def __init__(self, *a, **kw):
-        self.stats, self.thread = e7bot.Stats(), None
+        self.stats, self.thread = shop.Stats(), None
 
     def start(self):
         pass
@@ -139,7 +139,7 @@ def main():
     os.makedirs(os.path.join(local, 'Arkysuite'))
     with open(os.path.join(local, 'Arkysuite', 'settings.json'), 'w', encoding='utf-8') as f:
         json.dump({'latest': 'v99.0.0'}, f)
-    real_env, real_data, real_stderr = os.environ.get('LOCALAPPDATA'), e7bot.DATA, sys.stderr
+    real_env, real_data, real_stderr = os.environ.get('LOCALAPPDATA'), shop.DATA, sys.stderr
     real_app = app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest
     real_error = app.messagebox.showerror
     real_bot, real_files = app.ShopBot, app.report_files
@@ -153,7 +153,7 @@ def main():
         return real_app[3]()
 
     os.environ['LOCALAPPDATA'] = local
-    e7bot.DATA = os.path.join(local, 'Arkysuite', 'secret-shop')
+    shop.DATA = os.path.join(local, 'Arkysuite', 'secret-shop')
     app.GameWindow.find = lambda self: False
     app.messagebox.showerror = lambda *a, **k: errors.append(a)
     for p in sandbox:
@@ -163,7 +163,7 @@ def main():
         ui_data({'language': 'en', 'theme': 'light', 'source': 'emulator', 'adb_serial': SERIAL,
                  'limits': {'max_refreshes': 10}})
         shared_report._prompts.pop('secret-shop', None)
-        os.makedirs(e7bot.LOGS, exist_ok=True)
+        os.makedirs(shop.LOGS, exist_ok=True)
         a = app.App()
         wait_until(a.root, lambda: not a.searching, 5)
         a.emu_window.devices = [('Android device', SERIAL), ('LDPlayer', EMULATOR)]
@@ -211,7 +211,7 @@ def main():
         tip_vi = tip()
         menu_vi = pick(a, 0)
         win = shared_report.window('secret-shop')
-        reports = os.path.join(e7bot.DATA, 'reports')
+        reports = os.path.join(shop.DATA, 'reports')
         results.append(('chú thích và menu của nút con bọ: tiếng Anh / tiếng Việt',
                         tip_en == 'Report a problem or send feedback' and tip_vi == 'Báo lỗi hoặc góp ý'
                         and menu_en == ['Report a problem…', 'Send feedback…', 'Check a report…'] and menu_vi == ['Báo lỗi…', 'Góp ý…', 'Tra cứu báo cáo…'],
@@ -225,7 +225,7 @@ def main():
         a.on_language_selected()
 
         sys.stderr = io.StringIO()
-        log_path = os.path.join(e7bot.LOGS, 'app_error.log')
+        log_path = os.path.join(shop.LOGS, 'app_error.log')
 
         def boom():
             raise RuntimeError(f'adb -s {SERIAL} shell failed')
@@ -265,7 +265,7 @@ def main():
         win.report.close()
         sys.stderr = real_stderr
 
-        logs = e7bot.LOGS
+        logs = shop.LOGS
         with open(os.path.join(logs, 'run_20261208_120000.log'), 'w', encoding='utf-8') as f:
             f.write(f'Connected to Android device {SERIAL} (screen 1280 x 720)\nadb -s {SERIAL} shell input tap 10 20\n'
                     f"ADB error: device '{OLD_SERIAL}' not found\nWi-Fi: adb-{SERIAL}-AbCdEf._adb-tls-connect._tcp\n"
@@ -277,7 +277,7 @@ def main():
         os.makedirs(diag)
         for path in (os.path.join(logs, 'unknown_20261208_120000.png'), os.path.join(diag, '0001_120000_refresh.jpg'),
                      os.path.join(diag, '0002_120000_error_-1.00s.jpg')):
-            e7bot.imwrite_jpg(path, np.full((180, 320, 3), 90, np.uint8))
+            shop.imwrite_jpg(path, np.full((180, 320, 3), 90, np.uint8))
         a.log(f'Connected to {SERIAL}')
         pick(a, 0)
         rw = shared_report.window('secret-shop').report
@@ -474,7 +474,7 @@ def main():
             os.environ.pop('LOCALAPPDATA', None)
         else:
             os.environ['LOCALAPPDATA'] = real_env
-        e7bot.DATA, sys.stderr = real_data, real_stderr
+        shop.DATA, sys.stderr = real_data, real_stderr
         app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest = real_app
         app.messagebox.showerror = real_error
         app.ShopBot, app.report_files = real_bot, real_files

@@ -14,7 +14,7 @@ def fields(text):
 
 def used_keys():
     keys = set()
-    for name in ('e7bot.py', 'app.py'):
+    for name in ('shop.py', 'app.py'):
         tree = ast.parse(open(f'{ROOT}/{name}', encoding='utf-8').read())
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call) or not node.args:
@@ -36,7 +36,7 @@ def used_keys():
 def hard_coded():
     allowed = {'에픽세븐', ' × ', ' · ', '● ', '☾', '☀', '⤡', '⤢', '⏸', '▶'}
     found = []
-    for name in ('e7bot.py', 'app.py', 'ocr.py'):
+    for name in ('shop.py', 'app.py', 'ocr.py'):
         tree = ast.parse(open(f'{ROOT}/{name}', encoding='utf-8').read())
         docs = {id(n.body[0].value) for n in ast.walk(tree)
                 if isinstance(n, (ast.Module, ast.FunctionDef, ast.ClassDef)) and n.body

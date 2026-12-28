@@ -161,7 +161,7 @@ không di chuyển). Trong giả lập, `shared/adb_game.py` nói chuyện qua s
 [MaaTouch](../../shared/maatouch/README.md#tiếng-việt) đi kèm (`shared/maatouch.py`) hoặc `input`. Tool phân biệt các máy theo chương
 trình đang nghe ở cổng ADB của từng máy. Màn hình và vật phẩm được nhận ra bằng so khớp ảnh mẫu.
 
-Các file: `app.py` (giao diện Tkinter), `e7bot.py` (lõi: chụp, bấm, nhận diện, giới hạn), `ocr.py` (vàng / Skystone, đọc bằng hai
+Các file: `app.py` (giao diện Tkinter), `shop.py` (lõi: chụp, bấm, nhận diện, giới hạn), `ocr.py` (vàng / Skystone, đọc bằng hai
 bộ đọc chữ số phải khớp nhau), `i18n.py` (chữ trên giao diện), `planner.py` (Kế hoạch triệu hồi, có chữ riêng), `build_assets.py`
 (ảnh mẫu trong `assets/` dựng từ ảnh chụp trong `calib/`), `check_vision.py` và `tests/` (kiểm tra không cần game trên `calib/`).
 **Khi giao diện game thay đổi:** đặt ảnh chụp shop mới vào `calib/`, chỉnh toạ độ cắt trong `build_assets.py` nếu cần, chạy nó,

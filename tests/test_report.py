@@ -53,7 +53,7 @@ def fake_short(path):
 def make_ctx(data, **over):
     ctx = {'tool': 'Secret Shop', 'key': 'secret-shop', 'version': '2.4.0', 'data': data,
            'details': lambda: [('Source', 'Emulator LDPlayer 9 (1280 x 720)'), ('Run', 'stopped (Skystone limit reached)')],
-           'last_error': lambda: 'ValueError: could not read the gold amount\n  File "' + PROFILE + '\\e7bot.py", line 812',
+           'last_error': lambda: 'ValueError: could not read the gold amount\n  File "' + PROFILE + '\\shop.py", line 812',
            'log_tail': lambda: '12:00:01 start\n12:00:05 refresh 1',
            'make_file': None, 'busy': lambda: False, 'latest': lambda: None}
     ctx.update(over)
@@ -280,7 +280,7 @@ class DetailsTest(Fake):
         self.assertEqual(lines[2:5], ['Source: Emulator LDPlayer 9 (1280 x 720)', 'Run: stopped (Skystone limit reached)',
                                       'App: from source, language vi, theme dark'])
         self.assertEqual(lines[5], 'Last error: ValueError: could not read the gold amount')
-        self.assertEqual(lines[6], '  File "%USERPROFILE%\\e7bot.py", line 812')
+        self.assertEqual(lines[6], '  File "%USERPROFILE%\\shop.py", line 812')
         self.assertNotIn(USER, d)
         self.assertTrue(report.details_text(make_ctx(self.data, last_error=lambda: ''), 'en').endswith('\nApp: from source, language en'))
 
@@ -306,7 +306,7 @@ class DetailsTest(Fake):
         tail = full.split('Last log lines:\n')[1].split('\n\nFull last error:')[0].split('\n')
         self.assertEqual(len(tail), report.LOG_LINES)
         self.assertTrue(tail[0].startswith('line 20 ') and all(len(line) <= report.LOG_WIDTH for line in tail))
-        self.assertIn('Full last error:\nValueError: could not read the gold amount\n  File "%USERPROFILE%\\e7bot.py"', full)
+        self.assertIn('Full last error:\nValueError: could not read the gold amount\n  File "%USERPROFILE%\\shop.py"', full)
         self.assertNotIn(USER, full)
 
     def test_links(self):

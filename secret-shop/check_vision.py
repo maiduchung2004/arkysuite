@@ -6,11 +6,11 @@ import sys
 
 import numpy as np
 
-import e7bot
+import shop
 from build_assets import (CALIB_TRUTH as TRUTH, LIVE_TRUTH, NATIVE, NATIVE_SIZES, NATIVE_TRAIN, NATIVE_TRUTH,
                           load_frame)
 
-CALIB = os.path.join(e7bot.ROOT, 'calib')
+CALIB = os.path.join(shop.ROOT, 'calib')
 ITEMS_SEEN = {
     'shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
     'shop_top_covenant_sold_960x540.png': {'covenant': False},
@@ -41,8 +41,8 @@ def read_counts(v, cases):
 
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
-    v = e7bot.Vision()
-    bot = e7bot.ShopBot(e7bot.GameWindow(), e7bot.Limits(), {})
+    v = shop.Vision()
+    bot = shop.ShopBot(shop.GameWindow(), shop.Limits(), {})
     ok = True
 
     cases = [(os.path.join(CALIB, n), t) for n, t in TRUTH.items()]
@@ -64,7 +64,7 @@ def main():
         img = load_frame(path)
         want = ITEMS_SEEN.get(os.path.basename(path), {})
         got = {}
-        for key in e7bot.ITEMS:
+        for key in shop.ITEMS:
             hits = v.find_item(img, key)
             if hits:
                 got[key] = bool(hits[0][2]) if len(hits) == 1 else None
@@ -73,8 +73,8 @@ def main():
             print(f'  SAI vật phẩm: {os.path.basename(path)} thấy {got}, cần {want}')
     for name, key in POPUP_ITEM.items():
         img = load_frame(os.path.join(CALIB, name))
-        for k in e7bot.ITEMS:
-            if (v.popup_item_score(img, k) >= e7bot.POPUP_ITEM_THRESHOLD) != (k == key):
+        for k in shop.ITEMS:
+            if (v.popup_item_score(img, k) >= shop.POPUP_ITEM_THRESHOLD) != (k == key):
                 item_errors += 1
                 print(f'  SAI popup: {name} điểm {k} = {v.popup_item_score(img, k):.2f}')
     print(f'Nhận diện vật phẩm ({len(shops)} ảnh shop + {len(POPUP_ITEM)} popup): {item_errors} lỗi')
@@ -90,7 +90,7 @@ def main():
     shifted[50:, 330:] = np.roll(moved[50:, 330:], 2, axis=0)
     shift_diff = np.abs(bot._small(shifted) - bot._small(moved)).mean()
     list_diff = np.abs(bot._small(top) - bot._small(moved)).mean()
-    still = e7bot.STILL_DIFF
+    still = shop.STILL_DIFF
     print(f'Chuyển động: nền trôi 12s = {drift:.2f} (cần < {still}) | lệch 2px = {shift_diff:.2f} (cần > 5) | '
           f'đầu vs cuối danh sách = {list_diff:.2f} (cần > 5)')
     if not (drift < still and shift_diff > 5 and list_diff > 5):

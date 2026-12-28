@@ -4,13 +4,13 @@ import sys
 import threading
 import time
 
-from _common import e7bot, report, ui_data
+from _common import shop, report, ui_data
 
 
 def main():
     results = []
 
-    s = e7bot.Stats()
+    s = shop.Stats()
     stop = threading.Event()
 
     def toggler():
@@ -34,7 +34,7 @@ def main():
     th.join()
     results.append(('đọc thời gian chạy trong lúc tạm dừng / chạy tiếp liên tục -> không lỗi, không giật lùi',
                     not errors and back == 0 and n > 1000, f'{n} lần đọc, lỗi {errors[:1]}, giật lùi {back}'))
-    s = e7bot.Stats()
+    s = shop.Stats()
     s.begin_pause()
     time.sleep(0.4)
     paused_view = s.elapsed()

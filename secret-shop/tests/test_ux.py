@@ -6,7 +6,7 @@ import threading
 import time
 import tkinter as tk
 
-from _common import FakeWindow, e7bot, pump, report, temp_logs, ui_data
+from _common import FakeWindow, shop, pump, report, temp_logs, ui_data
 import app
 import i18n
 import ui_style
@@ -16,7 +16,7 @@ class FakeBot:
     logfile = os.devnull
 
     def __init__(self, *a, **k):
-        self.stats, self.failed, self.thread, self.pause_requested = e7bot.Stats(), False, None, False
+        self.stats, self.failed, self.thread, self.pause_requested = shop.Stats(), False, None, False
 
     def start(self):
         pass
@@ -51,7 +51,7 @@ def main():
     win.minimized = lambda: state['min']
     win.capture = lambda: None if state['min'] else real_capture()
     seen = []
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, auto_restore=False, log=lambda *a: None,
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, auto_restore=False, log=lambda *a: None,
                         on_stats=lambda s: seen.append(s.status))
     th = threading.Thread(target=lambda: bot.grab())
     th.start()
@@ -68,7 +68,7 @@ def main():
     win.capture = lambda: None if state['min'] else real_capture()
     win.restore_no_focus = lambda: state.update(min=False, restored=state['restored'] + 1)
     lines = []
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, auto_restore=True, log=lambda *a: lines.append(a))
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, auto_restore=True, log=lambda *a: lines.append(a))
     first = bot.grab() is not None
     state['min'] = True
     second = bot.grab() is not None
@@ -77,7 +77,7 @@ def main():
                     first and second and state['restored'] == 2 and len(notes) == 2
                     and all(a[1:] == ('warn',) for a in notes), f'{state["restored"]} lần mở, {lines}'))
 
-    bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {'friendship': True},
+    bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {'friendship': True},
                         log=lambda *a: None)
     bot.vision.is_shop = lambda img: False
     msgs = {}
@@ -86,7 +86,7 @@ def main():
         try:
             bot.ensure_shop(timeout=0.3)
             msgs[lang] = ''
-        except e7bot.BotError as e:
+        except shop.BotError as e:
             msgs[lang] = str(e)
     i18n.set_language('vi')
     results.append(('không thấy Secret Shop -> lỗi bảo mở Secret Shop, đóng popup, bấm Bắt đầu lại',
@@ -112,9 +112,9 @@ def main():
     app.messagebox.showerror = lambda title, msg, **k: errors.append(msg)
     try:
         a = app.App()
-        early = e7bot.Stats()
+        early = shop.Stats()
         early.skystone_spent = 414
-        a.run_limits = e7bot.Limits(max_refreshes=334)
+        a.run_limits = shop.Limits(max_refreshes=334)
         a.render_stats(early)
         pump(a.root)
         early_text = a.card_values['sky'].cget('text')

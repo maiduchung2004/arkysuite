@@ -1,5 +1,5 @@
 """Summon Planner. Calculation only: never reads history, never touches the game / emulator / adb.
-Does not import e7bot (heavy: cv2, win32). shared/ must already be in sys.path."""
+Does not import shop (heavy: cv2, win32). shared/ must already be in sys.path."""
 import math
 import re
 import tkinter as tk

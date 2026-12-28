@@ -617,7 +617,7 @@ class ToolHooksTest(ErrorReportsCase):
         names = {n.id for root in (handler, *crash, *ui) for n in ast.walk(root) if isinstance(n, ast.Name)}
         scope = {name: mock.MagicMock() for name in names if not hasattr(builtins, name)}
         scope.update(error_reports=error_reports, os=os, sys=sys, time=time, traceback=traceback, datetime=datetime.datetime,
-                     LOGS=self.dir, e7bot=types.SimpleNamespace(LOGS=self.dir))
+                     LOGS=self.dir, shop=types.SimpleNamespace(LOGS=self.dir))
         filename = f'{USER_ROOT}/{tool}/app.py'
         exec(compile(ast.Module([handler], []), filename, 'exec'), scope)
         if 'self' in scope:

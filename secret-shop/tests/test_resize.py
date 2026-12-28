@@ -7,14 +7,14 @@ import win32api
 import win32con
 import win32gui
 
-from _common import e7bot, report
+from _common import shop, report
 
 
 def main():
     root = tk.Tk()
     root.geometry('800x450+20000+20000')
     root.update()
-    win = e7bot.GameWindow()
+    win = shop.GameWindow()
     win.hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
 
     def pump():
@@ -51,7 +51,7 @@ def main():
         def biggest(ww, wh):
             fit = min(ww - fw, (wh - fh) * 16 // 9)
             fit -= fit % 16
-            return (fit, fit * 9 // 16) if fit >= e7bot.MIN_SHARP_W else None
+            return (fit, fit * 9 // 16) if fit >= shop.MIN_SHARP_W else None
         for work in ((1366, 728), (1280, 760), (950 + fw, 728)):
             want = biggest(*work)
             win32api.GetMonitorInfo = lambda m, wk=work: {'Work': (0, 0) + wk, 'Monitor': (0, 0) + wk}

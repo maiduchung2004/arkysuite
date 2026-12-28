@@ -161,7 +161,7 @@ when it has one (`ldopengl` in LDPlayer, `nemu_ipc` in MuMu), from the MEmu rend
 taps go through the bundled [MaaTouch](../shared/maatouch/README.md) (`shared/maatouch.py`) or `input`. Devices are told apart by the
 program that listens on each ADB port. Screens and items are recognised by template matching.
 
-Files: `app.py` (Tkinter interface), `e7bot.py` (engine: capture, clicks, recognition, limits), `ocr.py` (gold / Skystone, read by
+Files: `app.py` (Tkinter interface), `shop.py` (engine: capture, clicks, recognition, limits), `ocr.py` (gold / Skystone, read by
 two digit readers that must agree), `i18n.py` (interface text), `planner.py` (Summon Planner, with its own text), `build_assets.py`
 (templates in `assets/` from the screenshots in `calib/`), `check_vision.py` and `tests/` (offline checks on `calib/`). **When the
 game's look changes:** put new shop screenshots in `calib/`, adjust the crops in `build_assets.py` if needed, run it, then

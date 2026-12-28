@@ -5,7 +5,7 @@ import tkinter as tk
 from tkinter import ttk
 from types import SimpleNamespace
 
-from _common import e7bot, lock, pump, report, temp_logs, ui_data, widgets
+from _common import shop, lock, pump, report, temp_logs, ui_data, widgets
 
 HEADER = ['Bắt đầu', 'Phút', 'Refresh', 'Skystone', 'Vàng', 'Covenant', 'Mystic', 'Friendship', 'Lý do dừng']
 R1 = ['2026-12-01 10:00:00', '5.0', '10', '30', '1000000', '0', '0', '7', 'Reached 10 refreshes.']
@@ -29,8 +29,8 @@ def read_bytes(path):
 
 
 def bot_with(refreshes):
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
-    bot.stats = e7bot.Stats()
+    bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.stats = shop.Stats()
     bot.stats.refreshes = refreshes
     bot.log = lambda m, level='info': None
     return bot
@@ -39,43 +39,43 @@ def bot_with(refreshes):
 def file_tests(results):
     logs = temp_logs()
     path = os.path.join(logs, 'history.csv')
-    pending = os.path.join(logs, e7bot.HISTORY_PENDING)
+    pending = os.path.join(logs, shop.HISTORY_PENDING)
     original = write_csv(path, [HEADER, R1, R2, R2, R4])
-    results.append(('đọc lịch sử: mới nhất trước', e7bot.read_history() == [R4, R2, R2, R1], ''))
+    results.append(('đọc lịch sử: mới nhất trước', shop.read_history() == [R4, R2, R2, R1], ''))
 
-    before, after, removed = e7bot.delete_history([R1])
+    before, after, removed = shop.delete_history([R1])
     raw = read_bytes(path)
     results.append(('xoá một dòng -> chỉ mất dòng đó, giữ tiêu đề, vẫn UTF-8 có BOM',
-                    removed == 1 and e7bot.read_history() == [R4, R2, R2] and raw.startswith(b'\xef\xbb\xbf')
+                    removed == 1 and shop.read_history() == [R4, R2, R2] and raw.startswith(b'\xef\xbb\xbf')
                     and raw.decode('utf-8-sig').splitlines()[0] == ','.join(HEADER), f'{removed}'))
-    ok = e7bot.restore_history(before, after)
+    ok = shop.restore_history(before, after)
     results.append(('Hoàn tác -> file đúng từng byte như trước khi xoá', ok and read_bytes(path) == original, ''))
 
-    before, after, removed = e7bot.delete_history([R2])
+    before, after, removed = shop.delete_history([R2])
     results.append(('hai lần chạy giống hệt, chọn một -> xoá một, còn một',
-                    removed == 1 and e7bot.read_history() == [R4, R2, R1], str(e7bot.read_history())))
-    e7bot.restore_history(before, after)
-    before, after, removed = e7bot.delete_history([R2, R2, R4])
+                    removed == 1 and shop.read_history() == [R4, R2, R1], str(shop.read_history())))
+    shop.restore_history(before, after)
+    before, after, removed = shop.delete_history([R2, R2, R4])
     results.append(('chọn nhiều dòng (cả hai dòng giống nhau) -> xoá hết các dòng đó',
-                    removed == 3 and e7bot.read_history() == [R1], str(e7bot.read_history())))
-    e7bot.restore_history(before, after)
+                    removed == 3 and shop.read_history() == [R1], str(shop.read_history())))
+    shop.restore_history(before, after)
 
-    before, after, removed = e7bot.delete_history([R5])
+    before, after, removed = shop.delete_history([R5])
     results.append(('dòng không có trong file -> không xoá gì, không ghi lại file',
                     removed == 0 and before == after and read_bytes(path) == original, ''))
 
     pending_raw = write_csv(pending, [HEADER, R5])
-    results.append(('dòng đang chờ ghi hiện trong lịch sử', e7bot.read_history()[0] == R5, ''))
-    before, after, removed = e7bot.delete_history([R5])
+    results.append(('dòng đang chờ ghi hiện trong lịch sử', shop.read_history()[0] == R5, ''))
+    before, after, removed = shop.delete_history([R5])
     results.append(('xoá dòng đang chờ ghi -> file chờ hết dòng thì xoá luôn, history.csv không đổi một byte',
                     removed == 1 and not os.path.exists(pending) and read_bytes(path) == original, ''))
-    ok = e7bot.restore_history(before, after)
+    ok = shop.restore_history(before, after)
     results.append(('Hoàn tác -> file chờ ghi trở lại đúng từng byte', ok and read_bytes(pending) == pending_raw, ''))
 
     h = lock(pending)
     try:
         try:
-            e7bot.delete_history([R5, R1])
+            shop.delete_history([R5, R1])
             error = None
         except PermissionError as e:
             error = e
@@ -88,7 +88,7 @@ def file_tests(results):
     h = lock(path)
     try:
         try:
-            e7bot.delete_history([R1])
+            shop.delete_history([R1])
             error = None
         except PermissionError as e:
             error = e
@@ -99,37 +99,37 @@ def file_tests(results):
                     repr(error)))
     os.remove(pending)
 
-    before, after, removed = e7bot.delete_history([R1])
+    before, after, removed = shop.delete_history([R1])
     bot_with(42).write_history('new run')
-    ok = e7bot.restore_history(before, after)
-    rows = e7bot.read_history()
+    ok = shop.restore_history(before, after)
+    rows = shop.read_history()
     results.append(('có lần chạy mới sau khi xoá -> không hoàn tác, giữ lần chạy mới',
                     ok is False and rows[0][2] == '42' and R1 not in rows, str([r[2] for r in rows])))
 
     old8 = write_csv(path, [HEADER[:7] + HEADER[8:], R1[:7] + R1[8:], R4[:7] + R4[8:]])
-    rows = e7bot.read_history()
-    before, after, removed = e7bot.delete_history([rows[1]])
+    rows = shop.read_history()
+    before, after, removed = shop.delete_history([rows[1]])
     with open(path, encoding='utf-8-sig', newline='') as f:
         table = list(csv.reader(f))
     results.append(('file cũ 8 cột -> xoá được, thêm cột Friendship (để trống) như khi ghi',
                     removed == 1 and table == [HEADER, R4[:7] + [''] + R4[8:]], str(table)))
-    ok = e7bot.restore_history(before, after)
+    ok = shop.restore_history(before, after)
     results.append(('file cũ 8 cột -> Hoàn tác trả lại đúng từng byte', ok and read_bytes(path) == old8, ''))
 
     write_csv(path, [HEADER[:1] + ['Phut'] + HEADER[2:], R1[:8] + ['Café stop'], R4], encoding='cp1252')
-    e7bot.delete_history([R4])
+    shop.delete_history([R4])
     raw = read_bytes(path)
     results.append(('file lưu kiểu ANSI -> xoá xong thành UTF-8, giữ chữ có dấu của dòng còn lại',
-                    raw.startswith(b'\xef\xbb\xbf') and e7bot.read_history() == [R1[:8] + ['Café stop']],
-                    str(e7bot.read_history())))
+                    raw.startswith(b'\xef\xbb\xbf') and shop.read_history() == [R1[:8] + ['Café stop']],
+                    str(shop.read_history())))
 
     write_csv(path, [HEADER, R1, R2, R4])
     write_csv(pending, [HEADER, R5])
-    before, after, removed = e7bot.delete_history(e7bot.read_history(limit=None))
+    before, after, removed = shop.delete_history(shop.read_history(limit=None))
     with open(path, encoding='utf-8-sig', newline='') as f:
         table = list(csv.reader(f))
     results.append(('xoá tất cả -> history.csv chỉ còn tiêu đề, không còn file chờ ghi',
-                    removed == 4 and table == [HEADER] and not os.path.exists(pending) and not e7bot.read_history(),
+                    removed == 4 and table == [HEADER] and not os.path.exists(pending) and not shop.read_history(),
                     str(table)))
 
 
@@ -175,8 +175,8 @@ def ui_tests(results):
     import app
     language = app.i18n.get_language()
     ui_data({'language': 'en', 'theme': 'dark'})
-    os.makedirs(e7bot.LOGS)
-    path = os.path.join(e7bot.LOGS, 'history.csv')
+    os.makedirs(shop.LOGS)
+    path = os.path.join(shop.LOGS, 'history.csv')
     original = write_csv(path, [HEADER, R1, R2, R4])
     errors = []
     real_error = app.messagebox.showerror
@@ -223,7 +223,7 @@ def ui_tests(results):
         pump(a.root, 0.2)
         results.append(('bấm Xoá -> mất dòng đó ngay (không hỏi), số tổng tính lại',
                         len(tree.get_children()) == 2 and a.totals['runs'] == 2 and a.totals['refresh'] == 30
-                        and not errors and e7bot.read_history() == [R2, R1], f'{a.totals}, {errors}'))
+                        and not errors and shop.read_history() == [R2, R1], f'{a.totals}, {errors}'))
         results.append(('sau khi xoá: "Deleted 1 run." + nút Undo cạnh đó, bàn phím quay về bảng, đứng ở dòng kế tiếp',
                         a.history_reason.cget('text') == a_t('hist_deleted_one') and a.undo_btn.winfo_manager() == 'pack'
                         and str(a.root.tk.call('focus', '-lastfor', a.root)) == str(tree)
@@ -252,9 +252,9 @@ def ui_tests(results):
         tree.event_generate('<Delete>')
         pump(a.root, 0.2)
         results.append(('phím Delete -> xoá cả 2 dòng đang chọn, "Deleted 2 runs."',
-                        e7bot.read_history() == [R1] and a.history_reason.cget('text') == a_t('hist_deleted', n=2),
+                        shop.read_history() == [R1] and a.history_reason.cget('text') == a_t('hist_deleted', n=2),
                         a.history_reason.cget('text')))
-        deleted = e7bot.read_history() == [R1]
+        deleted = shop.read_history() == [R1]
         tree.focus_force()
         tree.update()
         tree.event_generate('<Control-z>')
@@ -279,7 +279,7 @@ def ui_tests(results):
         pump(a.root, 0.1)
         a.delete_selected_history()
         pump(a.root, 0.2)
-        shown = a.history_undo is not None and a.undo_btn.winfo_manager() == 'pack' and len(e7bot.read_history()) == 2
+        shown = a.history_undo is not None and a.undo_btn.winfo_manager() == 'pack' and len(shop.read_history()) == 2
         tree.selection_set(tree.get_children()[0])
         pump(a.root, 0.2)
         results.append(('chọn dòng khác sau khi xoá -> nút Undo ẩn, không còn hoàn tác',
@@ -316,7 +316,7 @@ def ui_tests(results):
         tree.selection_set(rows[1])
         pump(a.root, 0.1)
 
-        a.bot = SimpleNamespace(stats=e7bot.Stats(), failed=False)
+        a.bot = SimpleNamespace(stats=shop.Stats(), failed=False)
         a.show_history_reason()
         asked = []
         a.ask_delete_all = lambda: asked.append(1) or True
@@ -324,7 +324,7 @@ def ui_tests(results):
         a.delete_all_history()
         a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2 if box else 0, x_root=0, y_root=0))
         locked = (a.hist_delete_btn.instate(['disabled']) and a.hist_delete_all_btn.instate(['disabled'])
-                  and len(e7bot.read_history()) == 3 and not asked
+                  and len(shop.read_history()) == 3 and not asked
                   and [s for _, s, _ in menus[-1]] == ['disabled']
                   and a.hist_tips[0].text == a.hist_tips[1].text == a_t('tip_hist_running'))
         a.bot = None
@@ -360,7 +360,7 @@ def ui_tests(results):
         pump(a.root, 0.1)
         results.append(('history.csv đang mở trong Excel -> hộp lỗi "Close it, then try again", không đổi gì',
                         errors == [a_t('err_history_locked')] and len(tree.get_children()) == 3
-                        and len(e7bot.read_history()) == 3, str(errors)))
+                        and len(shop.read_history()) == 3, str(errors)))
         errors.clear()
 
         tree.selection_set(tree.get_children()[-1])
@@ -370,7 +370,7 @@ def ui_tests(results):
         bot_with(77).write_history('new run')
         a.undo_btn.invoke()
         pump(a.root, 0.1)
-        rows = e7bot.read_history()
+        rows = shop.read_history()
         results.append(('lịch sử đổi sau khi xoá -> Undo báo lỗi, không ghi đè lần chạy mới, nút Undo ẩn',
                         errors == [a_t('err_history_changed')] and rows[0][2] == '77' and len(rows) == 3
                         and not a.undo_btn.winfo_manager() and len(tree.get_children()) == 3, str(errors)))
@@ -412,12 +412,12 @@ def ui_tests(results):
         a.ask_delete_all = lambda: asked.append(1) or False
         a.hist_delete_all_btn.invoke()
         pump(a.root, 0.1)
-        kept = len(asked) == 1 and len(e7bot.read_history()) == 3
+        kept = len(asked) == 1 and len(shop.read_history()) == 3
         a.ask_delete_all = lambda: True
         a.hist_delete_all_btn.invoke()
         pump(a.root, 0.2)
         results.append(('Xoá tất cả: Cancel -> giữ nguyên; đồng ý -> bảng trống, hết số tổng, "Deleted 3 runs." + Undo',
-                        kept and not tree.get_children() and not e7bot.read_history() and a.totals['runs'] == 0
+                        kept and not tree.get_children() and not shop.read_history() and a.totals['runs'] == 0
                         and a.history_totals.cget('text') == '' and a.history_reason.cget('text') == a_t('hist_deleted', n=3)
                         and a.undo_btn.winfo_manager() == 'pack' and a.hist_delete_all_btn.instate(['disabled'])
                         and a.hist_delete_btn.instate(['disabled']) and a.hist_tips[1].text == a_t('tip_hist_none'),

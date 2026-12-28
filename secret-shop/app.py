@@ -16,7 +16,7 @@ sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__f
 import numpy_threads
 
 numpy_threads.limit(1)
-import e7bot
+import shop
 import error_reports
 import hub_link
 import i18n
@@ -25,7 +25,7 @@ import planner
 import report
 import run_records
 import usage_stats
-from e7bot import ITEMS, GameWindow, Limits, ShopBot, scan_once
+from shop import ITEMS, GameWindow, Limits, ShopBot, scan_once
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa: F401
 from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken, MissedKeyWatch,  # noqa: F401
@@ -41,7 +41,7 @@ from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP
                       confirm, dark_title_bar, flash_taskbar, info_button, mix, play_sound, show_help, show_value,
                       slide_switch, status_text, theme_transition, title_note)
 
-SETTINGS = os.path.join(e7bot.DATA, 'settings.json')
+SETTINGS = os.path.join(shop.DATA, 'settings.json')
 TITLE = 'Secret Shop'
 DEFAULT_HOTKEY = 'ctrl+alt+end'
 OLD_DEFAULT_HOTKEY = 'ctrl+alt+s'
@@ -56,7 +56,7 @@ BOT_STATUS = {'paused': 'paused', 'pointer': 'paused', 'wait_minimized': 'waitin
 LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship', 'max_minutes']
 BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
 THEMES = ['light', 'dark']
-CLOSE_WAIT = 2 * (e7bot.SERVER_TIMEOUT + e7bot.COVERED_WAIT) + e7bot.CONNECTION_WAIT + 15
+CLOSE_WAIT = 2 * (shop.SERVER_TIMEOUT + shop.COVERED_WAIT) + shop.CONNECTION_WAIT + 15
 CARDS = [('sky', 'card_sky'), ('covenant', None), ('mystic', None), ('friendship', None), ('time', 'card_time')]
 CARD_NAMES = {'covenant': 'Covenant', 'mystic': 'Mystic', 'friendship': 'Friendship'}
 CARD_ICONS = {'sky': 'skystone', 'covenant': 'covenant', 'mystic': 'mystic', 'friendship': 'friendship'}
@@ -176,7 +176,7 @@ class App:
         self.last_error = ''
         self._error_seen = ''
         self.report_making = False
-        self.report_ctx = {'tool': TITLE, 'key': 'secret-shop', 'version': VERSION, 'data': e7bot.DATA,
+        self.report_ctx = {'tool': TITLE, 'key': 'secret-shop', 'version': VERSION, 'data': shop.DATA,
                            'run_details': self.report_run, 'details': self.report_details,
                            'last_error': lambda: self.hide_devices(self.last_error), 'log_tail': self.report_log_tail,
                            'make_file': self.files_for_report, 'game_pictures': self.report_pictures,
@@ -235,7 +235,7 @@ class App:
         self._hints = []
         self.emu = EmulatorSource(
             root=self.root, skin=self.skin, steam_window=self.steam_window,
-            base=(e7bot.BASE_W, e7bot.BASE_H), t=t, tr=self._tr, get_lang=self.lang_var.get,
+            base=(shop.BASE_W, shop.BASE_H), t=t, tr=self._tr, get_lang=self.lang_var.get,
             palette=self.palette, is_bot=lambda: bool(self.bot), is_scanning=lambda: self.scanning,
             is_pinned=self.pin_var.get, pinned_hwnds=self._pinned, pin_game=lambda on: self.pin_game(on),
             fit_window=self.fit_window, log=self.log, save_settings=self.save_settings,
@@ -260,7 +260,7 @@ class App:
         self.refresh_display = None
         saved = dict(self.settings.get('limits', {'skystone_budget': 300}))
         if not saved.get('max_refreshes') and saved.get('skystone_budget'):
-            saved['max_refreshes'] = saved['skystone_budget'] // e7bot.REFRESH_COST
+            saved['max_refreshes'] = saved['skystone_budget'] // shop.REFRESH_COST
         head, sec = self.section(left, 'box_items')
         max_buys = self._tr(title_note(head), 'max_buys')
         sec.columnconfigure(0, weight=1)
@@ -480,7 +480,7 @@ class App:
         self.root.after(150, self.poll)
 
     def icon(self, name, size, gap=0, box=None, lead=0):
-        return self.skin.item_icon(e7bot.ASSETS, name, size, gap, box, lead)
+        return self.skin.item_icon(shop.ASSETS, name, size, gap, box, lead)
 
     def add_check(self, parent, key, setting, default, pady=0, var=None):
         """Checkbox for options that only take effect on Start (UX.md §1), locked while the bot runs.
@@ -557,7 +557,7 @@ class App:
             var.set(text)
 
     def show_sky_equiv(self):
-        cost = (self.limit_value('max_refreshes') or 0) * e7bot.REFRESH_COST
+        cost = (self.limit_value('max_refreshes') or 0) * shop.REFRESH_COST
         text, rounded = compact_number(cost)
         shown = t('refresh_input_rounded', n=text) if rounded else text
         self.sky_equiv.config(text=shown if cost else '', image=self.icon('skystone', 16) if cost else '')
@@ -762,7 +762,7 @@ class App:
             return True
         reason = t(error, w=w, h=h, cw=self.window_size[0], ch=self.window_size[1])
         width = self.window.content_width()
-        if width >= e7bot.MIN_CONTENT_W:
+        if width >= shop.MIN_CONTENT_W:
             self.log(t('warn_prefix', msg=t('size_auto_fail', reason=reason)), 'warn')
             return True
         messagebox.showerror(t('title_error'), reason)
@@ -1239,7 +1239,7 @@ class App:
         return report_runs(running=bool(self.bot))
 
     def report_pictures(self):
-        return run_records.pictures(e7bot.LOGS, self.report_runs())
+        return run_records.pictures(shop.LOGS, self.report_runs())
 
     def report_log_tail(self):
         """UI thread. Real Android serial numbers are replaced."""
@@ -1268,8 +1268,8 @@ class App:
             return
         self._error_seen = text
         try:
-            os.makedirs(e7bot.LOGS, exist_ok=True)
-            with open(os.path.join(e7bot.LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
+            os.makedirs(shop.LOGS, exist_ok=True)
+            with open(os.path.join(shop.LOGS, 'app_error.log'), 'a', encoding='utf-8') as f:
                 f.write(f'--- {time.strftime("%Y-%m-%d %H:%M:%S")}\n{text}\n')
         except OSError:
             pass
@@ -1303,9 +1303,9 @@ class App:
         self.log_view.clear()
 
     def open_data_folder(self):
-        os.makedirs(e7bot.DATA, exist_ok=True)
+        os.makedirs(shop.DATA, exist_ok=True)
         try:
-            os.startfile(e7bot.DATA)
+            os.startfile(shop.DATA)
         except OSError as e:
             self.log(t('err_open_data', e=e), 'warn')
 
@@ -1498,13 +1498,13 @@ class App:
             self.now_frame.pack_forget()
             return
         L = self.run_limits
-        sky_cap = L.max_refreshes * e7bot.REFRESH_COST
+        sky_cap = L.max_refreshes * shop.REFRESH_COST
         show_value(self.card_values['time'], clock(s.elapsed()))
         self._sky_text = (f'{s.skystone_spent:,}' + (f' / {sky_cap:,}' if sky_cap else ''), f'{s.skystone_spent:,}')
         self.fit_sky_card()
         for key in ITEMS:
             show_value(self.card_values[key], f'{s.bought[key]:,}')
-        fraction, eta, total = e7bot.run_estimate(s, L)
+        fraction, eta, total = shop.run_estimate(s, L)
         self.progress.config(value=fraction or 0)
         parts = [t('prog_refresh_of', n=s.refreshes, total=total) if total else t('prog_refresh', n=s.refreshes)]
         if s.refreshes:
@@ -1512,8 +1512,8 @@ class App:
         if self.bot:
             parts.append(t('prog_eta', eta=duration(eta)) if eta is not None else t('prog_eta_wait'))
         self.progress_label.config(text=self.reason_text() or ' · '.join(parts))
-        self.now_gold.config(text=e7bot._fmt(s.gold))
-        self.now_sky.config(text=e7bot._fmt(s.skystone))
+        self.now_gold.config(text=shop._fmt(s.gold))
+        self.now_sky.config(text=shop._fmt(s.skystone))
         self.now_spent.config(text=compact(s.gold_spent) or '0')
         if not self.now_frame.winfo_manager():
             self.now_frame.pack(anchor='w', before=self.tabs)
@@ -1526,7 +1526,7 @@ class App:
     def load_history(self):
         self.history.delete(*self.history.get_children())
         self.history_reasons, self.history_rows = {}, {}
-        rows = e7bot.read_history(limit=None)
+        rows = shop.read_history(limit=None)
         for row in rows[:200]:
             when, minutes, refresh, sky, gold, cov, mys, fp, reason = row
             try:
@@ -1535,7 +1535,7 @@ class App:
                 pass
             iid = self.history.insert('', 'end', values=(when[:16], minutes, *map(grouped, (refresh, sky, gold, cov, mys, fp))))
             self.history_reasons[iid], self.history_rows[iid] = reason, row
-        self.totals = e7bot.history_totals(rows)
+        self.totals = shop.history_totals(rows)
         if rows:
             self.history_empty.place_forget()
             if not self.history_totals.winfo_manager():
@@ -1614,11 +1614,11 @@ class App:
     def delete_all_history(self):
         if self.bot or not self.history_rows or not self.ask_delete_all():
             return
-        self.delete_history_rows(e7bot.read_history(limit=None), undo=True)
+        self.delete_history_rows(shop.read_history(limit=None), undo=True)
 
     def delete_history_rows(self, rows, undo):
         try:
-            before, after, removed = e7bot.delete_history(rows)
+            before, after, removed = shop.delete_history(rows)
         except PermissionError:
             messagebox.showerror(t('title_error'), t('err_history_locked'), parent=self.root)
             return
@@ -1645,7 +1645,7 @@ class App:
             return
         before, after, removed, rows = self.history_undo
         try:
-            ok = e7bot.restore_history(before, after)
+            ok = shop.restore_history(before, after)
         except PermissionError:
             messagebox.showerror(t('title_error'), t('err_history_locked'), parent=self.root)
             return
@@ -1721,22 +1721,22 @@ class App:
 def selftest():
     """--selftest: checks templates and the game window (screenshots only, never clicks), writes selftest.txt
     to the data folder. Exit code 0 if the templates load."""
-    lines = [f'{TITLE} (Arkysuite {VERSION})', f'frozen={getattr(sys, "frozen", False)} code={e7bot.ROOT} '
-             f'data={e7bot.DATA}']
+    lines = [f'{TITLE} (Arkysuite {VERSION})', f'frozen={getattr(sys, "frozen", False)} code={shop.ROOT} '
+             f'data={shop.DATA}']
     vision = None
     try:
-        vision = e7bot.Vision()
+        vision = shop.Vision()
         lines.append(f'assets: OK ({len(vision.numbers.Y)} digit samples, '
                      f'{len(vision.numbers.glyphs.templates)} glyph templates)')
     except Exception as e:
         lines.append(f'assets: ERROR {e!r}')
-    lines.append(f'tool elevated: {e7bot.self_elevated()}')
+    lines.append(f'tool elevated: {shop.self_elevated()}')
     try:
         emus = detect_emulators()
         lines.append('emulators: ' + (', '.join(f"{e['name']} (adb {'OK' if e['adb'] else 'missing'})" for e in emus)
                                       or 'none running'))
         if emus:
-            emu = AdbGame(base=(e7bot.BASE_W, e7bot.BASE_H))
+            emu = AdbGame(base=(shop.BASE_W, shop.BASE_H))
             if emu.find(emus):
                 img = emu.capture()
                 lines.append(f'emulator: {emu.emulator} {device_text(emu.serial)} {emu.size[0]}x{emu.size[1]} '
@@ -1755,7 +1755,7 @@ def selftest():
         if img is None or vision is None:
             lines.append('game window: found, cannot capture (minimized / off-screen?)')
         else:
-            shop = vision.is_shop(img)
+            in_shop = vision.is_shop(img)
             gold = stone = None
             deadline = time.time() + 3
             while img is not None and time.time() < deadline and (gold is None or stone is None):
@@ -1763,9 +1763,9 @@ def selftest():
                 gold = g if gold is None else gold
                 stone = s if stone is None else stone
                 img = win.capture()
-            lines.append(f'game window: {win.content_width()}px, secret shop={shop}, gold/skystone={(gold, stone)}')
-    os.makedirs(e7bot.DATA, exist_ok=True)
-    with open(os.path.join(e7bot.DATA, 'selftest.txt'), 'w', encoding='utf-8') as f:
+            lines.append(f'game window: {win.content_width()}px, secret shop={in_shop}, gold/skystone={(gold, stone)}')
+    os.makedirs(shop.DATA, exist_ok=True)
+    with open(os.path.join(shop.DATA, 'selftest.txt'), 'w', encoding='utf-8') as f:
         f.write('\n'.join(lines) + '\n')
     return 0 if vision is not None else 1
 
@@ -1788,14 +1788,14 @@ def settings_text(settings, keys):
 
 
 def report_runs(running=False):
-    rows = [(row[0], row[1], row[-1], row[-1].startswith(ERROR_STARTS)) for row in e7bot.read_history(limit=None)]
-    runs = run_records.all_runs(e7bot.LOGS, rows, running)
+    rows = [(row[0], row[1], row[-1], row[-1].startswith(ERROR_STARTS)) for row in shop.read_history(limit=None)]
+    runs = run_records.all_runs(shop.LOGS, rows, running)
     for run in runs[:run_records.NEWEST_RUNS]:
         run.failed = run.failed or has_number_errors(run.log)
     return runs
 
 
-NUMBER_ERROR_LINE = re.compile(rf'\S+ (\[TRACE\]|\(trace\)) {e7bot.NUMBER_ERROR} ')
+NUMBER_ERROR_LINE = re.compile(rf'\S+ (\[TRACE\]|\(trace\)) {shop.NUMBER_ERROR} ')
 
 
 def has_number_errors(path):
@@ -1810,7 +1810,7 @@ def has_number_errors(path):
 def report_files(runs, live=True, hide=None):
     """Worker thread, no Tk. live=False skips the fresh self-check (no extra ADB connection while the bot runs).
     `hide` replaces real Android serials. Returns [(name in zip, path)]."""
-    parts = os.path.join(e7bot.DATA, 'reports', 'parts')
+    parts = os.path.join(shop.DATA, 'reports', 'parts')
     shutil.rmtree(parts, ignore_errors=True)
     os.makedirs(parts, exist_ok=True)
 
@@ -1828,7 +1828,7 @@ def report_files(runs, live=True, hide=None):
         return arc, path
     files = []
     if live:
-        path = os.path.join(e7bot.DATA, 'selftest.txt')
+        path = os.path.join(shop.DATA, 'selftest.txt')
         try:
             selftest()
         except Exception as e:
@@ -1845,7 +1845,7 @@ def report_files(runs, live=True, hide=None):
     with open(os.path.join(parts, 'settings.txt'), 'w', encoding='utf-8') as f:
         f.write(settings_text(saved, keys) + '\n')
     files.append(('settings.txt', os.path.join(parts, 'settings.txt')))
-    files += [text_file(arc, path) for arc, path in run_records.log_files(e7bot.LOGS, runs)]
+    files += [text_file(arc, path) for arc, path in run_records.log_files(shop.LOGS, runs)]
     return [f for f in files if f]
 
 
@@ -1866,14 +1866,14 @@ def main():
         return selftest()
     if not single_instance():
         return 0
-    moved = e7bot.move_old_data()
-    copied = e7bot.migrate_data()
+    moved = shop.move_old_data()
+    copied = shop.migrate_data()
     app = App(EmbeddedRoot(*sys.argv[2:4]) if sys.argv[1:2] == ['--embed'] else None)
     if moved:
-        app.log(t('log_moved_data', old=e7bot.OLD_DATA, path=e7bot.DATA))
+        app.log(t('log_moved_data', old=shop.OLD_DATA, path=shop.DATA))
     if copied:
         what = 'both' if len(copied) == 2 else 'settings' if copied == ['settings.json'] else 'logs'
-        app.log(t('log_migrated_' + what, old=e7bot.LEGACY_DATA, path=e7bot.DATA))
+        app.log(t('log_migrated_' + what, old=shop.LEGACY_DATA, path=shop.DATA))
     app.run()
     return 0
 

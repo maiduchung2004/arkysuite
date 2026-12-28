@@ -2,7 +2,7 @@ import statistics
 import sys
 import time
 
-from _common import Done, FakeWindow, e7bot, report, temp_logs
+from _common import Done, FakeWindow, shop, report, temp_logs
 
 LIMIT = 0.5
 
@@ -10,7 +10,7 @@ LIMIT = 0.5
 def once():
     temp_logs()
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None)
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda *a: None)
     marks = {}
     orig = bot.scroll_list
 

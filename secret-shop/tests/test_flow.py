@@ -1,6 +1,6 @@
 import sys
 
-from _common import FakeWindow, e7bot, report, temp_logs
+from _common import FakeWindow, shop, report, temp_logs
 import i18n
 
 
@@ -8,26 +8,26 @@ def run(top, bottom, limits, targets):
     temp_logs()
     win = FakeWindow(top, bottom)
     out = {}
-    bot = e7bot.ShopBot(win, limits, targets, log=lambda *a: None, on_finish=lambda r: out.setdefault('reason', r))
+    bot = shop.ShopBot(win, limits, targets, log=lambda *a: None, on_finish=lambda r: out.setdefault('reason', r))
     bot._run()
     return win.clicks, out['reason']
 
 
 def main():
     results = []
-    buy_row2 = (e7bot.BUY_BTN_X, 231)
-    buy_row4 = (e7bot.BUY_BTN_X, 449)
+    buy_row2 = (shop.BUY_BTN_X, 231)
+    buy_row4 = (shop.BUY_BTN_X, 449)
     for lang in ('vi', 'en'):
         i18n.set_language(lang)
         cases = [
             ('Friendship đã bán -> không bấm Buy, bấm Refresh',
-             ('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', e7bot.Limits(), {'friendship': True}),
-             lambda c, r: c == [e7bot.REFRESH_BTN]),
+             ('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', shop.Limits(), {'friendship': True}),
+             lambda c, r: c == [shop.REFRESH_BTN]),
             ('Friendship còn hàng -> bấm Buy dòng 2',
-             ('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', e7bot.Limits(), {'friendship': True}),
+             ('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', shop.Limits(), {'friendship': True}),
              lambda c, r: c == [buy_row2]),
             ('Covenant còn hàng -> bấm Buy dòng 4',
-             ('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', e7bot.Limits(), {'covenant': True}),
+             ('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', shop.Limits(), {'covenant': True}),
              lambda c, r: c == [buy_row4]),
         ]
         for name, args, check in cases:

@@ -14,7 +14,7 @@ CALIB = os.path.join(ROOT, 'calib')
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
-import e7bot  # noqa: E402
+import shop  # noqa: E402
 
 SHARED = os.path.join(os.path.dirname(ROOT), 'shared')
 if SHARED not in sys.path:
@@ -67,7 +67,7 @@ class FakeWindow:
         return False
 
     def content_width(self):
-        return e7bot.BASE_W
+        return shop.BASE_W
 
     def capture(self):
         time.sleep(0.017)
@@ -79,7 +79,7 @@ class FakeWindow:
     def drag(self, *args):
         pass
 
-    def click(self, x, y, hold=e7bot.CLICK_HOLD):
+    def click(self, x, y, hold=shop.CLICK_HOLD):
         self.clicks.append((x, y))
         raise Done()
 
@@ -105,8 +105,8 @@ def widgets(w):
 
 
 def temp_logs():
-    e7bot.LOGS = scratch()
-    return e7bot.LOGS
+    shop.LOGS = scratch()
+    return shop.LOGS
 
 
 def ui_data(settings=None):
@@ -114,7 +114,7 @@ def ui_data(settings=None):
     import hotkey
     hotkey.held_key = lambda: None
     data = scratch()
-    e7bot.LOGS = os.path.join(data, 'logs')
+    shop.LOGS = os.path.join(data, 'logs')
     app.SETTINGS = os.path.join(data, 'settings.json')
     if settings is not None:
         with open(app.SETTINGS, 'w', encoding='utf-8') as f:

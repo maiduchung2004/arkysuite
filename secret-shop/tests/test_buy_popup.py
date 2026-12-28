@@ -3,7 +3,7 @@ import sys
 import threading
 import time
 
-from _common import CALIB, e7bot, load_frame, report
+from _common import CALIB, shop, load_frame, report
 
 LIVE = os.path.join(CALIB, 'regressions')
 
@@ -13,12 +13,12 @@ class Reached(Exception):
 
 
 def run(v, first, later):
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
-    bot.limits = e7bot.Limits()
+    bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.limits = shop.Limits()
     bot._stop = threading.Event()
     bot.vision = v
     bot.diagnostics = False
-    bot.stats = e7bot.Stats()
+    bot.stats = shop.Stats()
     bot.stats.gold = 91237868
     saved, traces = [], []
     bot.log = lambda *a, **k: None
@@ -28,7 +28,7 @@ def run(v, first, later):
     bot.click_until = lambda point, cond, **k: first
 
     def close_popup(point, is_popup, check=None, **k):
-        if point == e7bot.BUY_CONFIRM:
+        if point == shop.BUY_CONFIRM:
             raise Reached()
         return True, later
     bot.close_popup = close_popup
@@ -38,18 +38,18 @@ def run(v, first, later):
         outcome = 'không dừng'
     except Reached:
         outcome = 'mua tiếp'
-    except e7bot.BotError as e:
+    except shop.BotError as e:
         outcome = 'báo lỗi: ' + str(e)[:60]
     return outcome, saved, traces, time.time() - t0
 
 
 def main():
     results = []
-    v = e7bot.Vision()
+    v = shop.Vision()
     fading = load_frame(os.path.join(LIVE, 'popup_mystic_fading_in.png'))
     opened = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'popup_buy_mystic_960x540.png'))
     results.append(('ảnh thật: popup đang hiện dần khớp Mystic < 0.80, popup đã hiện hẳn >= 0.80',
-                    v.popup_item_score(fading, 'mystic') < e7bot.POPUP_ITEM_THRESHOLD
+                    v.popup_item_score(fading, 'mystic') < shop.POPUP_ITEM_THRESHOLD
                     <= v.popup_item_score(opened, 'mystic'),
                     f'{v.popup_item_score(fading, "mystic"):.3f} / {v.popup_item_score(opened, "mystic"):.3f}'))
 
@@ -61,7 +61,7 @@ def main():
     outcome, saved, traces, secs = run(v, wrong, wrong)
     results.append(('popup đúng là món khác -> sau tối đa 1s vẫn không khớp -> huỷ, báo "sai món" như cũ',
                     outcome.startswith('báo lỗi') and saved == ['buy_wrong_item']
-                    and e7bot.POPUP_RECHECK <= secs < e7bot.POPUP_RECHECK + 0.6, f'{outcome} {secs:.2f}s'))
+                    and shop.POPUP_RECHECK <= secs < shop.POPUP_RECHECK + 0.6, f'{outcome} {secs:.2f}s'))
     return report(results)
 
 

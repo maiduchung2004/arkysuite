@@ -1284,7 +1284,7 @@ def main():
 
 
 def scan_restore():
-    import e7bot
+    import shop
 
     class Win:
         def __init__(self, emulator=True):
@@ -1311,23 +1311,23 @@ def scan_restore():
 
     out, logs = [], []
     w = Win()
-    got = e7bot.scan_once(w, auto_restore=True, log=lambda m, level='info': logs.append((m, level)))
+    got = shop.scan_once(w, auto_restore=True, log=lambda m, level='info': logs.append((m, level)))
     out.append(('Quét thử, MEmu thu nhỏ + Tự mở lại -> mở lại (không lấy focus) rồi mới chụp, nhật ký báo đã mở lại',
                 w.events == ['restore', 'capture'] and logs == [(i18n.t('log_restored'), 'warn')]
                 and got == i18n.t('scan_no_capture'), f'{w.events} {logs}'))
     w = Win()
-    got = e7bot.scan_once(w, auto_restore=False)
+    got = shop.scan_once(w, auto_restore=False)
     out.append(('Quét thử, MEmu thu nhỏ, tắt Tự mở lại -> không mở, báo không chụp được (cửa sổ bị thu nhỏ?)',
                 w.events == ['capture-iconic'] and got == i18n.t('scan_no_capture'), str(w.events)))
     w = Win(emulator=False)
-    e7bot.scan_once(w, auto_restore=True)
+    shop.scan_once(w, auto_restore=True)
     out.append(('Quét thử, cửa sổ Steam -> scan_once không tự mở lại (ensure_game_size của app lo)',
                 w.events == ['capture-iconic'], str(w.events)))
     return out
 
 
 def scan_minimized_midway():
-    import e7bot
+    import shop
     temp_logs()
 
     class Win(FakeWindow):
@@ -1353,7 +1353,7 @@ def scan_minimized_midway():
     for on in (True, False):
         w, logs = Win(), []
         t0 = time.time()
-        got = e7bot.scan_once(w, auto_restore=on, log=lambda m, level='info': logs.append((m, level)))
+        got = shop.scan_once(w, auto_restore=on, log=lambda m, level='info': logs.append((m, level)))
         secs = time.time() - t0
         notes = [m for m, level in logs if m.endswith(i18n.t('log_restored')) and level == 'warn']
         if on:
@@ -1369,7 +1369,7 @@ def scan_minimized_midway():
 
 
 def scan_window_problems():
-    import e7bot
+    import shop
     temp_logs()
 
     class Win(FakeWindow):
@@ -1400,21 +1400,21 @@ def scan_window_problems():
             return None if self.bad and self.problem != 'small' else super().capture()
 
     texts = {'minimized': i18n.t('scan_minimized'), 'offscreen': i18n.t('scan_offscreen'),
-             'small': i18n.t('scan_small', width=600, min=e7bot.MIN_CONTENT_W)}
+             'small': i18n.t('scan_small', width=600, min=shop.MIN_CONTENT_W)}
     names = {'minimized': 'bị thu nhỏ', 'offscreen': 'tràn màn hình', 'small': 'quá nhỏ (600px)'}
     top, bottom = i18n.t('scan_top_half'), i18n.t('scan_bottom_half')
-    marked = i18n.t('scan_marked', path=os.path.join(e7bot.LOGS, 'scan_top.png'))
+    marked = i18n.t('scan_marked', path=os.path.join(shop.LOGS, 'scan_top.png'))
     out = []
     for problem, text in texts.items():
-        got = e7bot.scan_once(Win(problem, 'read'), auto_restore=False)
+        got = shop.scan_once(Win(problem, 'read'), auto_restore=False)
         out.append((f'Quét thử, cửa sổ game {names[problem]} lúc đọc vàng / Skystone -> chữ của quét thử (nói cách sửa '
                     'rồi quét lại)', got.splitlines()[-1] == text, repr(got[-90:])))
-        lines = e7bot.scan_once(Win(problem, 'top'), auto_restore=False).splitlines()
+        lines = shop.scan_once(Win(problem, 'top'), auto_restore=False).splitlines()
         out.append((f'Quét thử, cửa sổ game {names[problem]} lúc cuộn nửa trên -> dòng của cả hai nửa cùng chữ của '
                     'quét thử; không nửa nào lưu ảnh -> không có dòng "Ảnh đánh dấu"',
                     f'{top}: {text}' in lines and f'{bottom}: {text}' in lines and marked not in lines,
                     repr(lines[-3:])))
-    lines = e7bot.scan_once(Win('minimized', 'bottom'), auto_restore=False).splitlines()
+    lines = shop.scan_once(Win('minimized', 'bottom'), auto_restore=False).splitlines()
     out.append(('Quét thử, cửa sổ game bị thu nhỏ lúc cuộn nửa dưới -> nửa trên vẫn quét xong, đã lưu ảnh nên vẫn có '
                 'dòng "Ảnh đánh dấu"', f'{bottom}: {texts["minimized"]}' in lines and lines[-1] == marked
                 and any(line.startswith(f'{top}: ') and line != f'{top}: {texts["minimized"]}' for line in lines),
@@ -1423,7 +1423,7 @@ def scan_window_problems():
 
 
 def minimized_after_capture():
-    import e7bot
+    import shop
     temp_logs()
 
     class Win(FakeWindow):
@@ -1450,18 +1450,18 @@ def minimized_after_capture():
             self.iconic = self.shots == self.at
             return img
 
-    small = i18n.t('wait_small', width=0, min=e7bot.MIN_CONTENT_W)
+    small = i18n.t('wait_small', width=0, min=shop.MIN_CONTENT_W)
     out = []
-    got = e7bot.scan_once(Win(1), auto_restore=False)
+    got = shop.scan_once(Win(1), auto_restore=False)
     out.append(('Quét thử, game Steam bị thu nhỏ ngay sau khung hình đầu (bề rộng đọc ra 0) -> báo bị thu nhỏ, không '
                 'báo quá nhỏ (0px)', got == i18n.t('scan_minimized'), repr(got)))
-    got = e7bot.scan_once(Win(2), auto_restore=False)
+    got = shop.scan_once(Win(2), auto_restore=False)
     out.append(('Quét thử, game Steam bị thu nhỏ ngay sau khi chụp lúc đọc vàng / Skystone (bề rộng đọc ra 0) -> báo '
                 'bị thu nhỏ, không báo quá nhỏ (0px)', got.splitlines()[-1] == i18n.t('scan_minimized'),
                 repr(got[-90:])))
     for restore in (True, False):
         w, logs, seen = Win(1, user=not restore), [], []
-        bot = e7bot.ShopBot(w, e7bot.Limits(), {'friendship': True}, auto_restore=restore,
+        bot = shop.ShopBot(w, shop.Limits(), {'friendship': True}, auto_restore=restore,
                             log=lambda m, level='info': logs.append(m), on_stats=lambda s: seen.append(s.status))
         img = bot.grab()
         wrong = [m for m in logs if m.endswith(small)]

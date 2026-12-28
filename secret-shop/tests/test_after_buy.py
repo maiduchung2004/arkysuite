@@ -3,14 +3,14 @@ import sys
 import threading
 import time
 
-from _common import CALIB, e7bot, load_frame, report
+from _common import CALIB, shop, load_frame, report
 
 LIVE = os.path.join(CALIB, 'epic_seven_1.0.1053')
 
 
 def make_bot(v, frames):
     """frames(seconds since the wait started) -> screen image."""
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     bot._stop = threading.Event()
     bot.vision = v
     bot.diagnostics = False
@@ -24,7 +24,7 @@ def make_bot(v, frames):
 
 def main():
     results = []
-    v = e7bot.Vision()
+    v = shop.Vision()
     before = load_frame(os.path.join(LIVE, 'shop_top_before_buy_1920x1080.png'))
     after = load_frame(os.path.join(LIVE, 'shop_top_after_buy_1920x1080.png'))
     by = v.find_item(before, 'friendship')[0][1]
@@ -37,9 +37,9 @@ def main():
                     secs < 0.3 and not any('not back' in m for m in traces), f'{secs:.2f}s {traces}'))
 
     covered = after.copy()
-    other = min((y for y in v.row_icons(after) if abs(y + e7bot.COIN_TO_BUY - by) > 60), key=lambda y: abs(y - 200))
-    top = other + e7bot.COIN_TO_BUY - e7bot.BUY_BTN_DY
-    covered[top:top + e7bot.ICON_SIZE, e7bot.ICON_X:e7bot.ICON_X + e7bot.ICON_SIZE] = (40, 40, 40)
+    other = min((y for y in v.row_icons(after) if abs(y + shop.COIN_TO_BUY - by) > 60), key=lambda y: abs(y - 200))
+    top = other + shop.COIN_TO_BUY - shop.BUY_BTN_DY
+    covered[top:top + shop.ICON_SIZE, shop.ICON_X:shop.ICON_X + shop.ICON_SIZE] = (40, 40, 40)
     bot, traces = make_bot(v, lambda t: covered if t < 0.6 else after)
     t0 = time.time()
     bot.wait_restored(before, covered, by)
@@ -54,7 +54,7 @@ def main():
     results.append(('bị che mãi -> chờ hết giờ, ghi lại "icons covered=True"',
                     0.5 <= secs < 1.0 and any('icons covered=True' in m for m in traces), f'{secs:.2f}s'))
 
-    for adb, limit in ((False, e7bot.POST_BUY_SETTLE), (True, e7bot.POST_BUY_SETTLE_ADB)):
+    for adb, limit in ((False, shop.POST_BUY_SETTLE), (True, shop.POST_BUY_SETTLE_ADB)):
         bot, traces = make_bot(v, lambda t: covered)
         bot.adb, bot._grab_secs = adb, 0.0
         t0 = time.time()
@@ -64,8 +64,8 @@ def main():
                         limit <= secs < limit + 0.4 and any(f'not back to normal {limit:.1f}s' in m for m in traces),
                         f'{secs:.2f}s'))
     results.append(('giới hạn chờ sau khi mua: Steam 1.5s, giả lập 2.0s',
-                    (e7bot.POST_BUY_SETTLE, e7bot.POST_BUY_SETTLE_ADB) == (1.5, 2.0),
-                    f'{e7bot.POST_BUY_SETTLE}/{e7bot.POST_BUY_SETTLE_ADB}'))
+                    (shop.POST_BUY_SETTLE, shop.POST_BUY_SETTLE_ADB) == (1.5, 2.0),
+                    f'{shop.POST_BUY_SETTLE}/{shop.POST_BUY_SETTLE_ADB}'))
 
     live = os.path.join(CALIB, 'regressions')
     first = load_frame(os.path.join(live, 'before_first_buy.png'))

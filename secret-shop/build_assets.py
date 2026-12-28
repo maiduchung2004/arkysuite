@@ -4,7 +4,7 @@ import os
 import cv2
 import numpy as np
 
-from e7bot import BASE_H, BASE_W, find_resource_boxes
+from shop import BASE_H, BASE_W, find_resource_boxes
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CALIB = os.path.join(ROOT, 'calib')

@@ -75,9 +75,9 @@ def watched(make):
 
 
 if key == 'secret-shop':
-    from _common import e7bot, ui_data
+    from _common import shop, ui_data
     ui_data({'language': 'en', 'theme': 'light', 'limits': {'max_refreshes': 10}})
-    e7bot.migrate_data = lambda: []
+    shop.migrate_data = lambda: []
     app.GameWindow.find = lambda self: False
 
     class FakeBot:
@@ -86,7 +86,7 @@ if key == 'secret-shop':
         logfile = os.devnull
 
         def __init__(self, window, limits, targets, on_finish=None, **kw):
-            self.stats, self.on_finish, self.thread, self.left = e7bot.Stats(), on_finish, self, None
+            self.stats, self.on_finish, self.thread, self.left = shop.Stats(), on_finish, self, None
 
         def start(self):
             pass

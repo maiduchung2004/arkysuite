@@ -6,7 +6,7 @@ import tkinter as tk
 import pywintypes
 import win32gui
 
-from _common import e7bot, report, ui_data
+from _common import shop, report, ui_data
 import app
 import i18n
 
@@ -15,7 +15,7 @@ def main():
     results = []
     default_root = tk._default_root
     i18n.set_language('en')
-    win = e7bot.GameWindow()
+    win = shop.GameWindow()
     win.hwnd = 1
     win._to_client = lambda bx, by: (int(bx), int(by))
     real_post = win32gui.PostMessage
@@ -27,30 +27,30 @@ def main():
         try:
             win.click(10, 10)
             error = None
-        except e7bot.BotError as e:
+        except shop.BotError as e:
             error = str(e)
     finally:
         win32gui.PostMessage = real_post
     results.append(('PostMessage bị chặn -> lỗi rõ ràng về quyền admin',
                     error == i18n.t('err_need_admin'), error))
 
-    own = e7bot.process_elevated(os.getpid())
-    results.append(('tiến trình test (quyền thường) -> không phải admin', own == e7bot.self_elevated(), str(own)))
-    system = e7bot.process_elevated(4)
+    own = shop.process_elevated(os.getpid())
+    results.append(('tiến trình test (quyền thường) -> không phải admin', own == shop.self_elevated(), str(own)))
+    system = shop.process_elevated(4)
     results.append(('tiến trình System -> admin (hoặc không rõ)', system in (True, None), str(system)))
 
-    real = e7bot.process_elevated, e7bot.self_elevated
+    real = shop.process_elevated, shop.self_elevated
     try:
-        e7bot.process_elevated = lambda pid: True
-        e7bot.self_elevated = lambda: False
+        shop.process_elevated = lambda pid: True
+        shop.self_elevated = lambda: False
         results.append(('game admin + tool thường -> cần quyền admin', win_needs(), ''))
-        e7bot.self_elevated = lambda: True
+        shop.self_elevated = lambda: True
         results.append(('game admin + tool admin -> không cần', not win_needs(), ''))
-        e7bot.process_elevated = lambda pid: None
-        e7bot.self_elevated = lambda: False
+        shop.process_elevated = lambda pid: None
+        shop.self_elevated = lambda: False
         results.append(('không rõ quyền của game -> không hỏi', not win_needs(), ''))
     finally:
-        e7bot.process_elevated, e7bot.self_elevated = real
+        shop.process_elevated, shop.self_elevated = real
 
     ui_data()
     owner = tk.Tk()
@@ -85,7 +85,7 @@ def main():
 
 
 def win_needs():
-    w = e7bot.GameWindow()
+    w = shop.GameWindow()
     w.hwnd = win32gui.GetDesktopWindow()
     return w.needs_admin()
 

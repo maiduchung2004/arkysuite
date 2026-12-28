@@ -3,7 +3,7 @@ import os
 import re
 import sys
 
-from _common import FakeWindow, e7bot, report, temp_logs
+from _common import FakeWindow, shop, report, temp_logs
 import i18n
 import test_waits as waits
 
@@ -30,7 +30,7 @@ def keeping_pictures(action):
 def whole_run(prepare=lambda bot, win: None, limits=None):
     temp_logs()
     win, shown = FakeWindow(*SHOP), []
-    bot = e7bot.ShopBot(win, limits or e7bot.Limits(), {'friendship': True}, log=lambda line, level='info': shown.append((line, level)))
+    bot = shop.ShopBot(win, limits or shop.Limits(), {'friendship': True}, log=lambda line, level='info': shown.append((line, level)))
     prepare(bot, win)
     bot._run()
     return bot, lines(bot), shown
@@ -81,7 +81,7 @@ def main():
                     and 'proof=not proven taps=1' in texts(r.bot, 'buy_friendship: ')[0], str(lines(r.bot))))
 
     bot, log, shown = whole_run(lambda bot, win: setattr(bot, 'refresh', None) or setattr(
-        bot, 'buy', raises(e7bot.failure('err_no_targets'))))
+        bot, 'buy', raises(shop.failure('err_no_targets'))))
     results.append(('dừng do lỗi: dòng ERROR, rồi nơi dừng trong code, dòng cuối có mã ổn định',
                     [level for level, _ in log[-3:]] == ['ERROR', 'TRACE', 'TRACE'] and log[-2][1].startswith('stop at ')
                     and log[-1][1].startswith('end: result=failed code=err_no_targets after=')
@@ -94,7 +94,7 @@ def main():
     bot, log, _ = whole_run(lambda bot, win: bot.stop())
     results.append(('bấm Dừng: dòng cuối ghi stopped', log[-1][1].startswith('end: result=stopped code=stop_user '), str(log[-2:])))
     i18n.set_language('vi')
-    price = e7bot.ITEMS['friendship']['price']
+    price = shop.ITEMS['friendship']['price']
     bot, log, _ = whole_run(lambda bot, win: setattr(bot, 'baseline', lambda which, img=None: setattr(bot.stats, 'gold', price - 1)))
     results.append(('hết vàng, tiếng Việt: dòng cuối vẫn là mã tiếng Anh',
                     log[-1][1].startswith('end: result=done code=buy_gold_short '), str(log[-2:])))
@@ -104,7 +104,7 @@ def main():
     win = FakeWindow(*SHOP)
     real, left = win.capture, [None, None]
     win.capture = lambda: left.pop() if left else real()
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None)
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda *a: None)
     bot.grab()
     log = [text for _, text in lines(bot)]
     results.append(('mất ảnh: một dòng lúc bắt đầu, một dòng lúc có lại',
@@ -112,7 +112,7 @@ def main():
                     and re.fullmatch(r'picture back after \d\.\d s', log[1]), str(log)))
 
     folder = temp_logs()
-    e7bot.scan_once(FakeWindow(*SHOP))
+    shop.scan_once(FakeWindow(*SHOP))
     results.append(('Quét thử không để lại file log của lần chạy', not [n for n in os.listdir(folder) if n.endswith('.log')],
                     str(os.listdir(folder))))
     return report(results)

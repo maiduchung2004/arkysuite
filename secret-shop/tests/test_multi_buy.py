@@ -3,7 +3,7 @@ import sys
 import threading
 import time
 
-from _common import CALIB, e7bot, load_frame, report
+from _common import CALIB, shop, load_frame, report
 
 load = lambda name: load_frame(os.path.join(CALIB, name))   # noqa: E731
 COV = load('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png')
@@ -39,12 +39,12 @@ def run(transient=None, fp_sold=False, transient_secs=0.4):
             if transient == 'dim':
                 im[211:251, 796:934] = COV_SOLD[320:360, 796:934]
             elif transient == 'cover':
-                im[179:288, 328:e7bot.BASE_W] = (225, 225, 225)
+                im[179:288, 328:shop.BASE_W] = (225, 225, 225)
         return im
 
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     bot.vision = VISION
-    bot.limits, bot.stats = e7bot.Limits(), e7bot.Stats()
+    bot.limits, bot.stats = shop.Limits(), shop.Stats()
     bot.stats.gold = 10 ** 9
     bot.targets = ['covenant', 'mystic', 'friendship']
     bot._stop = threading.Event()
@@ -66,7 +66,7 @@ def run(transient=None, fp_sold=False, transient_secs=0.4):
 
 def main():
     global VISION
-    VISION = e7bot.Vision()
+    VISION = shop.Vision()
     results = []
     both = [('covenant', 122), ('friendship', 231)]
     bought, secs = run()

@@ -7,7 +7,7 @@ import zipfile
 
 import numpy as np
 
-from _common import FakeWindow, e7bot, load_frame, report, scratch, temp_logs
+from _common import FakeWindow, shop, load_frame, report, scratch, temp_logs
 import app
 import report as shared_report
 from fakes import crash_callback_checks
@@ -16,7 +16,7 @@ from fakes import crash_callback_checks
 def run_bot(diagnostics):
     logs = temp_logs()
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=diagnostics)
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=diagnostics)
     bot._run()
     return logs, sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*', '*.jpg')))
 
@@ -31,7 +31,7 @@ def banner_case(covered, unread, stop_at=None):
     from unittest import mock
     logs = []
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda m, lv='info': logs.append((lv, m)),
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda m, lv='info': logs.append((lv, m)),
                         diagnostics=False)
     clock = {'t': 0.0, 'reads': 0}
     orig_read, orig_boxes = bot.vision.read_resource, bot.vision.resource_boxes
@@ -51,23 +51,23 @@ def banner_case(covered, unread, stop_at=None):
         if stop_at is not None and clock['t'] >= stop_at:
             bot.stop()
     bot.vision.read_resource, bot.vision.resource_boxes, bot.nap = read, boxes, nap
-    with mock.patch.object(e7bot.time, 'time', side_effect=lambda: clock['t']):
+    with mock.patch.object(shop.time, 'time', side_effect=lambda: clock['t']):
         try:
             got = bot.read_steady(0, timeout=4.0)
-        except e7bot.StopRequested:
+        except shop.StopRequested:
             got = 'stopped'
-    waits = sum(lv == 'warn' and e7bot.t('wait_banner') in m for lv, m in logs)
+    waits = sum(lv == 'warn' and shop.t('wait_banner') in m for lv, m in logs)
     return got, waits, clock['t'], bot
 
 
 def main():
     results = []
-    default = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
+    default = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {}, log=lambda *a: None)
     results.append(('mặc định luôn lưu ảnh quanh mỗi lần mua / refresh (không còn công tắc)', default.diagnostics is True,
                     str(default.diagnostics)))
     logs, off = run_bot(False)
     results.append(('lỗi khi đang chạy (tắt chẩn đoán) -> vẫn lưu khung hình (tới ~15 giây) trước lỗi',
-                    off and all('_error_' in f for f in off) and len(off) <= e7bot.RECENT_FRAMES, f'{len(off)} ảnh'))
+                    off and all('_error_' in f for f in off) and len(off) <= shop.RECENT_FRAMES, f'{len(off)} ảnh'))
     logs, on = run_bot(True)
     results.append(('chẩn đoán (mặc định) -> lưu thêm khung hình lúc quyết định mua', any('buy_friendship_decision' in f for f in on),
                     ', '.join(on[:3])))
@@ -83,22 +83,22 @@ def main():
         good = os.path.join(logs, 'diag', f'run_2026010{i}_000000')
         os.makedirs(good)
         open(os.path.join(good, '0001_000000_connection_error.jpg'), 'w').close()
-    bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None)
+    bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {}, log=lambda *a: None)
     bot.prune_pictures()
     kept = sorted(os.path.basename(p) for p in glob.glob(os.path.join(logs, 'diag', 'run_*')))
     results.append(('mở lần chạy mới -> giữ 4 lần lỗi và 4 lần tốt gần nhất, đếm riêng (+ lần này = 5)',
                     kept == [f'run_{year}010{i}_000000' for year in (2025, 2026) for i in range(3, 7)], kept))
 
     results.append(('ảnh lúc lỗi phủ ít nhất 12 giây trước lỗi',
-                    e7bot.RECENT_FRAMES * e7bot.RECENT_EVERY >= e7bot.SERVER_TIMEOUT, ''))
+                    shop.RECENT_FRAMES * shop.RECENT_EVERY >= shop.SERVER_TIMEOUT, ''))
 
     temp_logs()
-    real_max = e7bot.DIAG_MAX_IMAGES
-    e7bot.DIAG_MAX_IMAGES = 5
+    real_max = shop.DIAG_MAX_IMAGES
+    shop.DIAG_MAX_IMAGES = 5
     try:
-        bot = e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), e7bot.Limits(), {}, log=lambda *a: None,
+        bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {}, log=lambda *a: None,
                             diagnostics=True)
-        img = load_frame(os.path.join(os.path.dirname(e7bot.ASSETS), 'calib', 'epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png'))
+        img = load_frame(os.path.join(os.path.dirname(shop.ASSETS), 'calib', 'epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png'))
         for _ in range(3):
             bot._remember(img)
             bot._recent_at = 0
@@ -107,7 +107,7 @@ def main():
             bot.diag(img, f'frame{i}')
         names = sorted(os.listdir(bot._diag_dir))
     finally:
-        e7bot.DIAG_MAX_IMAGES = real_max
+        shop.DIAG_MAX_IMAGES = real_max
     normal = [n for n in names if 'frame' in n]
     results.append(('đầy 5 ảnh -> giữ 5 ảnh mới nhất (frame3..frame7), 3 ảnh lúc lỗi vẫn còn',
                     [n.split('_')[-1] for n in normal] == [f'frame{i}.jpg' for i in range(3, 8)]
@@ -115,33 +115,33 @@ def main():
 
     seen = []
 
-    class Spy(e7bot.ShopBot):
+    class Spy(shop.ShopBot):
         def __init__(self, *a, **kw):
             seen.append(kw.get('diagnostics', True))
             raise RuntimeError('spy')
-    real_bot, e7bot.ShopBot = e7bot.ShopBot, Spy
+    real_bot, shop.ShopBot = shop.ShopBot, Spy
     try:
-        e7bot.scan_once(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'))
+        shop.scan_once(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'))
     except RuntimeError:
         pass
     finally:
-        e7bot.ShopBot = real_bot
+        shop.ShopBot = real_bot
     results.append(('Quét thử tạo ShopBot với diagnostics=False', seen == [False], str(seen)))
 
     logs = temp_logs()
     run_dir = os.path.join(logs, 'diag', 'run_20261115_120000')
     os.makedirs(run_dir)
     for i in range(100):
-        e7bot.imwrite_jpg(os.path.join(run_dir, f'{i:04d}_120000_refresh_result.jpg'), img)
+        shop.imwrite_jpg(os.path.join(run_dir, f'{i:04d}_120000_refresh_result.jpg'), img)
     for i in range(5):
-        e7bot.imwrite_jpg(os.path.join(run_dir, f'{100 + i:04d}_120000_error_-{i}.00s.jpg'), img)
+        shop.imwrite_jpg(os.path.join(run_dir, f'{100 + i:04d}_120000_error_-{i}.00s.jpg'), img)
     home = os.path.join(os.environ['USERPROFILE'], 'x')
     with open(os.path.join(logs, 'run_20261115_120000.log'), 'w', encoding='utf-8') as f:
         f.write(f'x {home}')
 
     data = scratch()
-    real = e7bot.DATA, app.selftest, app.SETTINGS
-    e7bot.DATA, app.SETTINGS = data, os.path.join(data, 'settings.json')
+    real = shop.DATA, app.selftest, app.SETTINGS
+    shop.DATA, app.SETTINGS = data, os.path.join(data, 'settings.json')
     app.selftest = lambda: open(os.path.join(data, 'selftest.txt'), 'w').write('selftest ok') and 0
     with open(app.SETTINGS, 'w') as f:
         json.dump({'theme': 'dark', 'path': home}, f)
@@ -153,7 +153,7 @@ def main():
         path = shared_report.make_zip({'key': 'secret-shop', 'data': data, 'make_file': lambda: app.report_files(app.report_runs())},
                                       details='details', shots=[(shot.arc, shot.data) for shot in shots])
     finally:
-        e7bot.DATA, app.selftest, app.SETTINGS = real
+        shop.DATA, app.selftest, app.SETTINGS = real
     with zipfile.ZipFile(path) as z:
         names = z.namelist()
         kept = z.read('settings.txt').decode() + z.read('logs/run_20261115_120000.log').decode()
@@ -173,9 +173,9 @@ def main():
     raw_logs = []
     win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     win.last_raw = np.zeros((1080, 1920, 3), np.uint8)
-    bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True},
+    bot = shop.ShopBot(win, shop.Limits(), {'friendship': True},
                         log=lambda msg, level='info': raw_logs.append(msg), diagnostics=True)
-    saved = bot.save_debug(np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8), 'unknown')
+    saved = bot.save_debug(np.zeros((shop.BASE_H, shop.BASE_W, 3), np.uint8), 'unknown')
     results.append(('save_debug ghi dòng [diag] chỉ vào file và lưu ảnh *_raw.png khi cỡ gốc khác base',
                     os.path.isfile(saved[:-4] + '_raw.png') and not raw_logs
                     and '[TRACE] [diag] unknown frame=960x540 raw=1920x1080 shop=' in read(bot.logfile), read(bot.logfile)))
@@ -184,7 +184,7 @@ def main():
     slow_win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
     real_cap = slow_win.capture
     slow_win.capture = lambda: (__import__('time').sleep(0.55), real_cap())[1]
-    slow_bot = e7bot.ShopBot(slow_win, e7bot.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=True)
+    slow_bot = shop.ShopBot(slow_win, shop.Limits(), {'friendship': True}, log=lambda *a: None, diagnostics=True)
     slow_bot.grab(timeout=2.0)
     slow_text = read(slow_bot.logfile)
     results.append(('grab() chụp chậm > 500ms ghi dòng [slow] capture= vào run_*.log',
@@ -202,9 +202,9 @@ def main():
                     f'{got} cảnh báo={waits} {secs:.2f}s status={b_bot.stats.status}'))
     temp_logs()
     results += crash_callback_checks(
-        lambda on_crash, on_log: e7bot.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'),
-                                               e7bot.Limits(), {'friendship': True}, log=on_log, on_crash=on_crash),
-        'ensure_shop', e7bot.BotError('known problem'))
+        lambda on_crash, on_log: shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'),
+                                               shop.Limits(), {'friendship': True}, log=on_log, on_crash=on_crash),
+        'ensure_shop', shop.BotError('known problem'))
     return report(results)
 
 

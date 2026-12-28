@@ -9,7 +9,7 @@ import time
 import cv2
 import numpy as np
 
-from _common import CALIB, e7bot, load_frame, report
+from _common import CALIB, shop, load_frame, report
 import ocr
 from build_assets import NATIVE, NATIVE_SIZES, simulate_window
 
@@ -27,8 +27,8 @@ def digit_strips(v, raw):
     wide, tall = min(w, round(h * 16 / 9)), min(h, round(w * 9 / 16))
     left, top = (w - wide) // 2, (h - tall) // 2
     raw = raw[top:top + tall, left:left + wide]
-    scale = wide / e7bot.BASE_W
-    base = cv2.resize(raw, (e7bot.BASE_W, e7bot.BASE_H), interpolation=cv2.INTER_AREA)
+    scale = wide / shop.BASE_W
+    base = cv2.resize(raw, (shop.BASE_W, shop.BASE_H), interpolation=cv2.INTER_AREA)
     strips = {}
     for box in v.resource_boxes(base):
         value = box and v.numbers.read(base, box)
@@ -96,7 +96,7 @@ def made_up_numbers(v):
 
 def main():
     results = []
-    v = e7bot.Vision()
+    v = shop.Vision()
     nr = v.numbers
 
     cases = [(('regressions', 'skystone_24414.png'), (172656100, 24414)),
@@ -265,7 +265,7 @@ def main():
     else:
         print('  (bỏ qua: không có calib/)')
 
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     bot._stop = threading.Event()
     bot.vision = v
     bot.grab = lambda timeout=15.0: img

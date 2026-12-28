@@ -44,7 +44,7 @@ for p in (SS, SHARED):
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-import e7bot  # noqa: E402
+import shop  # noqa: E402
 from build_assets import CALIB_TRUTH, LIVE_TRUTH  # noqa: E402
 from ocr import HALF_PIXEL_VIEWS, half_pixel_view, segment_ex  # noqa: E402
 
@@ -112,10 +112,10 @@ def normalize(img):
     """Same as shared/adb_game.AdbGame.capture: any frame -> BASE_W x BASE_H (INTER_AREA when wider, else
     INTER_LINEAR)."""
     h, w = img.shape[:2]
-    if (w, h) == (e7bot.BASE_W, e7bot.BASE_H):
+    if (w, h) == (shop.BASE_W, shop.BASE_H):
         return img
-    interp = cv2.INTER_AREA if w > e7bot.BASE_W else cv2.INTER_LINEAR
-    return cv2.resize(img, (e7bot.BASE_W, e7bot.BASE_H), interpolation=interp)
+    interp = cv2.INTER_AREA if w > shop.BASE_W else cv2.INTER_LINEAR
+    return cv2.resize(img, (shop.BASE_W, shop.BASE_H), interpolation=interp)
 
 
 def best_entry(v, img, tmpl, region):
@@ -146,23 +146,23 @@ def ocr_box(v, img, box, with_vectors):
 def vision_entry(v, img, with_vectors):
     e = {}
     score, bright = v._shop_mark(img)
-    e['shop_mark'] = {**best_entry(v, img, v.shop_mark, e7bot.SHOP_MARK_REGION), 'bright': r6(bright)}
+    e['shop_mark'] = {**best_entry(v, img, v.shop_mark, shop.SHOP_MARK_REGION), 'bright': r6(bright)}
     e['is_shop'] = bool(v.is_shop(img))
     e['is_shop_covered'] = bool(v.is_shop_covered(img))
-    e['buy_popup'] = best_entry(v, img, v.buy_popup, e7bot.BUY_POPUP_REGION)
+    e['buy_popup'] = best_entry(v, img, v.buy_popup, shop.BUY_POPUP_REGION)
     e['is_buy_popup'] = bool(v.is_buy_popup(img))
-    e['refresh_popup'] = best_entry(v, img, v.refresh_popup, e7bot.REFRESH_POPUP_REGION)
+    e['refresh_popup'] = best_entry(v, img, v.refresh_popup, shop.REFRESH_POPUP_REGION)
     e['is_refresh_popup'] = bool(v.is_refresh_popup(img))
-    e['conn_retry'] = best_entry(v, img, v.conn_retry, e7bot.CONN_RETRY_REGION)
-    e['connection_band'] = bool(e7bot.connection_band(img))
-    e['connection_plain'] = bool(e7bot.connection_plain(img))
+    e['conn_retry'] = best_entry(v, img, v.conn_retry, shop.CONN_RETRY_REGION)
+    e['connection_band'] = bool(shop.connection_band(img))
+    e['connection_plain'] = bool(shop.connection_plain(img))
     e['is_connection_error'] = bool(v.is_connection_error(img))
 
     def rmb(im):
         return im[:, :, 2].astype(np.float32) - im[:, :, 0].astype(np.float32)
-    sg, (gx, gy) = v.best(rmb(img[:e7bot.TOPBAR_REGION[3]]), rmb(v.res_gold), e7bot.TOPBAR_REGION)
+    sg, (gx, gy) = v.best(rmb(img[:shop.TOPBAR_REGION[3]]), rmb(v.res_gold), shop.TOPBAR_REGION)
     e['res_gold_icon'] = {'score': r6(sg), 'x': int(gx), 'y': int(gy)}
-    e['res_stone_icon'] = best_entry(v, img, v.res_stone, e7bot.TOPBAR_REGION)
+    e['res_stone_icon'] = best_entry(v, img, v.res_stone, shop.TOPBAR_REGION)
     gold_box, stone_box = v.resource_boxes(img)
     e['resource_boxes'] = None if gold_box is None else {'gold': list(map(int, gold_box)),
                                                          'stone': list(map(int, stone_box))}
@@ -171,24 +171,24 @@ def vision_entry(v, img, with_vectors):
     e['read_resources'] = {'gold': gold, 'skystone': stone}
 
     e['items'] = {}
-    for key in e7bot.ITEMS:
-        raw = v.find_all(img, v.items[key], e7bot.ICON_REGION, e7bot.ITEM_THRESHOLD)
+    for key in shop.ITEMS:
+        raw = v.find_all(img, v.items[key], shop.ICON_REGION, shop.ITEM_THRESHOLD)
         e['items'][key] = {
             'find_all': [{'score': r6(s), 'x': int(x), 'y': int(y)} for s, x, y in raw],
             'find_item': [{'score': r6(s), 'buy_y': int(by), 'available': bool(a)} for s, by, a in v.find_item(img, key)],
             'popup_item_score': r6(v.popup_item_score(img, key)),
         }
-    coins = v.find_all(img, v.coin, e7bot.COIN_REGION, 0.7, limit=8)
+    coins = v.find_all(img, v.coin, shop.COIN_REGION, 0.7, limit=8)
     e['coins'] = [{'score': r6(s), 'x': int(x), 'y': int(y)} for s, x, y in coins]
     e['list_position'] = v.list_position(img)
     states = {}
     for _, _, y in coins:
-        by = y + e7bot.COIN_TO_BUY
-        if by + 12 < e7bot.BASE_H:
+        by = y + shop.COIN_TO_BUY
+        if by + 12 < shop.BASE_H:
             states[str(int(by))] = bool(v.buy_available(img, by))
     e['row_states'] = states
     e['row_icons'] = {str(int(y)): int(icon.sum()) for y, icon in v.row_icons(img).items()}
-    small = e7bot.ShopBot._small(None, img)
+    small = shop.ShopBot._small(None, img)
     e['motion_small'] = {'shape': list(small.shape), 'sum': int(small.sum())}
     return e
 
@@ -286,7 +286,7 @@ def made_up_entries(v, out_dir):
 
 
 def cmd_fixtures(out_dir):
-    v = e7bot.Vision()
+    v = shop.Vision()
     os.makedirs(out_dir, exist_ok=True)
     with open(os.path.join(out_dir, '.gitignore'), 'w', encoding='utf-8') as f:
         f.write('# Local only: frames show other players\' names. Never commit this folder.\n*\n')
@@ -314,7 +314,7 @@ def cmd_fixtures(out_dir):
     live = sorted((e for e in entries if e['source'] == 'ss' and e['name'].startswith('epic_seven_1.0.1053/shop_bottom_drift_')),
                   key=lambda e: e['name'])
     motion = []
-    smalls = {e['name']: e7bot.ShopBot._small(None, imread(os.path.join(out_dir, e['base']))) for e in live}
+    smalls = {e['name']: shop.ShopBot._small(None, imread(os.path.join(out_dir, e['base']))) for e in live}
     bases = {e['name']: e['base'] for e in live}
     names = [e['name'] for e in live]
     for a, b in zip(names, names[1:]):
@@ -322,12 +322,12 @@ def cmd_fixtures(out_dir):
                        'mean_abs_diff': r6(np.abs(smalls[a] - smalls[b]).mean())})
 
     geometry = []
-    shop = imread(os.path.join(SS, 'calib', 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
-    for name, (frame, want) in phone_frames(shop).items():
+    shop_img = imread(os.path.join(SS, 'calib', 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
+    for name, (frame, want) in phone_frames(shop_img).items():
         stem = f'geometry/{name}.png'
         imwrite(os.path.join(out_dir, stem), frame)
         x, y, w, h = want['rect']
-        norm = cv2.resize(frame[y:y + h, x:x + w], (e7bot.BASE_W, e7bot.BASE_H), interpolation=cv2.INTER_AREA)
+        norm = cv2.resize(frame[y:y + h, x:x + w], (shop.BASE_W, shop.BASE_H), interpolation=cv2.INTER_AREA)
         nstem = f'geometry/{name}.base.png'
         imwrite(os.path.join(out_dir, nstem), norm)
         geometry.append({'name': name, 'frame': stem, 'size': [frame.shape[1], frame.shape[0]], 'expected': want,
@@ -338,7 +338,7 @@ def cmd_fixtures(out_dir):
     doc = {
         'generator': 'android/tools/export_fixtures.py', 'version': GENERATOR_VERSION,
         'opencv': cv2.__version__, 'numpy': np.__version__,
-        'base': [e7bot.BASE_W, e7bot.BASE_H],
+        'base': [shop.BASE_W, shop.BASE_H],
         'personal': 'images/ and geometry/ show game screens (other players\' names), numbers/ is cut from them: local only',
         'images': entries, 'motion_pairs': motion, 'geometry': geometry, 'numbers': numbers,
     }
@@ -376,7 +376,7 @@ def cmd_assets(out_dir):
         write_e7im(os.path.join(out_dir, n + '.img'), img)
         manifest['files'][n + '.img'] = {'w': img.shape[1], 'h': img.shape[0], 'c': 3, 'bgr_md5': md5(img),
                                          'source': f'secret-shop/assets/{n}.png', 'source_sha256': source_sha(n + '.png')}
-    for key in e7bot.ITEMS:
+    for key in shop.ITEMS:
         icon = imread(os.path.join(src, key + '.png'))
         for s, tag in ((0.96, '096'), (1.0, '100'), (1.04, '104')):
             img = cv2.resize(icon, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)

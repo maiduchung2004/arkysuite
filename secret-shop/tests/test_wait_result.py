@@ -7,14 +7,14 @@ from unittest.mock import Mock
 
 import numpy as np
 
-from _common import e7bot, report
+from _common import shop, report
 
-IMG = np.zeros((e7bot.BASE_H, e7bot.BASE_W, 3), np.uint8)
+IMG = np.zeros((shop.BASE_H, shop.BASE_W, 3), np.uint8)
 
 
 def run(script, before=24447, cost=3, timeout=4.0):
     """script: [(until second, value read)], seconds counted from the start of the wait (new list shown and still)."""
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     bot._stop = threading.Event()
     t0 = time.time()
 
@@ -56,7 +56,7 @@ def main():
     results.append(('không đọc được số nào -> unread sau ~2s', status == 'unread' and val is None and secs < 3, f'{status} {secs:.1f}s'))
     status, val, secs = run([(0.2, 24447), (99, 24450)])
     results.append(('số lớn hơn trước (đọc sai) -> báo lỗi', status == 'mismatch', f'{status} {val}'))
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     frames = [IMG.copy() for _ in range(3)]
     bot.grab = Mock(side_effect=frames)
     bot.nap = lambda interval: None

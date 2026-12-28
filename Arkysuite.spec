@@ -7,7 +7,7 @@ import py_compile
 import shutil
 import sys
 
-TOOLS = {'secret-shop': ('app.py', 'e7bot.py', 'i18n.py', 'ocr.py', 'planner.py'),
+TOOLS = {'secret-shop': ('app.py', 'shop.py', 'i18n.py', 'ocr.py', 'planner.py'),
          'auto-repeat-battle': ('app.py', 'i18n.py', 'arb.py'),
          'draft-helper': ('advisor.py', 'app.py', 'art.py', 'doubts.py', 'gamewin.py', 'i18n.py', 'mask.py', 'record.py', 'screens.py',
                           'speed.py', 'stove.py', 'tracker.py', 'train.py', 'vision.py', 'watch.py', 'widgets.py'),

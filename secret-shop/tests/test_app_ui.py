@@ -8,7 +8,7 @@ import tkinter as tk
 
 import win32gui
 
-from _common import e7bot, pump, report, ui_data
+from _common import shop, pump, report, ui_data
 import app
 import i18n
 from fakes import look_checks
@@ -17,8 +17,8 @@ from ui_style import COL_GAP
 
 class FakeBot:
     def __init__(self, window, limits, targets, **kw):
-        self.kw, self.logfile = kw, os.path.join(e7bot.LOGS, 'header.log')
-        self.stats = e7bot.Stats()
+        self.kw, self.logfile = kw, os.path.join(shop.LOGS, 'header.log')
+        self.stats = shop.Stats()
         self.failed = False
         self.thread = None
 
@@ -63,9 +63,9 @@ def emulator_freeze_check():
 
 
 def show_run(a):
-    stats = e7bot.Stats()
+    stats = shop.Stats()
     stats.refreshes, stats.skystone_spent, stats.bought['friendship'] = 4, 12, 2
-    a.run_limits = e7bot.Limits(max_refreshes=10)
+    a.run_limits = shop.Limits(max_refreshes=10)
     a.render_stats(stats)
     a.root.update()
 
@@ -75,8 +75,8 @@ def main():
     default_root = tk._default_root
     results += emulator_freeze_check()
     ui_data({'language': 'vi', 'theme': 'light', 'limits': {'max_refreshes': 10}})
-    os.makedirs(e7bot.LOGS)
-    with open(os.path.join(e7bot.LOGS, 'history.csv'), 'w', newline='', encoding='utf-8-sig') as f:
+    os.makedirs(shop.LOGS)
+    with open(os.path.join(shop.LOGS, 'history.csv'), 'w', newline='', encoding='utf-8-sig') as f:
         w = csv.writer(f)
         w.writerow(['a'] * 9)
         w.writerow(['2026-11-14 18:20:01', '4.2', '10', '30', '2500000', '1', '0', '6', 'Đã đủ 10 lần refresh.'])
@@ -134,7 +134,7 @@ def main():
                         len(rows) == 1 and values[0] == '2026-11-14 18:20' and values[4] == '2.5M'
                         and a.history_reason.cget('text') == 'Đã đủ 10 lần refresh.', str(values)))
 
-        hist_csv = os.path.join(e7bot.LOGS, 'history.csv')
+        hist_csv = os.path.join(shop.LOGS, 'history.csv')
         saved_csv = open(hist_csv, encoding='utf-8-sig').read()
         with open(hist_csv, 'w', newline='', encoding='utf-8-sig') as f:
             csv.writer(f).writerow(['a'] * 9)

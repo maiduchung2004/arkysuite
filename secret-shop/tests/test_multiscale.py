@@ -4,7 +4,7 @@ import sys
 import cv2
 import numpy as np
 
-from _common import CALIB, e7bot, load_frame, report
+from _common import CALIB, shop, load_frame, report
 from build_assets import GAME_COMMON_CALIB, NATIVE, NATIVE_SIZES, NATIVE_TRUTH, simulate_window, to_base
 
 SCREENS = ('shop_top_fp', 'shop_bottom', 'popup_buy_friendship', 'popup_refresh')
@@ -41,7 +41,7 @@ AFTER_REFRESH_W = (960, 1024, 1280, 1366, 1440, 1600)
 
 
 def corners(cx, cy, w, h):
-    dx, dy = w * e7bot.TAP_BOX / 2, h * e7bot.TAP_BOX / 2
+    dx, dy = w * shop.TAP_BOX / 2, h * shop.TAP_BOX / 2
     return [(int(x), int(y)) for x in (cx - dx, cx + dx - 0.01) for y in (cy - dy, cy + dy - 0.01)]
 
 
@@ -60,19 +60,19 @@ def decisions(v, bot, img, screen):
         d['list'] = v.list_position(img)
         d['resources'] = v.read_resources(img)
         d['rows'] = sorted(bot.row_states(img).items())
-        d['items'] = {k: [(by, bool(a)) for _, by, a in v.find_item(img, k)] for k in e7bot.ITEMS}
-        cx, dy, w, h = e7bot.BUY_ROW_BOX
+        d['items'] = {k: [(by, bool(a)) for _, by, a in v.find_item(img, k)] for k in shop.ITEMS}
+        cx, dy, w, h = shop.BUY_ROW_BOX
         d['buy_row_boxes'] = all(on_button(img, (cx, by + dy, w, h), 'green') for by, _ in d['rows'])
-        d['refresh_box'] = on_button(img, e7bot.BUTTON_BOXES[e7bot.REFRESH_BTN], 'green')
+        d['refresh_box'] = on_button(img, shop.BUTTON_BOXES[shop.REFRESH_BTN], 'green')
     if screen == 'popup_buy_friendship':
-        d['popup_friendship'] = v.popup_item_score(img, 'friendship') >= e7bot.POPUP_ITEM_THRESHOLD
-        d['popup_others'] = [k for k in e7bot.ITEMS if k != 'friendship'
-                             and v.popup_item_score(img, k) >= e7bot.POPUP_ITEM_THRESHOLD]
-        d['buttons'] = (on_button(img, e7bot.BUTTON_BOXES[e7bot.BUY_CONFIRM], 'green')
-                        and on_button(img, e7bot.BUTTON_BOXES[e7bot.BUY_CANCEL], 'brown'))
+        d['popup_friendship'] = v.popup_item_score(img, 'friendship') >= shop.POPUP_ITEM_THRESHOLD
+        d['popup_others'] = [k for k in shop.ITEMS if k != 'friendship'
+                             and v.popup_item_score(img, k) >= shop.POPUP_ITEM_THRESHOLD]
+        d['buttons'] = (on_button(img, shop.BUTTON_BOXES[shop.BUY_CONFIRM], 'green')
+                        and on_button(img, shop.BUTTON_BOXES[shop.BUY_CANCEL], 'brown'))
     if screen == 'popup_refresh':
-        d['buttons'] = (on_button(img, e7bot.BUTTON_BOXES[e7bot.REFRESH_CONFIRM], 'blue')
-                        and on_button(img, e7bot.BUTTON_BOXES[e7bot.REFRESH_CANCEL], 'brown'))
+        d['buttons'] = (on_button(img, shop.BUTTON_BOXES[shop.REFRESH_CONFIRM], 'blue')
+                        and on_button(img, shop.BUTTON_BOXES[shop.REFRESH_CANCEL], 'brown'))
     return d
 
 
@@ -98,8 +98,8 @@ def same(ds):
 def main():
     results = []
     paths = {(s, z): os.path.join(CALIB, NATIVE, f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
-    v = e7bot.Vision()
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
+    v = shop.Vision()
+    bot = shop.ShopBot.__new__(shop.ShopBot)
     bot.vision = v
     steam = {}
     if not all(os.path.isfile(p) for p in paths.values()):
@@ -110,7 +110,7 @@ def main():
     for screen in SCREENS:
         frames = [load_frame(paths[screen, z]) for z in NATIVE_SIZES]
         ds = [decisions(v, bot, img, screen) for img in frames]
-        sizes = all(img.shape[:2] == (e7bot.BASE_H, e7bot.BASE_W) for img in frames)
+        sizes = all(img.shape[:2] == (shop.BASE_H, shop.BASE_W) for img in frames)
         d = ds[0]
         if screen.startswith('shop_'):
             fp = d['items']['friendship']
@@ -184,7 +184,7 @@ def check_tablet(v, bot):
         want = (d['is_shop'] and not d['covered'] and not d['buy_popup'] and not d['refresh_popup']
                 and d['list'] == screen[5:] and d['resources'] == money and len(d['rows']) == 4
                 and d['buy_row_boxes'] == all(free) and d['refresh_box']
-                and d['items'] == {k: items.get(k, []) for k in e7bot.ITEMS})
+                and d['items'] == {k: items.get(k, []) for k in shop.ITEMS})
         src = band_16_9(raw[widths[-1]])
         sims = [v.read_resources(simulate_window(src, w)) for w in TABLET_SIM_W if w < widths[-1]]
         ok = want and same(ds) and all(r == money for r in sims)
@@ -234,7 +234,7 @@ def check_after_refresh(v, bot):
     d = ds[0]
     want = (d['is_shop'] and not d['covered'] and not d['buy_popup'] and not d['refresh_popup'] and d['list'] == 'top'
             and d['resources'] == AFTER_REFRESH and len(d['rows']) == 4 and all(a for _, a in d['rows'])
-            and d['buy_row_boxes'] and d['refresh_box'] and d['items'] == {k: [] for k in e7bot.ITEMS})
+            and d['buy_row_boxes'] and d['refresh_box'] and d['items'] == {k: [] for k in shop.ITEMS})
     ok = want and same(ds)
     return [(f'BlueStacks shop_top_after_refresh: {len(ds)} cỡ 16:9 -> vàng / Skystone {AFTER_REFRESH}, không vật phẩm',
              ok, '' if ok else '; '.join(f'{z}: {x}' for z, x in zip(frames, ds)))]

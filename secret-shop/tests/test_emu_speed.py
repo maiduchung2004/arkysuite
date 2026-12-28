@@ -3,7 +3,7 @@ import sys
 import time
 from unittest.mock import Mock
 
-from _common import CALIB, FakeWindow, e7bot, load_frame, report, temp_logs
+from _common import CALIB, FakeWindow, shop, load_frame, report, temp_logs
 from build_assets import GAME_COMMON_CALIB
 
 CAPTURE = 0.2
@@ -32,19 +32,19 @@ class FakeAdbWindow(CountingWindow):
 def make_bot(win, logs=None):
     temp_logs()
     sink = [] if logs is None else logs
-    return e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, log=lambda m, level='info': sink.append((m, level)))
+    return shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda m, level='info': sink.append((m, level)))
 
 
 def popup_settle_frames():
     popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
     moving = popup // 2
-    bot = e7bot.ShopBot.__new__(e7bot.ShopBot)
-    bot.limits = e7bot.Limits()
+    bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.limits = shop.Limits()
     bot.nap = lambda interval: None
     used = []
     for seed in (None, popup, moving):
         bot.grab = Mock(side_effect=[popup] * 4)
-        bot.wait_settled(e7bot.REFRESH_CONFIRM, first_frame=seed)
+        bot.wait_settled(shop.REFRESH_CONFIRM, first_frame=seed)
         used.append(bot.grab.call_count)
     return used == [4, 3, 4], f'không có ảnh / ảnh ổn định / ảnh còn chuyển động: {used}'
 
@@ -71,7 +71,7 @@ def ready_grabs():
     try:
         bot.ready(lambda im: seen.append(im) or False)
         stopped = False
-    except e7bot.ShopWasAway:
+    except shop.ShopWasAway:
         stopped = True
     ok = adb.captures == 0 and steam.captures == 1 and moved.captures == 1 and len(seen) == 1 and stopped
     return ok, (f'không chờ chuột: giả lập chụp {adb.captures} lần, Steam {steam.captures}; đã chờ chuột: chụp '
@@ -117,22 +117,22 @@ def loops_no_sleep():
     def wrong_item():
         try:
             bot.buy('mystic', 231, 0.98, 'top')
-        except e7bot.BotError:
+        except shop.BotError:
             pass
 
     def covered(wait):
         try:
             wait()
-        except e7bot.BotError:
+        except shop.BotError:
             pass
     bot.click = lambda *a, **k: True
     steps = [
         ('wait_for', 'top', lambda: bot.wait_for(lambda im: False, timeout=0.15)),
         ('wait_stable', 'top', bot.wait_stable),
-        ('wait_settled', 'top', lambda: bot.wait_settled(e7bot.REFRESH_CONFIRM)),
+        ('wait_settled', 'top', lambda: bot.wait_settled(shop.REFRESH_CONFIRM)),
         ('wait_result', 'top', lambda: bot.wait_result(1, None, lambda im: True, timeout=2.0)),
         ('wait_back', LOADING, lambda: covered(lambda: bot.need_shop(win.frames[LOADING]))),
-        ('tap_until', LOADING, lambda: bot.tap_until(e7bot.REFRESH_BTN, lambda im: False, bot.vision.is_shop, None, None, 'open')),
+        ('tap_until', LOADING, lambda: bot.tap_until(shop.REFRESH_BTN, lambda im: False, bot.vision.is_shop, None, None, 'open')),
         ('available_rows', 'epic_seven_1.0.1053/shop_bottom_960x540.png',
          lambda: bot.available_rows(win.frames['epic_seven_1.0.1053/shop_bottom_960x540.png'], 'friendship')),
         ('wait_restored', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png',
@@ -140,8 +140,8 @@ def loops_no_sleep():
         ('buy', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', wrong_item),
     ]
     spy, slept = SleepSpy(), {}
-    real = e7bot.time, e7bot.COVERED_WAIT, e7bot.POPUP_RECHECK
-    e7bot.time, e7bot.COVERED_WAIT, e7bot.POPUP_RECHECK = spy, 0.35, 0.3
+    real = shop.time, shop.COVERED_WAIT, shop.POPUP_RECHECK
+    shop.time, shop.COVERED_WAIT, shop.POPUP_RECHECK = spy, 0.35, 0.3
     try:
         for name, frame, step in steps:
             win.pos = frame
@@ -149,7 +149,7 @@ def loops_no_sleep():
             step()
             slept[name] = spy.calls[n:]
     finally:
-        e7bot.time, e7bot.COVERED_WAIT, e7bot.POPUP_RECHECK = real
+        shop.time, shop.COVERED_WAIT, shop.POPUP_RECHECK = real
     extra = {k: v for k, v in slept.items() if v}
     return not extra, (f'nghỉ thêm: {extra}' if extra else f'{len(steps)} vòng chờ, {win.captures} lần chụp')
 
@@ -169,14 +169,14 @@ def run_until_shop(win):
 
     def ensure_shop(timeout=10.0):
         reached.append(True)
-        raise e7bot.StopRequested()
+        raise shop.StopRequested()
     bot.ensure_shop = ensure_shop
     bot._run()
     return logs, bool(reached)
 
 
 def methods_log():
-    head = e7bot.t('log_emu_methods', capture='|', ms='', touch='').split('|')[0]
+    head = shop.t('log_emu_methods', capture='|', ms='', touch='').split('|')[0]
     found = {}
     for name, result in (('picked', PICKED), ('empty', {}), ('error', RuntimeError('emu_capture failed'))):
         win = FakeAdbWindow()
@@ -185,8 +185,8 @@ def methods_log():
         found[name] = ([m for m, _ in logs if head in m], reached)
     steam = CountingWindow()
     logs, steam_reached = run_until_shop(steam)
-    want = {'picked': [e7bot.t('log_emu_methods', capture='ldopengl', ms=9, touch='MaaTouch')],
-            'empty': [e7bot.t('log_emu_methods', capture='screencap', ms='?', touch='input')],
+    want = {'picked': [shop.t('log_emu_methods', capture='ldopengl', ms=9, touch='MaaTouch')],
+            'empty': [shop.t('log_emu_methods', capture='screencap', ms='?', touch='input')],
             'error': []}
     ok = (all(reached and len(lines) == len(want[k]) and all(m.endswith(w) for m, w in zip(lines, want[k]))
               for k, (lines, reached) in found.items())
@@ -208,11 +208,11 @@ def restore_before_prepare():
         win.prepare, win.on_fallback = prepare, None
         sink = []
         temp_logs()
-        bot = e7bot.ShopBot(win, e7bot.Limits(), {'friendship': True}, auto_restore=auto,
+        bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, auto_restore=auto,
                             log=lambda m, level='info': sink.append((m, level)))
-        bot.ensure_shop = lambda timeout=10.0: (_ for _ in ()).throw(e7bot.StopRequested())
+        bot.ensure_shop = lambda timeout=10.0: (_ for _ in ()).throw(shop.StopRequested())
         bot._run()
-        warned = [m for m, level in sink if level == 'warn' and m.endswith(e7bot.t('log_restored'))]
+        warned = [m for m, level in sink if level == 'warn' and m.endswith(shop.t('log_restored'))]
         out[auto] = (state['restored'], state['prepared_min'], len(warned))
     return out == {True: (1, False, 1), False: (0, True, 0)}, str(out)
 
@@ -224,8 +224,8 @@ def fallback_log():
     n = len(logs)
     win.on_fallback('ldopengl', 'screencap')
     win.on_fallback('MaaTouch', 'input')
-    want = [e7bot.t('log_emu_fallback', old='ldopengl', new='screencap'),
-            e7bot.t('log_emu_fallback', old='MaaTouch', new='input')]
+    want = [shop.t('log_emu_fallback', old='ldopengl', new='screencap'),
+            shop.t('log_emu_fallback', old='MaaTouch', new='input')]
     new = logs[n:]
     ok = len(new) == 2 and all(m.endswith(w) and level == 'warn' for (m, level), w in zip(new, want))
     return ok, ' | '.join(m for m, _ in new)
@@ -237,7 +237,7 @@ def scroll_settle():
         bot = make_bot(win)
         bot.sleep = slept.setdefault(name, []).append
         bot.scroll_list(True)
-    return slept['adb'] == [] and slept['steam'] == [e7bot.SCROLL_SETTLE], f'bot.sleep: {slept}'
+    return slept['adb'] == [] and slept['steam'] == [shop.SCROLL_SETTLE], f'bot.sleep: {slept}'
 
 
 def recording(win):
@@ -275,12 +275,12 @@ def run_cycles(win, mouse=(), scan=None):
     bot.baseline = Mock(wraps=bot.baseline)
 
     def click_until(point, cond, **k):
-        if point != e7bot.REFRESH_BTN:
+        if point != shop.REFRESH_BTN:
             events.append(('click', point))
-            raise e7bot.StopRequested()
+            raise shop.StopRequested()
         cuts.append(len(events))
         if len(cuts) == 2:
-            raise e7bot.StopRequested()
+            raise shop.StopRequested()
         return win.capture()
     bot.click_until = click_until
     bot.wait_settled = lambda point, **k: None
@@ -381,7 +381,7 @@ def mouse_while_swiping():
         try:
             bot.scroll_list(to_top, on_arrive=lambda im, win=win: arrived.append(win.pos) or im)
             err = None
-        except e7bot.BotError as e:
+        except shop.BotError as e:
             err = str(e)
         want = 'top' if to_top else 'bottom'
         out.append((moves(win.events) == [('swipe', want)] and arrived == [want] and err is None,
@@ -391,8 +391,8 @@ def mouse_while_swiping():
 
 def steam_cycles():
     cycles, bot = run_cycles(recording(CountingWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')))
-    x, y = e7bot.LIST_POINT
-    s = ('sleep', e7bot.SCROLL_SETTLE)
+    x, y = shop.LIST_POINT
+    s = ('sleep', shop.SCROLL_SETTLE)
     first = [('arrive', 'top'), ('wheel', x, y, 3), s, ('wheel', x, y, -6), s,
              ('arrive', 'bottom'), ('wheel', x, y, -3), s]
     after = [('arrive', 'top'), ('wheel', x, y, -6), s,
@@ -415,7 +415,7 @@ def bought_in_round_skips_recheck():
 def scan_once_swipes():
     logs = temp_logs()
     win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', delay=0.005))
-    e7bot.scan_once(win)
+    shop.scan_once(win)
     shots = [os.path.exists(os.path.join(logs, f'scan_{half}.png')) for half in ('top', 'bottom')]
     got = moves(win.events)
     return got == [('swipe', 'top'), ('swipe', 'bottom')] and all(shots), f'{got}, ảnh hai nửa: {shots}'
@@ -432,7 +432,7 @@ def slow_capture_settle():
     bot2 = make_bot(win2)
     t0 = time.time()
     not_before = t0 + 0.3
-    bot2.wait_settled(e7bot.REFRESH_CONFIRM, first_frame=popup, not_before=not_before)
+    bot2.wait_settled(shop.REFRESH_CONFIRM, first_frame=popup, not_before=not_before)
     elapsed = time.time() - t0
     settle_grabs = win2.captures
     ok = stable_grabs == 2 and settle_grabs == 2 and elapsed >= 0.3

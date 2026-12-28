@@ -2,7 +2,7 @@ import ctypes
 import sys
 import tkinter as tk
 
-from _common import e7bot, report, ui_data
+from _common import shop, report, ui_data
 import app
 
 
@@ -25,7 +25,7 @@ def check(originally_topmost):
     a.pin_var.set(True)
     a.apply_pin()
     a.on_close()
-    out.append(e7bot.GameWindow.is_topmost(type('W', (), {'hwnd': hwnd})()) == originally_topmost)
+    out.append(shop.GameWindow.is_topmost(type('W', (), {'hwnd': hwnd})()) == originally_topmost)
     game.destroy()
     return out
 

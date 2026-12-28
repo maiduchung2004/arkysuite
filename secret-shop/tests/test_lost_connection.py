@@ -1,6 +1,6 @@
 import sys
 
-from _common import e7bot, report
+from _common import shop, report
 from test_waits import LOST, SLOW_LOOK, Game, Run, load_frames
 import i18n
 
@@ -71,7 +71,7 @@ class LongGame(Game):
         elif name == 'message':
             self.hidden_until = self.clock.now + self.sight
         elif name == 'Confirm refresh' and self.dead_from is None:
-            self.stone -= e7bot.REFRESH_COST
+            self.stone -= shop.REFRESH_COST
             self.top = 'plain' if self.top == 'old' else 'old'
             self.play([(0.2, self.top)])
 
@@ -95,8 +95,8 @@ def dead_connection_cases():
         for sight in sights:
             r = whole_run(start='shop' if 'uy' in place else 'old', dead_after=place, sight=sight)
             waited = r.game.clock.now - r.game.dead_from
-            ok = LOST in r.reason and e7bot.CONNECTION_WAIT <= waited <= e7bot.CONNECTION_WAIT + 15
-            ok = ok and len(r.game.times('message')) >= 6 and min(r.game.gaps('message')) >= e7bot.CONNECTION_TAP_EVERY
+            ok = LOST in r.reason and shop.CONNECTION_WAIT <= waited <= shop.CONNECTION_WAIT + 15
+            ok = ok and len(r.game.times('message')) >= 6 and min(r.game.gaps('message')) >= shop.CONNECTION_TAP_EVERY
             ok = ok and not r.game.wrong_taps
             ok = ok and len(r.game.times('Confirm refresh')) + len(r.game.times('Confirm buy')) == place.startswith('Confirm')
             out.append((f'mất kết nối hẳn từ lúc {place}, shop hiện {sight} sau mỗi lần bấm thông báo -> dừng vì mất kết nối',
@@ -107,8 +107,8 @@ def dead_connection_cases():
             message = r.game.times('message')
             waited = r.game.clock.now - message[0]
             out.append((f'mất kết nối hẳn, mỗi lần bấm {place} là vòng xoay {spinner:g}s rồi thông báo -> dừng vì mất kết nối',
-                        LOST in r.reason and e7bot.CONNECTION_WAIT <= waited <= e7bot.CONNECTION_WAIT + 20 and len(message) >= 4
-                        and min(r.game.gaps('message')) >= e7bot.CONNECTION_TAP_EVERY, f'{waited:.1f}s, {len(message)} lần bấm thông báo, {r.reason[:60]}'))
+                        LOST in r.reason and shop.CONNECTION_WAIT <= waited <= shop.CONNECTION_WAIT + 20 and len(message) >= 4
+                        and min(r.game.gaps('message')) >= shop.CONNECTION_TAP_EVERY, f'{waited:.1f}s, {len(message)} lần bấm thông báo, {r.reason[:60]}'))
     return out
 
 
@@ -119,7 +119,7 @@ def one_loss_or_two_cases():
     r = whole_run(130, messages=[(5, 45), (55, 95)])
     message = r.game.times('message')
     out.append(('mất kết nối 40s, chạy lại 10s rồi mất tiếp -> vẫn là một lần, dừng sau 60s',
-                LOST in r.reason and e7bot.CONNECTION_WAIT - 1 <= r.game.clock.now - message[0] <= e7bot.CONNECTION_WAIT + 2, r.reason[:60]))
+                LOST in r.reason and shop.CONNECTION_WAIT - 1 <= r.game.clock.now - message[0] <= shop.CONNECTION_WAIT + 2, r.reason[:60]))
     for again, losses in ((65, 'một'), (74, 'hai')):
         r = whole_run(130, messages=[(5, 45), (again, again + 40)], spinners=[(50, 60)])
         out.append((f'mất kết nối 40s, thấy shop {again - 55}s và vòng xoay 10s rồi mất tiếp -> {losses} lần mất',
@@ -138,7 +138,7 @@ def one_loss_or_two_cases():
 def starting_over_cases():
     r = whole_run(300, spinners=[(5 + 9.2 * k, 14 + 9.2 * k) for k in range(40)])
     out = [('shop chỉ hiện một ảnh mỗi 9s -> không quét lại mãi, dừng sau 60s',
-            'Secret Shop screen not found' in r.reason and e7bot.UNKNOWN_WAIT <= r.secs < e7bot.UNKNOWN_WAIT + 20, f'{r.secs:.0f}s {r.reason[:60]}')]
+            'Secret Shop screen not found' in r.reason and shop.UNKNOWN_WAIT <= r.secs < shop.UNKNOWN_WAIT + 20, f'{r.secs:.0f}s {r.reason[:60]}')]
     r = whole_run(180, spinners=[(5 + 20 * k, 8 + 20 * k) for k in range(10)])
     out.append(('shop bị che 3s mỗi 20s, ở giữa vẫn refresh được -> không dừng',
                 'time limit reached' in r.reason and r.bot.stats.refreshes > 10, f'{r.reason[:60]} | {r.bot.stats.refreshes} refresh'))
