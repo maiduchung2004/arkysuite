@@ -32,15 +32,121 @@ class ArenaAppTest(unittest.TestCase):
         self.root = tk.Tk()
         self.root.withdraw()
         self.addCleanup(destroy_root, self.root)
+        directory = patch('app.default_dir', return_value=Path(_common.temp.name) / self._testMethodName)
+        directory.start()
+        self.addCleanup(directory.stop)
         self.app = App(self.root)
+
+    def test_flag_cost_and_purchase_cap(self):
+        a = self.app
+        a.buy.set(True)
+        a.update_controls()
+        self.assertEqual(str(a.flag_cost['compound']), 'left')
+        for flags, price, cap, tip in [
+            ('0', '0', '0', '= 0 Skystone'),
+            ('', '', '', ''),
+            ('5', '30', '1', '= 30 Skystone'),
+            ('250', '1,500', '50', '= 1,500 Skystone'),
+            ('250000', '1.5M', '50000', '= 1,500,000 Skystone'),
+            ('999995', '≈6M', '199999', '= 5,999,970 Skystone'),
+            ('250000000', '1.5B', '50000000', '= 1,500,000,000 Skystone'),
+            ('999999995', '≈6B', '199999999', '= 5,999,999,970 Skystone'),
+            ('15', '90', '3', '= 90 Skystone'),
+        ]:
+            a.max_flags.set(flags)
+            self.assertEqual(a.flag_cost['text'], price)
+            self.assertEqual(a.flag_cost_tip.text, tip)
+            self.assertEqual(bool(a.flag_cost['image']), bool(flags))
+            self.assertEqual(a.settings_dict()['max_purchases'], cap)
+        with patch.object(a, 'work') as work:
+            a.start_button.invoke()
+            a.worker.join(timeout=2)
+            self.assertEqual(work.call_args.args[1].max_flag_skystone, 3)
+
+    def test_flags_round_down_on_blur_and_start(self):
+        a = self.app
+        a.buy.set(True)
+        a.update_controls()
+        a.purchase_field.delete(0, 'end')
+        a.purchase_field.insert(0, '1')
+        a.purchase_field.insert('end', '2')
+        self.assertEqual(a.max_flags.get(), '12')
+        self.assertEqual(a.flag_cost['text'], '60')
+        a.purchase_field.event_generate('<FocusOut>')
+        self.assertEqual(a.max_flags.get(), '10')
+        a.max_flags.set('4')
+        with patch.object(a, 'work') as work:
+            a.start_button.invoke()
+            a.worker.join(timeout=2)
+            self.assertEqual(a.max_flags.get(), '0')
+            self.assertEqual(work.call_args.args[1].max_flag_skystone, 0)
+
+    def test_saved_purchase_limit_is_converted_once(self):
+        with patch('app.load_json', return_value={'max_purchases': '3'}):
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(destroy_root, root)
+            a = App(root)
+            self.assertEqual(a.max_flags.get(), '15')
+            self.assertEqual(a.settings_dict()['max_purchases'], '3')
+
+    def test_unlimited_purchases_require_explicit_opt_in(self):
+        a = self.app
+        a.buy.set(True)
+        a.max_flags.set('')
+        a.update_controls()
+        with patch.object(a, 'work') as work:
+            a.start_button.invoke()
+            a.worker.join(timeout=2)
+            options = work.call_args.args[1]
+            self.assertTrue(options.buy_flag_skystone)
+            self.assertIsNone(options.max_flag_skystone)
+
+    def test_start_with_blank_minutes(self):
+        a = self.app
+        a.mode.set('battle')
+        a.on_mode_change()
+        a.battles.set('4')
+        a.minutes.set('')
+        a.losses.set('3')
+        with patch.object(a, 'work') as work:
+            a.start_button.invoke()
+            self.assertIsNotNone(a.worker, a.status_message)
+            a.worker.join(timeout=2)
+            options = work.call_args.args[1]
+            self.assertEqual((options.max_battles, options.max_seconds, options.max_losses), (4, None, 3))
+
+    def test_loss_limit_and_hint_follow_mode(self):
+        a = self.app
+        a.losses.set('')
+        hint = next(h.hint for h in a._hints if h.entry is a.losses_entry)
+        self.assertTrue(a.losses_entry.instate(['disabled']))
+        self.assertFalse(hint.place_info())
+        a.mode.set('battle')
+        a.on_mode_change()
+        self.assertTrue(a.losses_entry.instate(['!disabled']))
+        self.assertTrue(hint.place_info())
+        a.set_language('vi')
+        self.assertEqual(hint['text'], 'vô hạn')
+        a.losses.set('3')
+        self.assertFalse(hint.place_info())
+        a.mode.set('npc')
+        a.on_mode_change()
+        self.assertEqual(a.losses.get(), '3')
+        self.assertTrue(a.losses_entry.instate(['disabled']))
 
     def test_options_defaults_and_language_switch(self):
         self.assertFalse(self.app.buy.get())
+        self.assertEqual(self.app.max_flags.get(), '5')
+        self.assertEqual(self.app.flag_cost['text'], '30')
         self.assertTrue(self.app.purchase_field.instate(['disabled']))
         self.app.buy.set(True)
         self.app.update_controls()
         self.assertTrue(self.app.purchase_field.instate(['!disabled']))
         self.app.set_language('vi')
+        self.assertEqual(self.app.purchase_label['text'], 'Cờ tối đa')
+        self.assertEqual(str(self.app.purchase_label['compound']), 'right')
+        self.assertTrue(self.app.purchase_label['image'])
         self.assertEqual(self.app.start_button['text'], self.app.t('Start'))
         self.assertNotEqual(self.app.start_button['text'], 'Start')
         self.app.set_theme('dark')

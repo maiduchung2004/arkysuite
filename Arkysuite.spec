@@ -29,6 +29,7 @@ datas = code + [
     ('idle-forge/assets', 'idle-forge/assets'),
     ('auto-labyrinth/assets/*.png', 'auto-labyrinth/assets'),
     ('auto-arena/assets/*.png', 'auto-arena/assets'),
+    ('auto-arena/assets/ui/*.png', 'auto-arena/assets/ui'),
     ('draft-helper/assets/labels', 'draft-helper/assets/labels'), ('draft-helper/assets/icons', 'draft-helper/assets/icons'),
     ('draft-helper/assets/*.wav', 'draft-helper/assets'),
     ('draft-helper/assets/heroes.json', 'draft-helper/assets'), ('draft-helper/assets/items.json', 'draft-helper/assets'),

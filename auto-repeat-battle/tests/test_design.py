@@ -178,7 +178,7 @@ def leif_checks():
             row = check.master
             info = [w for w in row.winfo_children() if str(w.cget('style')) == 'Info.TButton']
             results.append((f'[{lang}] ô tích {box!r} (không phải công tắc), không có nút ⓘ cùng hàng',
-                            check.cget('text') == box and str(check.cget('style')) == 'Icon.TCheckbutton' and not info,
+                            check.cget('text') == box and str(check.cget('style')) == 'TCheckbutton' and not check.cget('image') and not info,
                             f"{check.cget('text')} {check.cget('style')} ⓘ={len(info)}"))
             for section, message in (('sec_modes', 'msg_modes_help'), ('sec_limits', 'msg_limits_help')):
                 title = next(w for w, key, _ in a._texts if key == section)
@@ -192,10 +192,11 @@ def leif_checks():
                                 f'{len(slaves)} {[s[0] for s in shown]}'))
             a.state = 'running'
             a.show_tracker()
-            pictures = [str(w.cget('image')) for w in (check, a.card_values['leif'], a.tr_leif)]
+            pictures = [str(w.cget('image')) for w in (a.leif_label, a.card_values['leif'], a.tr_leif)]
             a.hide_tracker()
             a.state = 'idle'
-            results.append((f'[{lang}] ô tích, thẻ kết quả và thanh nhỏ đều có icon Leif', all(pictures), str(pictures)))
+            results.append((f'[{lang}] Leif follows the limit label and appears in the tile and tracker',
+                            all(pictures) and str(a.leif_label.cget('compound')) == 'right', str(pictures)))
             hint = next(h for h in a._hints if h.entry is a.leif_entry)
             off = (a.leif_label.cget('text'), a.leif_entry.instate(['disabled']), a.leif_label.instate(['disabled']),
                    a.leif_var.get(), bool(hint.hint.place_info()))
@@ -208,6 +209,21 @@ def leif_checks():
             ok = a.save_settings()
             results.append((f'[{lang}] bật ô tích: hàng mở, ô trống hiện "vô hạn" và lưu thành 0 (không giới hạn)',
                             on and ok and a.cfg.max_leif == 0 and a.cfg.buy_energy_with_leif, f'{on} {ok} {a.cfg.max_leif}'))
+            for value, expected, expected_tip in [
+                ('1', '80', t('stamina_equiv', n='80')),
+                ('25', '2,000', t('stamina_equiv', n='2,000')),
+                ('12500', '1M', t('stamina_equiv', n='1,000,000')),
+                ('999999', '≈80M', t('stamina_equiv', n='79,999,920')),
+                ('12500000', '1B', t('stamina_equiv', n='1,000,000,000')),
+                ('99999999', '≈8B', t('stamina_equiv', n='7,999,999,920')),
+                ('', '', ''),
+            ]:
+                a.leif_var.set(value)
+                shown = a.stamina.cget('text') if a.stamina.grid_info() else ''
+                results.append((f'[{lang}] {value!r} Leif -> {expected!r} Stamina',
+                                shown == expected and a.stamina_tip.text == expected_tip
+                                and bool(a.stamina.cget('image')),
+                                f'{shown!r} tip={a.stamina_tip.text!r}'))
             a.leif_var.set('3')
             results.append((f'[{lang}] gõ 3 -> lưu 3', a.save_settings() and a.cfg.max_leif == 3, str(a.cfg.max_leif)))
         finally:

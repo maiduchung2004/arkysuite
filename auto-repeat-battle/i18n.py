@@ -304,6 +304,7 @@ STRINGS = {
               'Home, End, Page Up/Down, Space hoặc `; hoặc F1-F24 / Scroll Lock đứng một mình.'},
     'hotkey_set': {'en': 'Stop hotkey changed to {hotkey}.', 'vi': 'Đã đổi phím tắt dừng thành {hotkey}.'},
     'ph_no_limit': {'en': 'no limit', 'vi': 'vô hạn'},
+    'stamina_equiv': {'en': '= {n} Energy', 'vi': '= {n} năng lượng'},
     'adv_title': {'en': 'Advanced', 'vi': 'Nâng cao'},
     'tip_sound_turn_off': {'en': 'Turn off sound alerts (run ended, waiting for you)', 'vi': 'Tắt âm báo (chạy xong, đang chờ bạn)'},
     'tip_sound_turn_on': {'en': 'Turn on sound alerts (run ended, waiting for you)', 'vi': 'Bật âm báo (chạy xong, đang chờ bạn)'},

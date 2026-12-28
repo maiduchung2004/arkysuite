@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT.parent / 'shared'))
 from base_frame import BASE_H, BASE_W
 from base_layout import layout, shift_reg, to_base
 from bot_base import VisionMixin
-from arena import Observation
+from arena import Observation, SKYSTONE_PER_PURCHASE
 
 
 # Calibration state, template crop, horizontal anchor (left, centre, right).
@@ -149,7 +149,7 @@ class ArenaVision(VisionMixin):
         if screen == 'purchase_flags' and all(self._visible(marks, name) for name in ('skystone', 'flag_price', 'buy')):
             x, y, w, h = marks['buy'][2]
             targets['buy_flags'] = x + w // 2, y + h // 2
-            price = 30
+            price = SKYSTONE_PER_PURCHASE
         if screen not in ('purchase_flags', *TEAM_SCREENS):
             return Observation(screen, targets)
         frame = to_base(raw)

@@ -30,11 +30,11 @@ from i18n import t
 from arb import (ASSETS, BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindow, Recorder,
                   RepeatBot, Settings, read_history)
 from steam_window import auto_size, needs_resize
-from numfmt import NO_DATA, grouped
+from numfmt import NO_DATA, compact_number, grouped
 from run_log import LogView
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE, INFO_GAP,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
-                      CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
+                      CollapsibleSection, EstimateLabel, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
                       flash_taskbar, info_button, on_screen, play_sound, show_help, show_value, slide_switch,
                       status_text, theme_transition)
 
@@ -188,17 +188,27 @@ class App:
         self.help_button(head, 'sec_limits', 'msg_limits_help')
         sec.columnconfigure(0, weight=1)
         buy_cell = ttk.Frame(sec, style='CardInner.TFrame')
-        buy_cell.grid(row=0, column=0, columnspan=2, sticky='w')
-        self.buy_var = self.add_check(buy_cell, 'opt_buy_energy', 'buy_energy_with_leif', command=self.update_leif_row,
-                                      image=self.skin.item_icon(ASSETS, 'leif', 16, box=19, lead=4))
+        buy_cell.grid(row=0, column=0, columnspan=3, sticky='w')
+        self.buy_var = self.add_check(buy_cell, 'opt_buy_energy', 'buy_energy_with_leif', command=self.update_leif_row)
         self.leif_var, self.leif_entry = self.number_row(sec, 'lbl_max_leif', self.cfg.max_leif or '', 1,
                                                          no_limit=True, off=lambda: not self.buy_var.get())
         self.leif_label = sec.grid_slaves(row=1, column=0)[0]
+        self.leif_label.configure(compound='right', image=self.skin.item_icon(ASSETS, 'leif', 16))
+        self.stamina = EstimateLabel(sec, self.skin, text_style='Card.TLabel',
+                                     image=self.skin.item_icon(ASSETS, 'stamina', 16))
+        self.stamina_tip = Tip(self.stamina, '', wrap=self.skin.px(220), left=True)
+        self.stamina.grid(row=1, column=1, sticky='e', padx=(0, self.skin.px(BTN_GAP)))
+        self.leif_entry.grid_configure(column=2)
+        self.leif_var.trace_add('write', lambda *_: self.update_stamina())
+        self.update_stamina()
         self.minutes_var, self.minutes_entry = self.number_row(sec, 'lbl_max_minutes',
                                                                f'{self.cfg.max_minutes:g}' if self.cfg.max_minutes
                                                                else '', 2, decimal=True, no_limit=True)
         self.timeout_var, self.timeout_entry = self.number_row(sec, 'lbl_timeout',
                                                                f'{self.cfg.battle_timeout_min:g}', 3, decimal=True)
+
+        for entry in (self.minutes_entry, self.timeout_entry):
+            entry.grid_configure(column=2)
 
         head, sec = self.section(left, 'sec_options')
         self.options_help_btn = self.help_button(head, 'sec_options', 'msg_options_help')
@@ -372,18 +382,17 @@ class App:
                                                                    padx=(0, self.skin.px(BTN_GAP)), pady=1)
         return self.number_entry(parent, value, row, decimal=decimal, no_limit=no_limit, off=off)
 
-    def add_check(self, parent, key, attr, command=None, pady=0, var=None, image=''):
+    def add_check(self, parent, key, attr, command=None, pady=0, var=None):
         """UX.md §1: checkboxes are for options that only act on Start (locked while running)."""
-        style = 'Icon.TCheckbutton' if image else 'TCheckbutton'
-        return self._option(parent, key, attr, style, True, command, pady, var, image)
+        return self._option(parent, key, attr, 'TCheckbutton', True, command, pady, var)
 
     def add_switch(self, parent, key, attr, pady=0):
         return self._option(parent, key, attr, 'Switch.TCheckbutton', False, None, pady, None)
 
-    def _option(self, parent, key, attr, style, lock, command, pady, var, image=''):
+    def _option(self, parent, key, attr, style, lock, command, pady, var):
         var = var if var is not None else tk.BooleanVar(value=bool(getattr(self.cfg, attr)))
         pady = self.skin.px(pady) if pady else 0
-        check = self._tr(ttk.Checkbutton(parent, variable=var, style=style, image=image, compound='left'), key)
+        check = self._tr(ttk.Checkbutton(parent, variable=var, style=style), key)
         check.pack(anchor='w', pady=(pady, 0))
 
         def changed(*_):
@@ -398,10 +407,23 @@ class App:
             self._lockable.append((check, 'normal'))
         return var
 
+    def update_stamina(self):
+        try:
+            amount = int(self.leif_var.get()) * 80
+        except ValueError:
+            self.stamina.grid_remove()
+            self.stamina_tip.text = ''
+            return
+        text, rounded = compact_number(amount)
+        self.stamina.configure(text=f'≈{text}' if rounded else text)
+        self.stamina_tip.text = t('stamina_equiv', n=f'{amount:,}')
+        self.stamina.grid()
+
     def update_leif_row(self):
         on = self.buy_var.get() and self.state not in BUSY
         self.leif_entry.config(state='normal' if on else 'disabled')
-        self.leif_label.state(['!disabled' if on else 'disabled'])
+        for label in (self.leif_label, self.stamina):
+            label.state(['!disabled' if on else 'disabled'])
         for hint in self._hints:
             if hint.entry is self.leif_entry:
                 hint.refresh()
@@ -508,6 +530,7 @@ class App:
             self.history.heading(name, text=t(key), anchor='w' if name in ('started', 'outcome') else 'e')
         self.render_bar()
         self.update_mode_labels()
+        self.update_stamina()
         self.show_title()
         self.emu.show_window_status()
         self.load_history()
@@ -544,7 +567,6 @@ class App:
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
-        s.configure('Icon.TCheckbutton', padding=(0, 1))
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 2, 6, 3))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])

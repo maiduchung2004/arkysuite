@@ -37,7 +37,7 @@ from run_log import LogView
 from steam_window import auto_size, needs_resize
 from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE,
                       INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
-                      CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown,
+                      CollapsibleSection, EstimateLabel, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown,
                       confirm, dark_title_bar, flash_taskbar, info_button, mix, play_sound, show_help, show_value,
                       slide_switch, status_text, theme_transition, title_note)
 
@@ -285,7 +285,7 @@ class App:
         refresh_entry.grid(row=0, column=2, padx=(px(BTN_GAP), 0), pady=1)
         refresh_entry.bind('<FocusIn>', lambda event: self.show_refresh_input(editing=True), add='+')
         refresh_entry.bind('<FocusOut>', lambda event: self.show_refresh_input(editing=False), add='+')
-        self.sky_equiv = ttk.Label(sec, style='CardMuted.TLabel', width=1, anchor='e', compound='left')
+        self.sky_equiv = EstimateLabel(sec, self.skin, text_style='CardMuted.TLabel')
         self.sky_equiv_tip = Tip(self.sky_equiv, '', wrap=self.skin.px(220), left=True)
         self.sky_equiv.grid(row=0, column=1, sticky='ew', padx=(px(4), 0))
         self.limit_vars['max_refreshes'].trace_add('write', lambda *a: self.show_sky_equiv())

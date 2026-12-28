@@ -4,21 +4,25 @@ from dataclasses import dataclass
 
 MODES = ('npc', 'battle')
 ALL_SLOTS = (0, 1, 2)
+FLAGS_PER_PURCHASE = 5
+SKYSTONE_PER_PURCHASE = 30
 
 
 @dataclass(frozen=True)
 class Options:
-    max_battles: int
-    max_seconds: float
-    max_losses: int = 3
+    max_battles: int | None
+    max_seconds: float | None
+    max_losses: int | None = 3
     quick_battle: bool = False
     buy_flag_skystone: bool = False
-    max_flag_skystone: int = 0
+    max_flag_skystone: int | None = 1
     mode: str = 'npc'
     allowed_slots: tuple[int, ...] = ALL_SLOTS
 
     def __post_init__(self):
-        if min(self.max_battles, self.max_seconds, self.max_losses) <= 0 or self.max_flag_skystone < 0:
+        limits = (self.max_battles, self.max_seconds, self.max_losses)
+        if (any(n is not None and n <= 0 for n in limits)
+                or (self.max_flag_skystone is not None and self.max_flag_skystone < 0)):
             raise ValueError('invalid Arena limits')
         if self.mode not in MODES:
             raise ValueError('invalid Arena mode')
@@ -114,7 +118,7 @@ class ArenaRun:
             return None
         if stopped:
             return self.stop('STOPPED')
-        if now - self.started >= self.options.max_seconds:
+        if self.options.max_seconds is not None and now - self.started >= self.options.max_seconds:
             return self.stop('TIME_LIMIT')
         screen = frame.screen
         previous_screen = self.screen
@@ -255,9 +259,10 @@ class ArenaRun:
             in_lobby = (screen in self.OPPONENTS) if self.options.mode == 'battle' else (screen == 'npc_list')
             if in_lobby:
                 self.pending = None
-                if self.battles >= self.options.max_battles:
+                if self.options.max_battles is not None and self.battles >= self.options.max_battles:
                     return self.stop('BATTLE_LIMIT')
-                if self.loss_streak >= self.options.max_losses:
+                if (self.options.mode == 'battle' and self.options.max_losses is not None
+                        and self.loss_streak >= self.options.max_losses):
                     return self.stop('LOSS_LIMIT')
                 return self.advance(frame, now)
         if screen == 'covered' and now - self.seen_at >= 15:
@@ -286,7 +291,8 @@ class ArenaRun:
         return self.send(frame, 'quick_match' if quick else 'start', now)
 
     def _buy_flags(self, frame, now):
-        if not self.options.buy_flag_skystone or self.purchases >= self.options.max_flag_skystone:
+        cap = self.options.max_flag_skystone
+        if not self.options.buy_flag_skystone or (cap is not None and self.purchases >= cap):
             return self.stop('OUT_OF_FLAGS')
         if not frame.price or frame.skystone is None or frame.skystone < frame.price:
             return self.stop('OUT_OF_FLAGS')

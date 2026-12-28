@@ -52,6 +52,7 @@
     <string name="box_items">Items to buy</string>
     <string name="sec_limits">Limits</string>
     <string name="max_buys">Max buys</string>
+    <string name="stamina_equiv">= %1$s Energy</string>
     <string name="sky_equiv">= %1$s Skystone</string>
     <string name="refresh_input_rounded">≈%1$s</string>
     <string name="ph_no_limit">no limit</string>

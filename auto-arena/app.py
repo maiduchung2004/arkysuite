@@ -16,7 +16,7 @@ import numpy_threads
 
 numpy_threads.limit(1)
 
-from arena import ALL_SLOTS, MODES, Options
+from arena import ALL_SLOTS, FLAGS_PER_PURCHASE, MODES, SKYSTONE_PER_PURCHASE, Options
 from i18n import REASONS, translate
 from runner import run_arena
 from vision import ArenaVision, ROOT
@@ -28,7 +28,7 @@ import error_reports
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
 from hub_link import EmbeddedRoot, TOOL_SIZE, VERSION, single_instance, use_logo
 from lang import detect
-from numfmt import NO_DATA, number
+from numfmt import NO_DATA, compact_number, number
 from opt_in import default_dir, load_json, save_json
 import report
 from run_log import LogView, RunLog
@@ -37,7 +37,7 @@ from sources import BlueStacksArena, SteamArena, find_source
 from theme import PALETTES
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE, INFO_GAP, INSET,
                       LEFT_COL, LINK_GAP, MARGIN, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection,
-                      IconBar, Skin, apply_base_styles, color_dropdown, dark_title_bar, info_button,
+                      IconBar, EstimateLabel, Placeholder, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, info_button,
                       play_sound, show_help, show_value, status_text, theme_transition, track_keyboard_focus)
 import usage_stats
 
@@ -55,7 +55,7 @@ MODE_HELP = ('NPC Challenge: runs the NPC Challenge tab.\n'
              'Battle: runs the Opponents tab, skips lost opponents, resets after a win, and only uses Free refresh.\n'
              'Opponent slots: choose which of the 3 Battle slots (top to bottom) to fight.')
 OPTIONS_HELP = ('Quick Battle: switches to Quick Match when offered.\n'
-                'Buy flags with Skystone: off by default; buys at most the configured limit.')
+                'Buy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.')
 SUMMARY = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}'
 SUMMARY_BATTLE = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}'
 HISTORY_TOTALS = 'Total: {runs} runs · {battles} battles · {wins} wins · {losses} losses'
@@ -198,7 +198,13 @@ class App:
         self.battles = tk.StringVar(value=str(saved.get('battles', '10')))
         self.minutes = tk.StringVar(value=str(saved.get('minutes', '30')))
         self.losses = tk.StringVar(value=str(saved.get('losses', '3')))
-        self.max_purchases = tk.StringVar(value=str(saved.get('max_purchases', '0')))
+        # Keep settings and the runner in purchases. Only the input is in flags.
+        purchases = str(saved.get('max_purchases', '1'))
+        try:
+            flags = str(max(0, int(purchases)) * FLAGS_PER_PURCHASE) if purchases else ''
+        except ValueError:
+            flags = '0'
+        self.max_flags = tk.StringVar(value=flags)
         self.quick = tk.BooleanVar(value=saved.get('quick') is True)
         self.buy = tk.BooleanVar(value=saved.get('buy') is True)
         saved_hotkey = str(saved.get('stop_hotkey', DEFAULT_HOTKEY)).lower()
@@ -295,9 +301,9 @@ class App:
         limits = self.section(left, 'Limits')
         limits.columnconfigure(0, weight=1)
         _, self.battles_entry = self.number_row(limits, 'Max battles', self.battles, 0)
-        _, self.minutes_entry = self.number_row(limits, 'Max minutes', self.minutes, 1)
-        _, self.losses_entry = self.number_row(limits, 'Consecutive losses', self.losses, 2)
-        self.fields = [self.battles_entry, self.minutes_entry, self.losses_entry]
+        _, self.minutes_entry = self.number_row(limits, 'Stop after (minutes)', self.minutes, 1)
+        self.losses_label, self.losses_entry = self.number_row(limits, 'Stop after losing (battles)', self.losses, 2)
+        self.fields = [self.battles_entry, self.minutes_entry]
 
         options = self.section(left, 'Options', help_text=OPTIONS_HELP)
         for text, value in (('Quick Battle', self.quick), ('Buy flags with Skystone', self.buy)):
@@ -309,7 +315,17 @@ class App:
         purchase_row = ttk.Frame(options, style='CardInner.TFrame')
         purchase_row.pack(fill='x', pady=(px(2), 0))
         purchase_row.columnconfigure(0, weight=1)
-        self.purchase_label, self.purchase_field = self.number_row(purchase_row, 'Max purchases', self.max_purchases, 0)
+        self.purchase_label, self.purchase_field = self.number_row(purchase_row, 'Max flags', self.max_flags, 0)
+        self.purchase_field.grid_configure(column=2)
+        self.flag_cost = EstimateLabel(purchase_row, self.skin, text_style='Card.TLabel')
+        self.flag_cost_tip = Tip(self.flag_cost, '', wrap=self.skin.px(220), left=True)
+        self.flag_cost.grid(row=0, column=1, sticky='e', padx=(0, px(BTN_GAP)))
+        self.skystone_icon = self.skin.item_icon(ROOT.parent / 'secret-shop' / 'assets', 'skystone', 16)
+        self.max_flags.trace_add('write', lambda *_: self.update_flag_cost())
+        self.purchase_field.bind('<FocusOut>', self.normalize_flags, add='+')
+        self.update_flag_cost()
+        self.purchase_label.configure(compound='right',
+                                      image=self.skin.item_icon(ROOT / 'assets', 'flag', 16, lead=4))
 
         self.advanced = CollapsibleSection(left, self.skin, on_toggle=lambda _opened: self.fit_window())
         self.advanced.label.configure(text=self.t('Advanced'))
@@ -481,7 +497,41 @@ class App:
         entry = ttk.Entry(parent, textvariable=var, width=7, justify='right', validate='key',
                           validatecommand=(parent.register(lambda val: re.fullmatch(r'\d*', val) is not None), '%P'))
         entry.grid(row=row, column=1, sticky='e', pady=1)
+        off = None
+        if var is self.losses:
+            off = lambda: self.mode.get() != 'battle'
+        elif var is self.max_flags:
+            off = lambda: not self.buy.get()
+        hint = Placeholder(entry, var, self.t('no limit'), off=off)
+        self.labels.append((hint.hint, 'no limit'))
+        self._hints.append(hint)
         return label, entry
+
+    def purchase_limit(self):
+        value = self.max_flags.get()
+        if not value:
+            return None
+        try:
+            return max(0, int(value)) // FLAGS_PER_PURCHASE
+        except ValueError:
+            return 0
+
+    def update_flag_cost(self):
+        limit = self.purchase_limit()
+        if limit is None:
+            self.flag_cost.configure(text='', image='')
+            self.flag_cost_tip.text = ''
+        else:
+            cost = limit * SKYSTONE_PER_PURCHASE
+            text, rounded = compact_number(cost)
+            self.flag_cost.configure(image=self.skystone_icon, text=f'≈{text}' if rounded else text)
+            self.flag_cost_tip.text = self.t('= {n} Skystone', n=number(cost))
+
+    def normalize_flags(self, event=None):
+        limit = self.purchase_limit()
+        if limit is not None:
+            self.max_flags.set(str(limit * FLAGS_PER_PURCHASE))
+        return limit
 
     def show_hint(self):
         self.log_view.clear()
@@ -611,6 +661,7 @@ class App:
         else:
             self.hotkey_btn.configure(text=hotkey_text(self.stop_hotkey))
         self.show_title()
+        self.update_flag_cost()
         self.emu.show_window_status()
         for hint in self._hints:
             hint.refresh()
@@ -759,12 +810,15 @@ class App:
             button.configure(state=enabled)
         battle_ready = not busy and self.mode.get() == 'battle'
         slot_state = 'normal' if battle_ready else 'disabled'
+        self.losses_entry.configure(state=slot_state)
+        self.losses_label.state(['!disabled' if battle_ready else 'disabled'])
         for check in self.slot_checks:
             check.configure(state=slot_state)
         self.slot_label.state(['!disabled' if battle_ready else 'disabled'])
         buy_ready = self.buy.get() and not busy
         self.purchase_field.configure(state='normal' if buy_ready else 'disabled')
-        self.purchase_label.state(['!disabled' if buy_ready else 'disabled'])
+        for label in (self.purchase_label, self.flag_cost):
+            label.state(['!disabled' if buy_ready else 'disabled'])
         self.emu.update_device_box()
         for hint in self._hints:
             hint.refresh()
@@ -779,6 +833,7 @@ class App:
             self.start_button.pack(fill='x')
 
     def settings_dict(self):
+        limit = self.purchase_limit()
         slots = [i for i, var in enumerate(self.slot_vars) if var.get()]
         return {
             'source': self.source.get(),
@@ -787,7 +842,7 @@ class App:
             'battles': self.battles.get(),
             'minutes': self.minutes.get(),
             'losses': self.losses.get(),
-            'max_purchases': self.max_purchases.get(),
+            'max_purchases': '' if limit is None else str(limit),
             'quick': self.quick.get(),
             'buy': self.buy.get(),
             'sound': self.sound,
@@ -808,14 +863,21 @@ class App:
         if getattr(self.root, 'blocked', None):
             self.set_status('Another tool is running.')
             return
+        purchases = self.normalize_flags()
         mode = self.mode.get()
         slots = tuple(i for i, var in enumerate(self.slot_vars) if var.get())
         if mode == 'battle' and not slots:
             self.set_status('Select at least one opponent slot.')
             return
+
+        def limit(var, scale=1):
+            value = var.get()
+            return int(value) * scale if value else None
+
         try:
-            options = Options(int(self.battles.get()), int(self.minutes.get()) * 60, int(self.losses.get()),
-                              self.quick.get(), self.buy.get(), int(self.max_purchases.get()),
+            options = Options(limit(self.battles), limit(self.minutes, 60),
+                              limit(self.losses) if mode == 'battle' else None,
+                              self.quick.get(), self.buy.get(), purchases,
                               mode=mode, allowed_slots=slots if mode == 'battle' else ALL_SLOTS)
         except ValueError:
             self.set_status('Enter valid limits.')

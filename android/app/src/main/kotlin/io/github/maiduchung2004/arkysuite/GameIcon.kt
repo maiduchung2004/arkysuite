@@ -9,6 +9,7 @@ enum class GameIcon(@param:DrawableRes private vararg val pictures: Int) {
     FRIENDSHIP(R.drawable.ic_item_friendship_32, R.drawable.ic_item_friendship_40, R.drawable.ic_item_friendship_48, R.drawable.ic_item_friendship_60, R.drawable.ic_item_friendship_72),
     SKYSTONE(R.drawable.ic_item_skystone_32, R.drawable.ic_item_skystone_40, R.drawable.ic_item_skystone_48, R.drawable.ic_item_skystone_60, R.drawable.ic_item_skystone_72),
     GOLD(R.drawable.ic_item_gold_32, R.drawable.ic_item_gold_40, R.drawable.ic_item_gold_48, R.drawable.ic_item_gold_60, R.drawable.ic_item_gold_72),
+    STAMINA(R.drawable.ic_item_stamina_32, R.drawable.ic_item_stamina_40, R.drawable.ic_item_stamina_48, R.drawable.ic_item_stamina_60, R.drawable.ic_item_stamina_72),
     LEIF(R.drawable.ic_item_leif_32, R.drawable.ic_item_leif_40, R.drawable.ic_item_leif_48, R.drawable.ic_item_leif_60, R.drawable.ic_item_leif_72);
 
     @DrawableRes

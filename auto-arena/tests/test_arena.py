@@ -23,6 +23,15 @@ class ArenaRunTest(unittest.TestCase):
         self.assertEqual(self.frame('npc_list', 'select_npc'), Action('select_npc', POINT))
         self.assertEqual(self.frame('npc_selected', 'challenge'), Action('challenge', POINT))
 
+    def test_npc_ignores_loss_limit_with_no_time_or_battle_cap(self):
+        self.run = ArenaRun(Options(None, None, max_losses=1), 0)
+        self.team()
+        self.frame('npc_team_ready', 'start')
+        self.frame('battle_auto_off', 'auto')
+        self.frame('defeat', 'confirm_result')
+        self.assertEqual(self.run.losses, 1)
+        self.assertEqual(self.frame('npc_list', 'select_npc'), Action('select_npc', POINT))
+
     def test_normal_battle_auto_is_one_shot_and_win_counts_once(self):
         self.team()
         self.assertEqual(self.frame('npc_team_ready', 'start'), Action('start', POINT))
@@ -64,6 +73,21 @@ class ArenaRunTest(unittest.TestCase):
         self.assertEqual(self.run.purchases, 1)
         self.assertIsNone(self.frame('purchase_flags', 'buy_flags', price=30, skystone=70))
         self.assertEqual(self.run.stop_reason, 'OUT_OF_FLAGS')
+
+    def test_blank_purchase_limit_still_checks_opt_in_and_balance(self):
+        for enabled, cap, balance in ((False, None, 100), (True, 0, 100), (True, None, 29), (True, None, 100)):
+            self.run = ArenaRun(Options(2, 120, buy_flag_skystone=enabled, max_flag_skystone=cap), self.now)
+            self.team()
+            self.frame('npc_team_ready', 'start')
+            action = self.frame('purchase_flags', 'buy_flags', price=30, skystone=balance)
+            if enabled and cap is None and balance >= 30:
+                self.assertEqual(action, Action('buy_flags', POINT))
+                self.frame('npc_team_ready', 'start', flags=5, skystone=70)
+                self.assertEqual(self.frame('purchase_flags', 'buy_flags', price=30, skystone=70),
+                                 Action('buy_flags', POINT))
+            else:
+                self.assertIsNone(action)
+                self.assertEqual(self.run.stop_reason, 'OUT_OF_FLAGS')
 
     def test_purchase_fails_closed_on_wrong_currency_or_unproven_balance(self):
         for buttons, reason in (((), 'UNVERIFIED_CURRENCY'), (('buy_flags',), 'PURCHASE_UNPROVEN')):
@@ -237,6 +261,20 @@ class BattleModeTest(unittest.TestCase):
         self.assertEqual(run.purchases, 1)
         self.assertEqual(self.step(run, 'quick_victory', 'confirm_result'), Action('confirm_result', POINT))
         self.assertTrue(run.activity)
+
+    def test_optional_battle_loss_limit(self):
+        for limit in (1, None):
+            run = ArenaRun(Options(None, None, limit, mode='battle'), self.now)
+            self.step(run, 'opponents', 'slot_0')
+            self.step(run, 'opponents_selected', 'slot_0', 'challenge', selected_slot=0)
+            self.step(run, 'battle_team_ready', 'start')
+            self.step(run, 'battle_auto_off', 'auto')
+            self.step(run, 'defeat', 'confirm_result')
+            action = self.step(run, 'opponents', 'slot_1')
+            if limit:
+                self.assertEqual(run.stop_reason, 'LOSS_LIMIT')
+            else:
+                self.assertEqual(action, Action('slot_1', POINT))
 
     def test_options_validation(self):
         for kwargs in ({'mode': 'invalid'}, {'allowed_slots': ()}, {'allowed_slots': (3,)}, {'allowed_slots': (0, 0)}):

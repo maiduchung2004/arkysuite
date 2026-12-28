@@ -897,10 +897,15 @@ class Tip:
     def __init__(self, widget, text, wrap=0, left=False, tag=None):
         self.widget, self.text, self.win, self.job = widget, text, None, None
         self.wrap, self.left, self.tag = wrap, left, tag
-        bind = (lambda seq, func, add: widget.tag_bind(tag, seq, func, add)) if tag else widget.bind
-        bind('<Enter>', lambda e: self._later(), '+')
-        bind('<Leave>', lambda e: self._hide(), '+')
-        bind('<ButtonPress>', lambda e: self._hide(), '+')
+        if tag:
+            widget.tag_bind(tag, '<Enter>', lambda e: self._later(), '+')
+            widget.tag_bind(tag, '<Leave>', lambda e: self._hide(), '+')
+            widget.tag_bind(tag, '<ButtonPress>', lambda e: self._hide(), '+')
+        else:
+            for target in getattr(widget, 'tip_widgets', (widget,)):
+                target.bind('<Enter>', lambda e: self._later(), '+')
+                target.bind('<Leave>', lambda e: self._hide(), '+')
+                target.bind('<ButtonPress>', lambda e: self._hide(), '+')
         widget.bind('<Destroy>', lambda e: e.widget is widget and self._hide(), add='+')
 
     def _later(self):
@@ -1154,3 +1159,77 @@ class Placeholder:
             return
         self.hint.configure(style='HintOff.TLabel' if self.entry.instate(['disabled']) else 'Hint.TLabel')
         self.hint.place(relx=1.0, x=-4 - self.edge, y=self.edge, relheight=1.0, height=-2 * self.edge, anchor='ne')
+
+
+class EstimateLabel(ttk.Frame):
+    """Icon + compact number beside a limit input, raising leading '≈' to the digit midline on Segoe UI."""
+
+    def __init__(self, parent, skin, text_style='Card.TLabel', image='', gap=4):
+        super().__init__(parent, style='CardInner.TFrame')
+        self._text = ''
+        self._image = ''
+        self._gap = skin.px(gap)
+        self._shift = skin.px(2)
+        body_font = tkfont.Font(root=self.winfo_toplevel(), font=skin.font(FONT_BODY))
+        self._approx_w = body_font.measure('≈')
+        self._value = ttk.Label(self, style=text_style)
+        self._approx_box = ttk.Frame(self, style='CardInner.TFrame', width=self._approx_w, height=1)
+        self._approx_box.pack_propagate(False)
+        self._approx = ttk.Label(self._approx_box, style=text_style, text='≈')
+        self._approx.place(relx=0.5, y=-self._shift, anchor='n')
+        self._icon = ttk.Label(self, style=text_style)
+        if image:
+            self.configure(image=image)
+
+    def _layout(self):
+        for w in (self._value, self._approx_box, self._icon):
+            w.pack_forget()
+        has_approx = self._text.startswith('≈')
+        body = self._text[1:] if has_approx else self._text
+        if body:
+            self._value.configure(text=body)
+            self._value.pack(side='right')
+        if has_approx:
+            self._approx_box.pack(side='right', fill='y')
+        if self._image:
+            self._icon.configure(image=self._image)
+            self._icon.pack(side='right', padx=(0, self._gap if self._text else 0))
+
+    def configure(self, cnf=None, **kw):
+        opts = dict(cnf or {}, **kw)
+        changed = False
+        if 'text' in opts:
+            self._text = '' if opts['text'] is None else str(opts.pop('text'))
+            changed = True
+        if 'image' in opts:
+            self._image = opts.pop('image') or ''
+            changed = True
+        opts.pop('compound', None)
+        if opts:
+            super().configure(**opts)
+        if changed:
+            self._layout()
+
+    config = configure
+
+    def cget(self, key):
+        if key == 'text':
+            return self._text
+        if key == 'image':
+            return self._image
+        if key == 'compound':
+            return 'left'
+        return super().cget(key)
+
+    __getitem__ = cget
+
+    def state(self, statespec=None):
+        res = super().state(statespec)
+        if statespec is not None:
+            for w in (self._icon, self._approx, self._value):
+                w.state(statespec)
+        return res
+
+    @property
+    def tip_widgets(self):
+        return (self, self._icon, self._approx_box, self._approx, self._value)

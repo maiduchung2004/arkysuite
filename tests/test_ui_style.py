@@ -306,6 +306,25 @@ class UiStyleTest(unittest.TestCase):
             with self.subTest(theme=theme):
                 self.assertEqual(got, [(NO_DATA, c['muted']), ('0', c['fg']), (NO_DATA, c['muted'])])
 
+    def test_estimate_label_raises_approx_without_growing_row(self):
+        root = self.open('dark')
+        est = ui_style.EstimateLabel(self.card, self.skin, text_style='Card.TLabel')
+        est.pack()
+        est.configure(text='≈80M')
+        root.update()
+        self.assertEqual(est.cget('text'), '≈80M')
+        self.assertEqual(est['compound'], 'left')
+        self.assertTrue(est._approx_box.winfo_manager())
+        self.assertEqual(est._approx.winfo_y(), -self.skin.px(2))
+        self.assertEqual(est.winfo_reqheight(), est._value.winfo_reqheight())
+        est.configure(text='1M')
+        root.update()
+        self.assertFalse(est._approx_box.winfo_manager())
+        est.state(['disabled'])
+        for widget in (est._icon, est._approx, est._value):
+            self.assertTrue(widget.instate(['disabled']))
+        ui_style.Tip(est, '= 80')
+
 
 if __name__ == '__main__':
     unittest.main()

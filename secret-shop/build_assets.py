@@ -72,8 +72,8 @@ def crop(img, x0, y0, x1, y1):
 
 UI_ICONS = {'covenant': 'covenant_bookmark.png', 'mystic': 'mystic_medal.png', 'friendship': 'friendship_point.png',
             'skystone': 'skystone.png', 'gold': 'gold.png'}
-ARB_UI_ICONS = {'leif': 'leif.png'}
 ARB_ASSETS = os.path.join(os.path.dirname(ROOT), 'auto-repeat-battle', 'assets')
+ARB_UI_ICONS = {'leif': 'leif.png', 'stamina': os.path.join(ARB_ASSETS, 'stamina.png')}
 UI_SIZES = (16, 20, 24, 32, 40, 48)
 PHONE_SIZES = (32, 40, 48, 60, 72)
 PHONE_ICONS = os.path.join(os.path.dirname(ROOT), 'android', 'app', 'src', 'main', 'res', 'drawable-nodpi')

@@ -1191,22 +1191,14 @@ class MainActivity : AppCompatActivity() {
         }
         val refreshRow = Ui.row(this)
         refreshRow.addView(Ui.body(this, getString(R.string.lim_max_refreshes)), Ui.weight())
-        val estimate = Ui.note(this, "").apply {
-            AppCompatResources.getDrawable(this@MainActivity, GameIcon.SKYSTONE.res(this@MainActivity, 18f))?.let { icon ->
-                val height = Ui.dp(this@MainActivity, 18f)
-                val width = (height.toFloat() * icon.intrinsicWidth / icon.intrinsicHeight).roundToInt()
-                icon.setBounds(0, 0, width, height)
-                setCompoundDrawablesRelative(icon, null, null, null)
-            }
-            compoundDrawablePadding = Ui.dp(this@MainActivity, 4f)
-        }
+        val estimate = itemEstimate(GameIcon.SKYSTONE)
         refreshRow.addView(estimate)
         refreshRow.addView(refreshes, LinearLayout.LayoutParams(fieldW, ViewGroup.LayoutParams.WRAP_CONTENT)
             .apply { marginStart = Ui.dp(this@MainActivity, 8f) })
         limits.addView(refreshRow, Ui.matchWrap())
         fun showEstimate() {
             val cost = readRefresh()?.takeIf { it > 0 || retainedBudget() > 0 }?.let { it.toLong() * REFRESH_COST }
-            updateSkyEquiv(estimate, cost)
+            updateEstimate(estimate, cost, R.string.sky_equiv)
         }
         refreshes.doAfterTextChanged { showEstimate() }
         showEstimate()
@@ -1270,14 +1262,23 @@ class MainActivity : AppCompatActivity() {
         val limits = topicCard(R.string.sec_limits) {
             Screens.helpDialog(this, R.string.sec_limits, R.string.msg_battle_limits_help)
         }
-        val leifRow = labeledField(getString(R.string.lbl_battle_max_leif), maxLeifField, battleW)
+        val leifLabel = TextUtils.concat(getString(R.string.lbl_battle_max_leif),
+            Ui.iconText(this, GameIcon.LEIF, "", leadDp = 4f, gapDp = 0f))
+        val stamina = itemEstimate(GameIcon.STAMINA)
+        val leifRow = labeledField(leifLabel, maxLeifField, battleW, stamina)
+        fun showStamina() {
+            val leif = parseCount(maxLeifField)?.takeIf { maxLeifField.text.isNotBlank() }
+            updateEstimate(stamina, leif?.let { it * 80L }, R.string.stamina_equiv)
+        }
+        maxLeifField.doAfterTextChanged { showStamina() }
+        showStamina()
         fun enableMaxLeif(on: Boolean) {
             enableLimitField(maxLeifField, on)
             Ui.dim(on, leifRow)
             if (!on) markField(maxLeifField, null)
         }
         enableMaxLeif(bs.buyLeif)
-        limits.addView(checkBox(Ui.iconText(this, GameIcon.LEIF, getString(R.string.opt_battle_buy_leif)), bs.buyLeif) { on ->
+        limits.addView(checkBox(getString(R.string.opt_battle_buy_leif), bs.buyLeif) { on ->
             enableMaxLeif(on)
             saveBattleChange { it.copy(buyLeif = on) }
         }.apply { contentDescription = getString(R.string.opt_battle_buy_leif) })
@@ -1930,10 +1931,13 @@ class MainActivity : AppCompatActivity() {
         e.minHeight = Ui.dp(this, 48f)
     }
 
-    private fun labeledField(label: String, field: View, width: Int): LinearLayout =
+    private fun labeledField(label: CharSequence, field: View, width: Int, estimate: TextView? = null): LinearLayout =
         Ui.row(this).apply {
             addView(Ui.body(context, label), Ui.weight())
-            addView(field, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT))
+            if (estimate != null) addView(estimate)
+            addView(field, LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                if (estimate != null) marginStart = Ui.dp(context, 8f)
+            })
         }
 
     private fun fitWidth(longest: String, vararg fields: EditText): Int = fields.maxOf { f ->
@@ -1942,12 +1946,22 @@ class MainActivity : AppCompatActivity() {
         ceil(text + p.measureText("0")).toInt() + f.paddingLeft + f.paddingRight
     }
 
-    private fun updateSkyEquiv(view: TextView, cost: Long?) {
-        view.visibility = if (cost != null) View.VISIBLE else View.GONE
-        if (cost == null) return
-        val (text, rounded) = NumFmt.compactNumber(cost)
+    private fun itemEstimate(item: GameIcon): TextView = Ui.note(this, "").apply {
+        AppCompatResources.getDrawable(this@MainActivity, item.res(this@MainActivity, 18f))?.let { icon ->
+            val height = Ui.dp(this@MainActivity, 18f)
+            val width = (height.toFloat() * icon.intrinsicWidth / icon.intrinsicHeight).roundToInt()
+            icon.setBounds(0, 0, width, height)
+            setCompoundDrawablesRelative(icon, null, null, null)
+        }
+        compoundDrawablePadding = Ui.dp(this@MainActivity, 4f)
+    }
+
+    private fun updateEstimate(view: TextView, amount: Long?, description: Int) {
+        view.visibility = if (amount != null) View.VISIBLE else View.GONE
+        if (amount == null) return
+        val (text, rounded) = NumFmt.compactNumber(amount)
         view.text = if (rounded) getString(R.string.refresh_input_rounded, text) else text
-        val exact = getString(R.string.sky_equiv, NumFmt.number(cost))
+        val exact = getString(description, NumFmt.number(amount))
         view.contentDescription = exact
         view.tooltipText = exact
     }

@@ -5,7 +5,9 @@ Auto Arena is in development. This PC phase supports **NPC Challenge** and **Bat
 - **NPC Challenge:** runs the NPC Challenge tab and enables Auto on battle entry.
 - **Battle:** picks from your selected opponent slots (1 to 3, top to bottom), skips lost opponents, resets after a win, and uses Refresh only when it is verified Free.
 
-Enable **Quick Battle** to use Quick Match when offered. Flag purchases with Skystone are off by default and require a purchase limit.
+Leave a battle or time limit blank for no limit. **Stop after losing (battles)** counts consecutive losses in Battle only. Leave it blank to disable it.
+
+Enable **Quick Battle** to use Quick Match when offered. Flag purchases with Skystone are off by default. Each pack of 5 flags costs 30 Skystone. **Max flags** defaults to 5. The cost beside the field updates as you type. Leaving the field or pressing **Start** rounds the limit down to a multiple of 5 (12 becomes 10 for 60 Skystone). Set it to 0 to prevent purchases. **Enabling purchases with a blank limit can spend all your Skystone.**
 
 Press **Esc** or **Stop** to stop a run. The Log and History tabs show the outcome.
 
