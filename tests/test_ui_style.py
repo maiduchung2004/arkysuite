@@ -308,7 +308,8 @@ class UiStyleTest(unittest.TestCase):
 
     def test_estimate_label_raises_approx_without_growing_row(self):
         root = self.open('dark')
-        est = ui_style.EstimateLabel(self.card, self.skin, text_style='Card.TLabel')
+        img = tk.PhotoImage(master=root, width=10, height=16)
+        est = ui_style.EstimateLabel(self.card, self.skin, text_style='Card.TLabel', image=img)
         est.pack()
         est.configure(text='≈80M')
         root.update()
@@ -316,10 +317,15 @@ class UiStyleTest(unittest.TestCase):
         self.assertEqual(est['compound'], 'left')
         self.assertTrue(est._approx_box.winfo_manager())
         self.assertEqual(est._approx.winfo_y(), -self.skin.px(2))
-        self.assertEqual(est.winfo_reqheight(), est._value.winfo_reqheight())
+        self.assertEqual(est.winfo_reqheight(), max(est._value.winfo_reqheight(), est._icon.winfo_reqheight()))
+        self.assertEqual(est._icon.winfo_width(), img.width())
+        self.assertEqual(est._approx_box.winfo_x() - (est._icon.winfo_x() + est._icon.winfo_width()),
+                         self.skin.px(4))
         est.configure(text='1M')
         root.update()
         self.assertFalse(est._approx_box.winfo_manager())
+        self.assertEqual(est._value.winfo_x() - (est._icon.winfo_x() + est._icon.winfo_width()),
+                         self.skin.px(4))
         est.state(['disabled'])
         for widget in (est._icon, est._approx, est._value):
             self.assertTrue(widget.instate(['disabled']))

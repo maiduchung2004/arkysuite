@@ -1172,12 +1172,12 @@ class EstimateLabel(ttk.Frame):
         self._shift = skin.px(2)
         body_font = tkfont.Font(root=self.winfo_toplevel(), font=skin.font(FONT_BODY))
         self._approx_w = body_font.measure('≈')
-        self._value = ttk.Label(self, style=text_style)
+        self._value = ttk.Label(self, style=text_style, borderwidth=0, padding=0)
         self._approx_box = ttk.Frame(self, style='CardInner.TFrame', width=self._approx_w, height=1)
         self._approx_box.pack_propagate(False)
-        self._approx = ttk.Label(self._approx_box, style=text_style, text='≈')
+        self._approx = ttk.Label(self._approx_box, style=text_style, text='≈', borderwidth=0, padding=0)
         self._approx.place(relx=0.5, y=-self._shift, anchor='n')
-        self._icon = ttk.Label(self, style=text_style)
+        self._icon = ttk.Label(self, style=text_style, borderwidth=0, padding=0)
         if image:
             self.configure(image=image)
 
