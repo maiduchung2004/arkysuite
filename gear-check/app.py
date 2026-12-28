@@ -56,6 +56,7 @@ ADVICE = {score.KEEP: 'ok', score.MAYBE: 'warn', score.STOP: 'bad'}
 VERDICT = {'great': 'ok', 'good': 'fg', 'weak': 'bad'}
 EMPTY_ITEM = {'level': 85, 'rarity': 'Epic', 'enhance': 0, 'slot': None, 'set': None, 'main': None, 'mod': None,
               'subs': [{'stat': None, 'value': None}] * ROWS}
+PICKER_ICON_SIZE = 18
 SET_GRID_ORDER = (
     'Attack', 'Defense',
     'Health', 'Speed',
@@ -456,6 +457,7 @@ class _IconPicker:
         self._value = self.values[0] if self.values else unset_value
         self._img = None
         self._style = 'Unset.Picker.TButton'
+        self._icon_spacer = tk.PhotoImage(master=parent, width=1, height=app_ref.skin.px(PICKER_ICON_SIZE))
         self.popup = None
         self._popup_items = []
         self.button = ttk.Button(parent, style=self._style, compound='left', command=self.toggle_popup)
@@ -476,9 +478,9 @@ class _IconPicker:
         img = self.icon_fn(self._value)
         self._img = img
         if img is not None:
-            self.button.configure(image=img, text=' ' + self._value)
+            self.button.configure(image=img, text=' ' + self._value, compound='left')
         else:
-            self.button.configure(image='', text=self._value)
+            self.button.configure(image=self._icon_spacer, text=self._value, compound='center')
 
     def configure(self, **kw):
         if 'style' in kw:
@@ -1350,7 +1352,7 @@ class App:
     def _get_set_icon(self, gear_set):
         if not gear_set or gear_set not in score.SETS:
             return None
-        size = self.skin.px(18)
+        size = self.skin.px(PICKER_ICON_SIZE)
         key = (gear_set, size)
         if key in self._set_icons:
             return self._set_icons[key]
@@ -1376,7 +1378,7 @@ class App:
         if not slot_key or slot_key not in score.SLOTS:
             return None
         theme = self.cfg.get('theme', 'dark')
-        size = self.skin.px(18)
+        size = self.skin.px(PICKER_ICON_SIZE)
         cache_key = (slot_key, theme, size)
         if cache_key in self._slot_icons:
             return self._slot_icons[cache_key]

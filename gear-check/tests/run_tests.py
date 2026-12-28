@@ -1584,6 +1584,15 @@ class Interface(unittest.TestCase):
         self.assertIsNone(a.slot_box.cget('image'))
         self.assertIn('≥50% Keep', a.legend_lbls[0].cget('text'))
 
+    def test_slot_and_set_picker_height_stays_constant(self):
+        for picker, value in ((self.a.slot_box, 'Weapon'), (self.a.set_box, 'Attack')):
+            with self.subTest(value=value):
+                empty_height = picker.button.winfo_reqheight()
+                picker.set(value)
+                self.root.update_idletasks()
+                self.assertIsNotNone(picker.cget('image'))
+                self.assertEqual(picker.button.winfo_reqheight(), empty_height)
+
     def test_slot_and_set_icon_pickers(self):
         a = self.a
         slots_dir = os.path.join(os.path.dirname(app.__file__), 'assets', 'slots')
