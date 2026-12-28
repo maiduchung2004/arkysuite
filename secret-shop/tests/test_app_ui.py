@@ -56,8 +56,9 @@ def emulator_freeze_check():
         return [('150 %, Giả lập, đổi en -> vi: không đứng giao diện, dòng Game đổi chữ',
                  a.emu.win_label.cget('width') == 1 and text == '● Chưa kết nối được qua ADB', text)]
     finally:
+        # Cancel timers without deleting callbacks owned by child widgets.
         for job in a.root.tk.call('after', 'info'):
-            a.root.after_cancel(job)
+            a.root.tk.call('after', 'cancel', job)
         a.root.tk.call('tk', 'scaling', scaling)
         a.on_close()
 

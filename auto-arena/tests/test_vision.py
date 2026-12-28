@@ -24,11 +24,15 @@ SCREEN_BY_CAPTURE = {
     'opponents_after_loss': 'opponents',
     'opponents_refresh_cooldown': 'opponents',
     'opponents_retry_selected': 'opponents_retry',
+    'opponents_streak_selected_free': 'opponents_selected',
+    'popup_promotion_reward': 'promotion_reward',
     'popup_purchase_flags_skystone': 'purchase_flags',
+    'popup_purchase_quick_match_skystone': 'purchase_quick_match',
     'popup_refresh_free': 'popup_refresh_free',
     'popup_refresh_paid': 'popup_refresh_paid',
     'popup_unassigned_hero': 'unassigned_hero',
     'quick_battle_victory': 'quick_victory',
+    'rank_up': 'rank_up',
     'team_ready_normal': 'battle_team_ready',
     'team_ready_quick': 'battle_team_quick',
     'victory': 'victory',
@@ -62,6 +66,7 @@ class ArenaVisionTest(unittest.TestCase):
             'opponents_after_loss': {*slots, 'refresh_free'},
             'opponents_refresh_cooldown': set(slots),
             'opponents_retry_selected': {*slots, 'refresh_free'},
+            'opponents_streak_selected_free': {*slots, 'challenge', 'refresh_free'},
             'popup_refresh_free': {'confirm_refresh'},
             'popup_refresh_paid': set(),
             'team_ready_normal': {'start', 'quick_toggle'},
@@ -70,7 +75,10 @@ class ArenaVisionTest(unittest.TestCase):
             'victory': {'confirm_result'},
             'quick_battle_victory': {'confirm_result'},
             'defeat': {'confirm_result'},
+            'rank_up': {'confirm_rank_up'},
+            'popup_promotion_reward': {'close_promotion'},
             'popup_purchase_flags_skystone': {'buy_flags'},
+            'popup_purchase_quick_match_skystone': {'cancel_quick_match'},
         }
         for capture, actions in captures.items():
             paths = sorted(CALIB.glob(f'{capture}_*.png'))
@@ -86,6 +94,7 @@ class ArenaVisionTest(unittest.TestCase):
             'opponents_after_loss': (frozenset({2}), None),
             'opponents_refresh_cooldown': (frozenset(), None),
             'opponents_retry_selected': (frozenset({2}), 2),
+            'opponents_streak_selected_free': (frozenset(), 2),
         }
         for capture, state in expected.items():
             paths = sorted(CALIB.glob(f'{capture}_*.png'))

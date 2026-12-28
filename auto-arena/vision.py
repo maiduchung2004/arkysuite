@@ -23,6 +23,8 @@ MARKERS = {
     'connection_retry': ('connection_error_retry', (430, 313, 530, 365), 1),
     'unassigned_hero': ('popup_unassigned_hero', (390, 130, 565, 152), 1),
     'purchase_flags': ('popup_purchase_flags_skystone', (394, 106, 566, 130), 1),
+    'purchase_quick_match': ('popup_purchase_quick_match_skystone', (330, 104, 630, 130), 1),
+    'cancel_quick_match': ('popup_purchase_quick_match_skystone', (320, 371, 402, 394), 1),
     'skystone': ('popup_purchase_flags_skystone', (518, 238, 565, 305), 1),
     'flag_price': ('popup_purchase_flags_skystone', (527, 290, 550, 307), 1),
     'buy': ('popup_purchase_flags_skystone', (529, 394, 588, 433), 1),
@@ -43,7 +45,7 @@ MARKERS = {
     'hud_skystone': ('npc_team_ready_normal', (645, 15, 659, 36), 2),
     'quick_toggle_off': ('npc_team_ready_normal', (703, 478, 730, 514), 2),
     'quick_toggle_on': ('npc_team_ready_quick', (703, 478, 730, 514), 2),
-    'opponents_list': ('opponents_1hero_free', (225, 72, 355, 102), 0),
+    'opponents_list': ('opponents_1hero_free', (385, 434, 578, 466), 1),
     'refresh_free': ('opponents_1hero_free', (645, 76, 715, 98), 2),
     'opponents_retry': ('opponents_retry_selected', (422, 480, 538, 515), 1),
     'popup_refresh': ('popup_refresh_free', (430, 145, 530, 180), 1),
@@ -51,6 +53,10 @@ MARKERS = {
     'refresh_confirm': ('popup_refresh_free', (566, 360, 642, 388), 1),
     'battle_streak': ('team_ready_normal', (125, 480, 305, 498), 0),
     'battle_quick_off': ('team_ready_normal', (703, 478, 730, 514), 2),
+    'rank_up_line': ('rank_up', (458, 308, 502, 326), 1),
+    'rank_up_confirm': ('rank_up', (420, 472, 540, 512), 1),
+    'promotion_rewards': ('popup_promotion_reward', (370, 120, 590, 156), 1),
+    'promotion_close': ('popup_promotion_reward', (435, 376, 525, 424), 1),
 }
 
 SLOT_TOP = 128
@@ -63,6 +69,7 @@ SELECTED_GOLD_THRESHOLD = 45.0
 
 TARGETS = {
     'connection_lost': {'connection_retry': 'connection_retry'},
+    'purchase_quick_match': {'cancel_quick_match': 'cancel_quick_match'},
     'npc_list': {'select_npc': 'npc_first'},
     'npc_selected': {'challenge': 'npc_challenge'},
     'npc_team_ready': {'start': 'npc_start'},
@@ -73,11 +80,13 @@ TARGETS = {
     'victory': {'confirm_result': 'battle_confirm'},
     'defeat': {'confirm_result': 'battle_confirm'},
     'quick_victory': {'confirm_result': 'quick_confirm'},
+    'rank_up': {'confirm_rank_up': 'rank_up_confirm'},
+    'promotion_reward': {'close_promotion': 'promotion_close'},
 }
 
 TEAM_SCREENS = ('npc_team_ready', 'npc_team_quick', 'battle_team_ready', 'battle_team_quick')
 OPPONENT_SCREENS = ('opponents', 'opponents_selected', 'opponents_retry')
-COVERED_ANCHORS = ('npc_list', 'opponents_list', 'npc_reward', 'battle_streak', 'arena_vs')
+COVERED_ANCHORS = ('npc_list', 'opponents_list', 'npc_reward', 'battle_streak', 'arena_vs', 'rank_up_line')
 
 
 def read_image(path):
@@ -99,8 +108,11 @@ class ArenaVision(VisionMixin):
         self.numbers = load_number_reader()
 
     def observations(self, raw):
+        return self._scan(raw)[2]
+
+    def _scan(self, raw):
         if raw is None or raw.shape[0] < BASE_H or raw.shape[1] < BASE_W:
-            return {}
+            return None, None, {}
         frame = to_base(raw)
         offsets = layout(frame)
         matches = {}
@@ -110,13 +122,13 @@ class ArenaVision(VisionMixin):
             if name == 'hud_skystone':
                 region = 420, 8, frame.shape[1] - 105, 44
             matches[name] = self._locate(frame, name, region)
-        return matches
+        return frame, offsets, matches
 
     def is_screen(self, raw):
         return self.inspect(raw).screen
 
     def inspect(self, raw):
-        marks = self.observations(raw)
+        frame, offsets, marks = self._scan(raw)
         screen = self._screen(marks)
         targets = {}
         for action, name in TARGETS.get(screen, {}).items():
@@ -133,8 +145,7 @@ class ArenaVision(VisionMixin):
             x, y, w, h = marks['refresh_confirm'][2]
             targets['confirm_refresh'] = x + w // 2, y + h // 2
         if screen in OPPONENT_SCREENS:
-            frame = to_base(raw)
-            _, dx_c, _ = layout(frame)
+            _, dx_c, _ = offsets
             for i in range(3):
                 targets[f'slot_{i}'] = SLOT_TAP_X + dx_c, SLOT_TOP + SLOT_HEIGHT // 2 + SLOT_STRIDE * i
             if screen == 'opponents_selected' and self._visible(marks, 'npc_challenge'):
@@ -152,7 +163,6 @@ class ArenaVision(VisionMixin):
             price = SKYSTONE_PER_PURCHASE
         if screen not in ('purchase_flags', *TEAM_SCREENS):
             return Observation(screen, targets)
-        frame = to_base(raw)
         return Observation(screen, targets, self._flag_balance(frame, marks), self._skystone_balance(frame, marks), price)
 
     def _opponent_slots(self, frame, dx_c):
@@ -220,9 +230,13 @@ class ArenaVision(VisionMixin):
                 return name
         if visible('popup_refresh'):
             return 'popup_refresh_free' if visible('refresh_free_pill') else 'popup_refresh_paid'
-        for name in ('purchase_flags', 'quick_victory', 'victory', 'defeat'):
+        for name in ('purchase_flags', 'purchase_quick_match', 'quick_victory', 'victory', 'defeat'):
             if visible(name):
                 return name
+        if visible('promotion_rewards'):
+            return 'promotion_reward'
+        if visible('rank_up_line') and visible('rank_up_confirm'):
+            return 'rank_up'
         if visible('arena_vs') and visible('auto_off'):
             return 'battle_auto_off'
         if visible('npc_reward'):

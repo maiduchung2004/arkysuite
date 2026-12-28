@@ -78,6 +78,7 @@ TEXT = {
     'Time limit reached': 'Đã hết thời gian',
     'Loss limit reached': 'Đã đủ số trận thua liên tiếp',
     'Out of flags': 'Đã hết cờ',
+    'Out of Quick Match chances': 'Đã hết lượt Đánh nhanh',
     'No eligible opponent left (refresh is not free)': 'Không còn đối thủ phù hợp (làm mới không miễn phí)',
     'Could not verify the purchase': 'Chưa xác minh được giao dịch mua cờ',
     'The game screen could not be verified': 'Chưa xác minh được màn hình game',
@@ -87,8 +88,8 @@ TEXT = {
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}  Làm mới: {refreshes}',
     'NPC Challenge: runs the NPC Challenge tab.\nBattle: runs the Opponents tab, skips lost opponents, resets after a win, and only uses Free refresh.\nOpponent slots: choose which of the 3 Battle slots (top to bottom) to fight.':
         'Thử Thách NPC: chạy ở tab NPC Challenge.\nĐấu đối thủ: chạy ở tab Opponents, bỏ qua đối thủ đã thua, làm mới danh sách sau khi thắng và chỉ bấm Refresh khi miễn phí.\nÔ đối thủ: chọn các ô trong 3 đối thủ (từ trên xuống dưới) được phép đánh.',
-    'Quick Battle: switches to Quick Match when offered.\nBuy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.':
-        'Đánh nhanh: chuyển sang Quick Match khi có sẵn nút.\nMua cờ bằng Skystone: mặc định tắt. Mỗi 5 cờ giá 30 Skystone. Số cờ tối đa được làm tròn xuống bội số của 5. Để trống giới hạn có thể tiêu hết Skystone.',
+    'Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\nBuy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.':
+        'Đánh nhanh: dùng lượt Đánh nhanh có sẵn, rồi đánh thường đến khi đủ Số trận.\nMua cờ bằng Skystone: mặc định tắt. Mỗi 5 cờ giá 30 Skystone. Số cờ tối đa được làm tròn xuống bội số của 5. Để trống giới hạn có thể tiêu hết Skystone.',
 }
 
 REASONS = {
@@ -97,6 +98,7 @@ REASONS = {
     'TIME_LIMIT': 'Time limit reached',
     'LOSS_LIMIT': 'Loss limit reached',
     'OUT_OF_FLAGS': 'Out of flags',
+    'OUT_OF_QUICK_MATCH': 'Out of Quick Match chances',
     'NO_OPPONENT': 'No eligible opponent left (refresh is not free)',
     'PURCHASE_UNPROVEN': 'Could not verify the purchase',
 }

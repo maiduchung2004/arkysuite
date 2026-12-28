@@ -421,7 +421,7 @@ class FirstReleaseCardTests(unittest.TestCase):
         source = ast.unparse(app_method('__init__'))
         self.assertIn('self.emu = EmulatorSource(', source)
         self.assertIn('adb_cls=emu_window_class', source)
-        self.assertIn('self.emu.build_game_card(sec)', source)
+        self.assertIn('self.emu.build_game_card(sec, status_header=head)', source)
         self.assertIn('self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)', source)
         self.assertIn('self.advanced = CollapsibleSection(', source)
         self.assertIn('self.options_help_btn = self.help_button(', source)

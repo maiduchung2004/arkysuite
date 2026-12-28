@@ -66,6 +66,7 @@ class ArenaRun:
         self.screen = None
         self.battles = self.wins = self.losses = self.loss_streak = self.purchases = 0
         self.refreshes = 0
+        self.quick_enabled = options.quick_battle
         self.lost_slots = set()
         self.target_slot = None
         self.activity = False
@@ -131,10 +132,16 @@ class ArenaRun:
             return self._connection_retry(frame, now, previous_screen)
         if self.connection_seen is not None and now - self.connection_seen >= 15 and screen != 'covered':
             self.connection_since = self.connection_seen = self.connection_tap = None
+        if screen == 'purchase_quick_match' and self.pending not in ('quick_match', 'cancel_quick_match'):
+            return self.stop('UNEXPECTED_POPUP')
         if screen == 'popup_refresh_paid':
             return self.stop('NO_OPPONENT' if self.options.mode == 'battle' else 'UNEXPECTED_POPUP')
         if self.pending:
             return self._resolve(frame, now)
+        if screen == 'promotion_reward':
+            return self.send(frame, 'close_promotion', now)
+        if screen == 'rank_up':
+            return self.send(frame, 'confirm_rank_up', now)
         if screen in self.RESULTS:
             return self.stop('UNEXPECTED_RESULT')
         if screen in self.NPC_TEAM or screen in self.BATTLE_TEAM:
@@ -221,7 +228,7 @@ class ArenaRun:
                     self.sent_at = now
                     self.repeat_attempts += 1
                     return Action('confirm_refresh', point)
-        elif pending in ('challenge', 'quick_toggle', 'buy_flags'):
+        elif pending in ('challenge', 'quick_toggle', 'buy_flags', 'cancel_quick_match'):
             if screen in team_screens:
                 if pending == 'buy_flags':
                     balance, price = self.balance_before_buy
@@ -230,12 +237,15 @@ class ArenaRun:
                             return self.stop('PURCHASE_UNPROVEN')
                         return None
                     self.purchases += 1
-                if pending == 'quick_toggle' and screen.endswith('_quick') != self.options.quick_battle:
+                if pending == 'quick_toggle' and screen.endswith('_quick') != self.quick_enabled:
                     if elapsed >= 9:
                         return self.stop('QUICK_MODE_UNPROVEN')
                     return None
                 return self._start_battle(frame, now)
         elif pending in ('start', 'quick_match'):
+            if pending == 'quick_match' and screen == 'purchase_quick_match':
+                self.quick_enabled = False
+                return self.send(frame, 'cancel_quick_match', now)
             if screen == 'purchase_flags':
                 return self._buy_flags(frame, now)
             if pending == 'start' and screen == 'battle_auto_off':
@@ -255,7 +265,11 @@ class ArenaRun:
             if elapsed >= 600:
                 return self.stop('BATTLE_TIMEOUT')
             return None
-        elif pending == 'confirm_result':
+        elif pending in ('confirm_result', 'confirm_rank_up', 'close_promotion'):
+            if pending in ('confirm_result', 'confirm_rank_up') and screen == 'promotion_reward':
+                return self.send(frame, 'close_promotion', now)
+            if pending in ('confirm_result', 'close_promotion') and screen == 'rank_up':
+                return self.send(frame, 'confirm_rank_up', now)
             in_lobby = (screen in self.OPPONENTS) if self.options.mode == 'battle' else (screen == 'npc_list')
             if in_lobby:
                 self.pending = None
@@ -267,7 +281,7 @@ class ArenaRun:
                 return self.advance(frame, now)
         if screen == 'covered' and now - self.seen_at >= 15:
             return self.stop('COVERED_LIMIT')
-        if pending in ('challenge', 'confirm_result'):
+        if pending in ('challenge', 'cancel_quick_match', 'confirm_result', 'confirm_rank_up', 'close_promotion'):
             if screen == self.sent_screen and elapsed >= 3:
                 if self.repeat_attempts == 3:
                     return self.stop('NO_ANSWER')
@@ -284,7 +298,7 @@ class ArenaRun:
 
     def _start_battle(self, frame, now):
         quick = frame.screen.endswith('_quick')
-        if quick != self.options.quick_battle:
+        if quick != self.quick_enabled:
             if not quick and 'quick_toggle' not in frame.targets:
                 return self.send(frame, 'start', now)
             return self.send(frame, 'quick_toggle', now)

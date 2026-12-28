@@ -7,7 +7,7 @@ Auto Arena đang phát triển. Đợt PC này hỗ trợ **Thử Thách NPC** v
 
 Để trống số trận hoặc số phút nếu không muốn giới hạn. **Dừng sau khi thua (trận)** chỉ tính các trận thua liên tiếp trong chế độ Đấu đối thủ. Để trống để bỏ giới hạn này.
 
-Bật **Đánh nhanh** để dùng Quick Match khi có sẵn nút. Mua cờ bằng Skystone mặc định tắt. Mỗi gói 5 cờ giá 30 Skystone. **Cờ tối đa** mặc định là 5. Chi phí bên trái ô nhập cập nhật khi gõ. Khi rời ô hoặc bấm **Bắt đầu**, số cờ được làm tròn xuống bội số của 5 (nhập 12 thành 10 cờ, giá 60 Skystone). Nhập 0 để không mua. **Bật mua và để trống giới hạn có thể tiêu hết Skystone.**
+Bật **Đánh nhanh** để dùng các lượt Đánh nhanh có sẵn trước. Khi hết lượt, công cụ chuyển sang đánh thường cho đến khi đủ **Số trận** hoặc gặp điều kiện dừng khác. Mua cờ bằng Skystone mặc định tắt. Mỗi gói 5 cờ giá 30 Skystone. **Cờ tối đa** mặc định là 5. Chi phí bên trái ô nhập cập nhật khi gõ. Khi rời ô hoặc bấm **Bắt đầu**, số cờ được làm tròn xuống bội số của 5 (nhập 12 thành 10 cờ, giá 60 Skystone). Nhập 0 để không mua. **Bật mua và để trống giới hạn có thể tiêu hết Skystone.**
 
 Bấm **Esc** hoặc **Dừng** để dừng lượt chạy. Xem kết quả trong tab Nhật ký và Lịch sử.
 

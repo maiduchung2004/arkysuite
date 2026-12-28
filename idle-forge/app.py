@@ -35,7 +35,7 @@ from numfmt import NO_DATA, grouped
 from run_log import LogView
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE, INFO_GAP,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
-                      CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, attention, color_dropdown, dark_title_bar,
+                      CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, apply_settings_control_height, attention, color_dropdown, dark_title_bar,
                       flash_taskbar, info_button, on_screen, play_sound, show_help, show_value, slide_switch,
                       status_text, theme_transition)
 
@@ -163,8 +163,8 @@ class App:
             enable_adb_fn=lambda: enable_bluestacks_adb(),
             ask_fn=lambda title, msg: messagebox.askokcancel(title, msg, parent=self.root),
             err_fn=lambda title, msg: messagebox.showerror(title, msg, parent=self.root))
-        _, sec = self.section(left, 'sec_game')
-        self.emu.build_game_card(sec)
+        head, sec = self.section(left, 'sec_game')
+        self.emu.build_game_card(sec, status_header=head)
         self.source_var, self.win_label = self.emu.source_var, self.emu.win_label
         self.device_box, self.adb_var = self.emu.device_box, self.emu.adb_var
 
@@ -517,13 +517,14 @@ class App:
         s.theme_use('clam')
         self.skin.apply(c)
         apply_base_styles(s, c, FONT)
+        apply_settings_control_height(s, self.skin.px)
         s.configure('Muted.TLabel', foreground=c['muted'])
         font = self.skin.font
         s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=font(FONT_BODY + ('underline',)))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
-        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 2, 6, 3))
+        s.configure('TCombobox', background=c['bg'], foreground=c['fg'])
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],

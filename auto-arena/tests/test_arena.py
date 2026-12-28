@@ -191,6 +191,85 @@ class BattleModeTest(unittest.TestCase):
         self.assertIsNone(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'))
         self.assertEqual((run.battles, run.wins, run.stop_reason), (1, 1, 'BATTLE_LIMIT'))
 
+    def test_rank_up_confirms_and_respects_battle_limit(self):
+        run = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(0,)), self.now)
+        self.step(run, 'opponents', 'slot_0')
+        self.step(run, 'opponents_selected', 'slot_0', 'challenge', selected_slot=0)
+        self.step(run, 'battle_team_ready', 'start')
+        self.step(run, 'battle_auto_off', 'auto')
+        self.assertEqual(self.step(run, 'victory', 'confirm_result'), Action('confirm_result', POINT))
+        self.assertEqual(self.step(run, 'rank_up', 'confirm_rank_up'), Action('confirm_rank_up', POINT))
+        self.assertIsNone(self.step(run, 'rank_up', 'confirm_rank_up', seconds=1))
+        self.assertEqual(self.step(run, 'rank_up', 'confirm_rank_up', seconds=2), Action('confirm_rank_up', POINT))
+        self.assertIsNone(self.step(run, 'opponents', 'slot_0'))
+        self.assertEqual((run.battles, run.wins, run.stop_reason), (1, 1, 'BATTLE_LIMIT'))
+
+        standalone = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(0,)), self.now)
+        self.assertEqual(self.step(standalone, 'rank_up', 'confirm_rank_up'), Action('confirm_rank_up', POINT))
+        self.assertEqual(self.step(standalone, 'opponents', 'slot_0'), Action('slot_0', POINT))
+
+    def test_unexpected_quick_match_popup_stops_without_tap(self):
+        run = ArenaRun(Options(2, 120, quick_battle=True), self.now)
+        self.assertIsNone(self.step(run, 'purchase_quick_match', 'cancel_quick_match'))
+        self.assertEqual(run.stop_reason, 'UNEXPECTED_POPUP')
+
+    def test_quick_match_exhaustion_falls_back_and_counts_both_modes(self):
+        for mode in ('npc', 'battle'):
+            with self.subTest(mode=mode):
+                self.now = 0
+                run = ArenaRun(Options(3, 120, quick_battle=True, mode=mode, allowed_slots=(0,)), self.now)
+                lobby = 'npc_list' if mode == 'npc' else 'opponents_selected'
+                entry = ('select_npc',) if mode == 'npc' else ('slot_0', 'challenge')
+                selected = {} if mode == 'npc' else {'selected_slot': 0}
+                ready, quick = (f'{mode}_team_ready', f'{mode}_team_quick')
+                for index in range(3):
+                    self.step(run, lobby, *entry, **selected)
+                    if mode == 'npc':
+                        self.step(run, 'npc_selected', 'challenge')
+                    if index < 2:
+                        self.assertEqual(self.step(run, quick, 'quick_match', 'quick_toggle'),
+                                         Action('quick_match', POINT))
+                    if index == 0:
+                        self.step(run, 'quick_victory', 'confirm_result')
+                        continue
+                    if index == 1:
+                        self.assertEqual(self.step(run, 'purchase_quick_match', 'cancel_quick_match'),
+                                         Action('cancel_quick_match', POINT))
+                        self.assertIsNone(self.step(run, 'purchase_quick_match', 'cancel_quick_match'))
+                        if mode == 'npc':
+                            self.assertEqual(self.step(run, quick, 'quick_match', 'quick_toggle'),
+                                             Action('quick_toggle', POINT))
+                    self.assertEqual(self.step(run, ready, 'start', 'quick_toggle'), Action('start', POINT))
+                    self.step(run, 'battle_auto_off', 'auto')
+                    self.step(run, 'victory', 'confirm_result')
+                self.assertIsNone(self.step(run, lobby, *entry, **selected))
+                self.assertEqual((run.battles, run.wins, run.stop_reason), (3, 3, 'BATTLE_LIMIT'))
+
+    def test_quick_match_popup_without_verified_cancel_stops(self):
+        run = ArenaRun(Options(2, 120, quick_battle=True), self.now)
+        self.step(run, 'npc_list', 'select_npc')
+        self.step(run, 'npc_selected', 'challenge')
+        self.step(run, 'npc_team_quick', 'quick_match')
+        self.assertIsNone(self.step(run, 'purchase_quick_match'))
+        self.assertEqual(run.stop_reason, 'UNVERIFIED_TARGET')
+
+    def test_promotion_reward_closes_then_confirms_rank_up(self):
+        run = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(0,)), self.now)
+        self.step(run, 'opponents', 'slot_0')
+        self.step(run, 'opponents_selected', 'slot_0', 'challenge', selected_slot=0)
+        self.step(run, 'battle_team_ready', 'start')
+        self.step(run, 'battle_auto_off', 'auto')
+        self.assertEqual(self.step(run, 'victory', 'confirm_result'), Action('confirm_result', POINT))
+        self.assertEqual(self.step(run, 'promotion_reward', 'close_promotion'), Action('close_promotion', POINT))
+        self.assertEqual(self.step(run, 'rank_up', 'confirm_rank_up'), Action('confirm_rank_up', POINT))
+        self.assertIsNone(self.step(run, 'opponents', 'slot_0'))
+        self.assertEqual((run.battles, run.wins, run.stop_reason), (1, 1, 'BATTLE_LIMIT'))
+
+        standalone = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(0,)), self.now)
+        self.assertEqual(self.step(standalone, 'promotion_reward', 'close_promotion'), Action('close_promotion', POINT))
+        self.assertEqual(self.step(standalone, 'rank_up', 'confirm_rank_up'), Action('confirm_rank_up', POINT))
+        self.assertEqual(self.step(standalone, 'opponents', 'slot_0'), Action('slot_0', POINT))
+
     def test_defeat_skips_lost_slot_and_victory_clears_lost_set(self):
         run = ArenaRun(Options(3, 120, max_losses=3, mode='battle', allowed_slots=(0, 1)), self.now)
         self.assertEqual(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'), Action('slot_0', POINT))

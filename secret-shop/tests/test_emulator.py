@@ -1156,7 +1156,8 @@ def main():
         pump(a.root)
         shown = a.emu_restore.winfo_manager()
         results.append(('chỉ có một giả lập -> mục Chọn giả lập vẫn hiện',
-                        a.emu_rows.winfo_manager() == 'pack' and a.device_box.winfo_manager() == 'pack'
+                        a.device_box.master is a.win_row and a.device_box.winfo_manager() == 'pack'
+                        and a.win_label.pack_info()['in'] is a.emu.status_header
                         and len(a.device_box.cget('values')) == 2, str(a.device_box.cget('values'))))
         del state['devices']
         a.find_window()

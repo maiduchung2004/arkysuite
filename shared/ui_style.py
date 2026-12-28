@@ -153,16 +153,31 @@ def apply_base_styles(style, c, font=FONT):
     s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
 
 
-def title_note(head):
-    """Computed from FONT_HEADING / FONT_BODY, so it also works before apply_theme."""
+def apply_settings_control_height(style, px):
+    extra = px(1)
+    for name, (left, top, right, bottom) in (
+        ('TEntry', ENTRY_PAD),
+        ('TCombobox', COMBO_PAD),
+        ('Card.TButton', BUTTON_PAD),
+    ):
+        style.configure(name, padding=(left, top + extra, right, bottom + extra))
+    style.configure('Seg.TRadiobutton', padding=(px(11), extra, px(11), 2 * extra))
+
+
+def title_note_bottom_pad(head):
+    """Align body text with the baseline of a section heading."""
     load_fonts()
     scale = head.winfo_fpixels('1i') / 96
     heading = FONT_HEADING if FONT_HEADING[0] in tkfont.families(head) else FONT_STRONG
 
     def descent(spec):
         return tkfont.Font(root=head, font=font_px(spec, scale)).metrics('descent')
+    return max(0, descent(heading) - descent(FONT_BODY))
+
+
+def title_note(head):
     label = ttk.Label(head, style='TitleNote.TLabel')
-    label.pack(side='right', anchor='s', pady=(0, max(0, descent(heading) - descent(FONT_BODY))))
+    label.pack(side='right', anchor='s', pady=(0, title_note_bottom_pad(head)))
     return label
 
 

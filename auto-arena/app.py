@@ -35,8 +35,9 @@ from run_log import LogView, RunLog
 from run_records import start_log
 from sources import BlueStacksArena, SteamArena, find_source
 from theme import PALETTES
-from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE, INFO_GAP, INSET,
-                      LEFT_COL, LINK_GAP, MARGIN, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP, CollapsibleSection,
+from ui_style import (ADV_FIELD_W, BTN_GAP, BUTTON_PAD, CARD_GAP, CARD_PAD, COL_GAP, COMBO_PAD, ENTRY_PAD, FONT_BODY,
+                      FONT_VALUE, INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
+                      CollapsibleSection,
                       IconBar, EstimateLabel, Placeholder, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, info_button,
                       play_sound, show_help, show_value, status_text, theme_transition, track_keyboard_focus)
 import usage_stats
@@ -54,7 +55,7 @@ HINT = 'Press Start; run actions will appear here.'
 MODE_HELP = ('NPC Challenge: runs the NPC Challenge tab.\n'
              'Battle: runs the Opponents tab, skips lost opponents, resets after a win, and only uses Free refresh.\n'
              'Opponent slots: choose which of the 3 Battle slots (top to bottom) to fight.')
-OPTIONS_HELP = ('Quick Battle: switches to Quick Match when offered.\n'
+OPTIONS_HELP = ('Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\n'
                 'Buy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.')
 SUMMARY = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}'
 SUMMARY_BATTLE = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}'
@@ -268,20 +269,24 @@ class App:
             enable_adb_fn=lambda: enable_bluestacks_adb(),
             ask_fn=lambda title, msg: messagebox.askokcancel(title, msg, parent=self.root),
             err_fn=lambda title, msg: messagebox.showerror(title, msg, parent=self.root))
-        game = self.section(left, 'Game')
-        self.emu.build_game_card(game)
+        game, game_header = self.section(left, 'Game')
+        self.emu.build_game_card(game, status_header=game_header)
         self.source_var, self.win_label, self.find_btn = self.emu.source_var, self.emu.win_label, self.emu.find_btn
         self.device_box, self.adb_var = self.emu.device_box, self.emu.adb_var
         self.source = self.emu.source_var
+        for button in self.emu.source_btns:
+            button.configure(style='Arena.Seg.TRadiobutton')
+        self.find_btn.configure(style='Arena.Card.TButton')
+        self.device_box.configure(style='Arena.Card.TCombobox')
 
-        mode_card = self.section(left, 'Mode', help_text=MODE_HELP)
+        mode_card, _ = self.section(left, 'Mode', help_text=MODE_HELP)
         track = self.skin.segments(mode_card)
         track.pack(fill='x', pady=(0, px(4)))
         track.columnconfigure((0, 1), weight=1, uniform='mode')
         self.mode_buttons = []
         for col, (value, text) in enumerate((('npc', 'NPC Challenge'), ('battle', 'Battle'))):
             seg = ttk.Radiobutton(track, text=self.t(text), variable=self.mode, value=value,
-                                  style='Seg.TRadiobutton', command=self.on_mode_change)
+                                  style='Arena.Seg.TRadiobutton', command=self.on_mode_change)
             seg.grid(row=0, column=col, sticky='ew')
             self.labels.append((seg, text))
             self.mode_buttons.append(seg)
@@ -298,14 +303,14 @@ class App:
             check.pack(side='left', padx=(px(BTN_GAP) if idx else 0, 0))
             self.slot_checks.append(check)
 
-        limits = self.section(left, 'Limits')
+        limits, _ = self.section(left, 'Limits')
         limits.columnconfigure(0, weight=1)
         _, self.battles_entry = self.number_row(limits, 'Max battles', self.battles, 0)
         _, self.minutes_entry = self.number_row(limits, 'Stop after (minutes)', self.minutes, 1)
         self.losses_label, self.losses_entry = self.number_row(limits, 'Stop after losing (battles)', self.losses, 2)
         self.fields = [self.battles_entry, self.minutes_entry]
 
-        options = self.section(left, 'Options', help_text=OPTIONS_HELP)
+        options, _ = self.section(left, 'Options', help_text=OPTIONS_HELP)
         for text, value in (('Quick Battle', self.quick), ('Buy flags with Skystone', self.buy)):
             button = ttk.Checkbutton(options, text=self.t(text), variable=value, style='TCheckbutton',
                                      command=self.update_controls)
@@ -332,6 +337,7 @@ class App:
         self.labels.append((self.advanced.label, 'Advanced'))
         adv = self.advanced.body
         self.steam_adv, self.emu_adv, self.emu_restore = self.emu.build_adv_frames(adv)
+        self.emu.adb_entry.configure(style='Arena.TEntry')
         for parent in (self.steam_adv, self.emu_restore):
             check = self._tr(ttk.Checkbutton(parent, variable=self.restore_var, style='TCheckbutton',
                                              command=self.persist_settings), 'auto_restore')
@@ -346,7 +352,7 @@ class App:
         hk_lbl.grid(row=0, column=0, sticky='w', padx=(0, px(BTN_GAP)))
         self.labels.append((hk_lbl, 'Stop hotkey'))
         self.hotkey_btn = ttk.Button(self.hk_row, text=hotkey_text(self.stop_hotkey), width=14,
-                                     command=self.capture_hotkey, style='Card.TButton')
+                                     command=self.capture_hotkey, style='Arena.Card.TButton')
         self.hotkey_btn.grid(row=0, column=1, sticky='ew')
         self.hotkey_btn.bind('<KeyPress>', self.on_hotkey_key)
         self.hotkey_btn.bind('<FocusOut>', lambda _event: self.end_hotkey_capture())
@@ -488,13 +494,13 @@ class App:
             self.help_entries.append((button, title, help_text))
         content = ttk.Frame(card, style='CardInner.TFrame')
         content.pack(fill='x', pady=(self.skin.px(TITLE_GAP - 1), 0))
-        return content
+        return content, header
 
     def number_row(self, parent, text, var, row):
         label = ttk.Label(parent, text=self.t(text), style='Card.TLabel')
         label.grid(row=row, column=0, sticky='w', padx=(0, self.skin.px(BTN_GAP)), pady=1)
         self.labels.append((label, text))
-        entry = ttk.Entry(parent, textvariable=var, width=7, justify='right', validate='key',
+        entry = ttk.Entry(parent, textvariable=var, width=7, justify='right', validate='key', style='Arena.TEntry',
                           validatecommand=(parent.register(lambda val: re.fullmatch(r'\d*', val) is not None), '%P'))
         entry.grid(row=row, column=1, sticky='e', pady=1)
         off = None
@@ -572,7 +578,13 @@ class App:
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
-        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=(6, 2, 6, 3))
+        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=COMBO_PAD)
+        extra = px(1)
+        for name, (left, top, right, bottom) in (('Arena.TEntry', ENTRY_PAD),
+                                                 ('Arena.Card.TCombobox', COMBO_PAD),
+                                                 ('Arena.Card.TButton', BUTTON_PAD)):
+            s.configure(name, padding=(left, top + extra, right, bottom + extra))
+        s.configure('Arena.Seg.TRadiobutton', padding=(px(11), extra, px(11), 2 * extra))
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))

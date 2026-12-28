@@ -9,7 +9,7 @@ from tkinter import messagebox, ttk
 
 import report
 from adb_game import BLUESTACKS_CONF, WINDOW_CAPTURE, AdbGame, detect_emulators, enable_bluestacks_adb
-from ui_style import ADV_FIELD_W, BTN_GAP, Placeholder
+from ui_style import ADV_FIELD_W, BTN_GAP, Placeholder, title_note_bottom_pad
 
 EMU_HELP = {
     'en': 'https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md#emulators',
@@ -21,7 +21,6 @@ ADB_DEVICE = re.compile(r"(device ')([^'\s]+)(')")
 TEXTS = {
     'src_steam': {'vi': 'Steam', 'en': 'Steam'},
     'src_emulator': {'vi': 'Giả lập', 'en': 'Emulator'},
-    'emu_choose': {'vi': 'Chọn giả lập', 'en': 'Emulator'},
     'emu_auto': {'vi': 'Tự động', 'en': 'Automatic'},
     'emu_choice_offline': {'vi': '{name} (chưa kết nối)', 'en': '{name} (not connected)'},
     'emu_preferred_missing': {'vi': 'Máy đã chọn chưa kết nối', 'en': 'Selected emulator is not connected'},
@@ -147,7 +146,8 @@ class EmulatorSource:
         self.emu_rows = self.device_box = self.fix_row = self.enable_btn = self.help_link = None
         self.steam_adv = self.emu_adv = self.emu_restore = None
 
-    def build_game_card(self, sec):
+    def build_game_card(self, sec, *, status_header):
+        self.status_header = status_header
         track = self.skin.segments(sec)
         track.pack(anchor='w', pady=(0, 6))
         self.source_btns = []
@@ -160,17 +160,13 @@ class EmulatorSource:
         row = self.win_row = ttk.Frame(sec, style='CardInner.TFrame')
         row.pack(fill='x')
         self.find_btn = self._tr(ttk.Button(row, command=self.find_game, style='Card.TButton'), 'btn_find')
-        self.find_btn.pack(side='right', padx=(12, 0))
-        self.win_label = ttk.Label(row, text='', style='Card.TLabel', width=1)
-        self.win_label.pack(side='left', fill='x', expand=True)
+        self.find_btn.pack(side='right')
+        self.win_label = ttk.Label(sec.master, text='', style='Card.TLabel', width=1)
+        self.win_label.pack(in_=row, side='left', fill='x', expand=True, padx=(0, self.skin.px(BTN_GAP)))
         self.win_label.bind('<Configure>', lambda e: self.win_label.config(wraplength=e.width))
         self._settings_widgets.append((self.find_btn, 'normal'))
         self.emu_rows = ttk.Frame(sec, style='CardInner.TFrame')
-        pick = ttk.Frame(self.emu_rows, style='CardInner.TFrame')
-        pick.pack(fill='x', pady=(6, 0))
-        self._tr(ttk.Label(pick, style='Card.TLabel'), 'emu_choose').pack(side='left', padx=(0, 8))
-        self.device_box = ttk.Combobox(pick, state='readonly', style='Card.TCombobox', width=16)
-        self.device_box.pack(side='left', fill='x', expand=True)
+        self.device_box = ttk.Combobox(row, state='readonly', style='Card.TCombobox', width=16)
         self.device_box.bind('<<ComboboxSelected>>', self.select_device)
         self._settings_widgets.append((self.device_box, 'readonly'))
         self.fix_row = ttk.Frame(self.emu_rows, style='CardInner.TFrame')
@@ -420,15 +416,27 @@ class EmulatorSource:
             self.show_rows(self.fix_row)
 
     def show_rows(self, widget):
-        if not self.emulator_mode():
+        emulator = self.emulator_mode()
+        parent = self.status_header if emulator else self.win_row
+        if self.win_label.pack_info()['in'] is not parent:
+            self.win_label.pack_forget()
+            if emulator:
+                self.win_label.configure(style='TitleNote.TLabel')
+                self.win_label.pack(in_=parent, side='left', fill='x', expand=True, anchor='s',
+                                    padx=(self.skin.px(6), 0), pady=(0, title_note_bottom_pad(parent)))
+            else:
+                self.win_label.configure(style='Card.TLabel')
+                self.win_label.pack(in_=parent, side='left', fill='x', expand=True, padx=(0, self.skin.px(BTN_GAP)))
+        if emulator:
+            self.device_box.pack(side='left', fill='x', expand=True, padx=(0, self.skin.px(BTN_GAP)))
+        else:
+            self.device_box.pack_forget()
+        if widget is None or not emulator:
             self.fix_row.pack_forget()
             self.emu_rows.pack_forget()
-            return
-        if widget is None:
-            self.fix_row.pack_forget()
         else:
             widget.pack(anchor='w', pady=(6, 0))
-        self.emu_rows.pack(fill='x', after=self.win_row)
+            self.emu_rows.pack(fill='x', after=self.win_row)
 
     def enable_adb(self):
         if self.adb_wait or not self._ask_fn(self.t('title_enable_adb'), self.t('msg_enable_adb')):
