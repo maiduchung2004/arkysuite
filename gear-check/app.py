@@ -847,13 +847,14 @@ class App:
             btn.pack(side='left')
         src_track = self.skin.segments(nav)
         src_track.pack(side='right')
+        src_track.columnconfigure(tuple(range(len(gamewin.SOURCES))), weight=1, uniform='source')
         self.source_buttons = [
-            self._tr(ttk.Radiobutton(src_track, variable=self.source_var, value=src, width=10,
+            self._tr(ttk.Radiobutton(src_track, variable=self.source_var, value=src,
                                      style='Seg.TRadiobutton', command=self.change_source), 'source_' + src)
             for src in gamewin.SOURCES
         ]
-        for btn in self.source_buttons:
-            btn.pack(side='left')
+        for col, btn in enumerate(self.source_buttons):
+            btn.grid(row=0, column=col, sticky='ew')
         self.body = ttk.Frame(main)
         self.body.pack(fill='both', expand=True)
         self.single_body = ttk.Frame(self.body)

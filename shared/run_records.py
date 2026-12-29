@@ -124,18 +124,69 @@ def all_runs(logs, history, running=False):
     return sorted(runs, key=lambda run: run.started, reverse=True)
 
 
-def reported(runs, now=None):
+def reported(runs, now=None, selected=None):
+    if selected:
+        chosen = next((run for run in runs if run.id == selected), None)
+        if chosen is not None:
+            return chosen
     oldest = (now or datetime.now()) - timedelta(days=ERROR_DAYS)
     return next((run for run in runs if run.failed and run.ended >= oldest), runs[0] if runs else None)
 
 
-def sent(runs, now=None):
-    picked, target = runs[:NEWEST_RUNS], reported(runs, now)
+def sent(runs, now=None, selected=None):
+    picked, target = runs[:NEWEST_RUNS], reported(runs, now, selected=selected)
     return picked + [target] if target and target not in picked else picked
 
 
-def stop_lines(runs, version, now=None):
-    run = reported(runs, now)
+def _short_reason(text, limit=42):
+    text = ' '.join(str(text or '').split())
+    return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
+
+
+def run_choices(runs, lang='en', limit=20, include_id=None):
+    """Returns ([(run_id, label), ...], default_id) newest first. Appends include_id if it is older than limit."""
+    default_id = reported(runs).id if runs else None
+    chosen = list(runs[:limit])
+    if include_id and not any(run.id == include_id for run in chosen):
+        extra = next((run for run in runs if run.id == include_id), None)
+        if extra is not None:
+            chosen.append(extra)
+    names = {
+        'still running': 'Đang chạy' if lang == 'vi' else 'Still running',
+        'no result recorded': 'Chưa ghi kết quả' if lang == 'vi' else 'No result recorded',
+    }
+    items = []
+    for run in chosen:
+        reason = names.get(run.reason, run.reason) or names['no result recorded']
+        items.append((run.id, f'{run.started:%Y-%m-%d %H:%M} · {_short_reason(reason)}'))
+    return items, default_id
+
+
+def find_run_id(runs, started_text):
+    """Matches a History row's start time or run filename stem to a Run.id, or None."""
+    if not started_text:
+        return None
+    raw = str(started_text).strip()
+    if raw.startswith('run_'):
+        raw = raw[4:]
+    for run in runs:
+        if run.id == raw:
+            return run.id
+    when = _time(raw, HISTORY_FORMAT, HISTORY_FORMAT[:-3])
+    if when is None:
+        return None
+    exact = next((run for run in runs if run.started == when), None)
+    if exact is not None:
+        return exact.id
+    if len(raw) <= 16:
+        minute = next((run for run in runs if run.started.replace(second=0, microsecond=0) == when), None)
+        if minute is not None:
+            return minute.id
+    return None
+
+
+def stop_lines(runs, version, now=None, selected=None):
+    run = reported(runs, now, selected=selected)
     if run is None:
         return [('Stop', 'no run yet')]
     after = '' if run.seconds is None else f' · after {run.seconds} s'
@@ -154,9 +205,9 @@ def stop_lines(runs, version, now=None):
     return lines
 
 
-def log_files(logs, runs, now=None):
+def log_files(logs, runs, now=None, selected=None):
     """Returns [(name in zip, path)]."""
-    paths = [run.log for run in reversed(sent(runs, now)) if run.log]
+    paths = [run.log for run in reversed(sent(runs, now, selected=selected)) if run.log]
     paths += glob.glob(os.path.join(logs, 'history*.csv')) + [os.path.join(logs, 'app_error.log')]
     return [('logs/' + os.path.basename(path), path) for path in paths if os.path.isfile(path)]
 
@@ -175,14 +226,16 @@ def _frames(logs, run):
     return sorted(glob.glob(os.path.join(logs, 'diag', f'*_{run.id}', '*.jpg')), reverse=True)
 
 
-def _picture_paths(logs, runs, now):
-    target = reported(runs, now)
+def _picture_paths(logs, runs, now, selected=None):
+    target = reported(runs, now, selected=selected)
     if target is None:
         return []
+    own = _last_screenshot(logs, target) + _frames(logs, target)
+    if selected and target.id == selected:
+        return list(dict.fromkeys(own[:MAX_PICTURES]))
     others = [(_last_screenshot(logs, run) + _frames(logs, run))[:1] for run in sent(runs, now)
               if run is not target and run.failed]
     others = [path for paths in others for path in paths]
-    own = _last_screenshot(logs, target) + _frames(logs, target)
     return list(dict.fromkeys(own[:MAX_PICTURES - len(others)] + others))
 
 
@@ -218,10 +271,10 @@ def as_png(data, max_w, max_h):
     return cv2.imencode('.png', fitted(image, max_w, max_h), [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes()
 
 
-def pictures(logs, runs, now=None):
+def pictures(logs, runs, now=None, selected=None):
     """The stop picture of the reported run comes first."""
     shots, used = [], 0
-    for path in _picture_paths(logs, runs, now):
+    for path in _picture_paths(logs, runs, now, selected=selected):
         data = _jpeg(path)
         if data is None or used + len(data) > MAX_PICTURE_BYTES:
             continue

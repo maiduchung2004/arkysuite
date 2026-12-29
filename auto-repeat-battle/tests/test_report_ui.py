@@ -314,7 +314,7 @@ def hub_checks(results):
         win = report.window(KEY)
         rw = win.report if win else None
         results.append(('menu Báo lỗi… trong cửa sổ chung -> cửa sổ Báo lỗi của tool (thông tin của tool, file báo lỗi, ngôn ngữ chung)',
-                        rw is not None and (rw.kind, win.title(), rw.ctx is a.report_ctx, rw.c is a.skin.colors)
+                        rw is not None and (rw.kind, win.title(), rw.base_ctx is a.report_ctx, rw.c is a.skin.colors)
                         == ('bug', 'Báo lỗi', True, True) and 'attach' in rw.widgets,
                         f'{rw.kind} | {win.title()} | {rw.ctx["tool"]}' if rw else 'không có cửa sổ'))
         choose(a.bar.buttons['report'], 0)

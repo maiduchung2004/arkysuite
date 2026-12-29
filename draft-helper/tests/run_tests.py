@@ -2989,6 +2989,7 @@ class Interface(unittest.TestCase):
     def test_game_source_switch_and_language(self):
         a = self.open(start=False)
         self.assertEqual(a.cfg['source'], 'steam')
+        self.assertEqual(a.source_buttons[0]['text'], 'Steam / STOVE')
         self.assertEqual(a.source_buttons[1]['text'], 'Emulator')
         a.source_buttons[1].invoke()
         self.assertEqual((a.cfg['source'], a.status), ('emulator', ('emu_wait', None)))

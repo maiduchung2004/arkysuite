@@ -2,7 +2,6 @@ package io.github.maiduchung2004.arkysuite
 
 import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
@@ -15,7 +14,6 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.graphics.drawable.RippleDrawable
-import android.net.Uri
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextUtils
@@ -34,7 +32,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isGone
 import androidx.core.view.updatePaddingRelative
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import androidx.core.content.res.ResourcesCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.accessibility.AccessibilityNodeInfoCompat.AccessibilityActionCompat
@@ -337,6 +334,7 @@ object Ui {
             iconSize = dp(ctx, 18f)
             iconPadding = dp(ctx, 8f)
             iconGravity = MaterialButton.ICON_GRAVITY_END
+            gravity = Gravity.START or Gravity.CENTER_VERTICAL
         }
 
     private fun styleFieldShape(b: MaterialButton) {
@@ -491,7 +489,7 @@ object Ui {
         for (i in 0 until g.childCount) {
             val c = g.getChildAt(i)
             if (c.isGone) continue
-            if (c is TextView && c.background == null) return c
+            if (c is TextView && (c.background == null || (c is MaterialButton && textLike(c)))) return c
             if (c is ViewGroup) firstText(c)?.let { return it }
         }
         return null
@@ -608,38 +606,9 @@ object Screens {
             .show()
     }
 
-    private fun zipRunAsync(a: Activity, runId: String, then: (File?) -> Unit) {
-        if (!sharing.compareAndSet(false, true)) {
-            Ui.toast(a, R.string.msg_zip_busy)
-            return
-        }
-        val app = a.applicationContext
-        Thread({
-            val zip = try { runCatching { RunFiles.zipRuns(app, listOf(runId), RunFiles.pictures(app, runId)) }.getOrNull() }
-            finally { sharing.set(false) }
-            a.runOnUiThread { if (!a.isFinishing && !a.isDestroyed) then(zip) }
-        }, "arkysuite-zip").apply { isDaemon = true }.start()
-    }
-
     fun zipReportBlocking(ctx: Context, runIds: List<String>, pictures: List<File>): Result<File?> {
         while (!sharing.compareAndSet(false, true)) Thread.sleep(100)
         return try { runCatching { RunFiles.zipRuns(ctx.applicationContext, runIds, pictures) } }
         finally { sharing.set(false) }
-    }
-
-    fun zipUri(ctx: Context, zip: File): Uri = FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", zip)
-
-    fun shareRun(a: Activity, runId: String) {
-        zipRunAsync(a, runId) { zip ->
-            if (zip == null) {
-                Ui.toast(a, R.string.nothing_to_share)
-                return@zipRunAsync
-            }
-            val send = Intent(Intent.ACTION_SEND)
-                .setType("application/zip")
-                .putExtra(Intent.EXTRA_STREAM, zipUri(a, zip))
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            a.startActivity(Intent.createChooser(send, a.getString(R.string.share_title)))
-        }
     }
 }

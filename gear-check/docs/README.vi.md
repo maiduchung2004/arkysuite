@@ -3,12 +3,12 @@
 [English](../README.md) | **Tiếng Việt**
 
 Nhập chỉ số của một món trang bị *Epic Seven* để xem điểm game hiện cho món đó (*Equipment Score*), điểm sau khi reforge và, nếu
-dưới +15, có nên cường hoá tiếp không. Bạn cũng có thể đọc trang bị từ Steam và BlueStacks 5 (Túi đồ, Bulk Enhancement 4×4 và Enhance Equipment).
+dưới +15, có nên cường hoá tiếp không. Bạn cũng có thể đọc trang bị từ Steam / STOVE và BlueStacks 5 (Túi đồ, Bulk Enhancement 4×4 và Enhance Equipment).
 Là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắt ở bản 1.4.0), có tiếng Việt và tiếng Anh.
 
 ## Cách dùng
 
-Trong game Steam hoặc BlueStacks tiếng Anh (chọn **Steam** ↔ **BlueStacks** ở góc trên bên phải), mở **Túi đồ** (Inventory), chọn một món rồi bấm **Đọc từ game**.
+Trong game Steam / STOVE hoặc BlueStacks tiếng Anh (chọn **Steam / STOVE** ↔ **BlueStacks** ở góc trên bên phải), mở **Túi đồ** (Inventory), chọn một món rồi bấm **Đọc từ game**.
 Bạn cũng có thể chuyển giữa **1 trang bị** và **Bulk Enhancement** ở góc trên bên trái (khi đọc thấy màn còn lại, tool tự chuyển chế độ).
 **Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**), hiện dòng tóm tắt và tô nổi ô tốt nhất (★ ở ô ưu tiên #1, nền nổi cho ô Nên đập/Rất tốt và Săn Speed), nút **Ô tốt nhất** để chọn nhanh, xem chi tiết bộ trang bị, số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô hợp lệ đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn). Túi đồ đọc cấp 85, 88 và 90; Bulk Enhancement và Enhance Equipment chỉ nhận cấp 85 và 88 (các cấp khác trong Bulk hiện trạng thái đã lọc), và cả 3 bộ đọc đều nhận đủ 24 icon bộ chính thức.
 **Tự đọc** (khi đổi màn hình hoặc đổi món) mặc định tắt. Khi bạn sửa dữ liệu, tool ngừng tự đọc.

@@ -109,7 +109,7 @@
     <string name="capture_denied">Capture was not allowed.</string>
     <string name="game_packages">Game packages (advanced)</string>
     <string name="btn_show_top_app">Show current foreground app</string>
-    <string name="btn_share_diag">Share last run</string>
+    <string name="btn_share_report">Share / Report</string>
     <string name="btn_delete_diag">Delete diagnostics</string>
 
     <string name="onb_title_overlay">Display over other apps</string>
@@ -173,7 +173,6 @@
     <string name="opt_dim_screen">Dim screen while running</string>
     <string name="about_version">v%1$s</string>
     <string name="top_app_none">Accessibility connected, no window signal yet. Switch away from the game and open it again.</string>
-    <string name="nothing_to_share">No diagnostics yet.</string>
     <string name="diag_deleted">Diagnostics deleted.</string>
     <string name="buy_locked_hint">Start unlocks after accepting the risk notice and selecting at least one item.</string>
     <string name="state_a11y_off">Off</string>
@@ -187,7 +186,6 @@
     <string name="err_a11y_disconnected">Accessibility service not connected. Open Settings → Accessibility → Arkysuite. If it is on, turn it off and back on.</string>
     <string name="guide_a11y_reconnect">Enable Arkysuite in Settings → Accessibility. If already on, turn it off and back on.</string>
     <string name="unknown_value">?</string>
-    <string name="share_title">Share diagnostics</string>
     <string name="msg_starting">Preparing...</string>
     <string name="onb_finish">All set. Tap Open floating panel, allow screen sharing, open the screen of the selected tool in the game, then tap Start on the floating panel.</string>
 
@@ -229,6 +227,7 @@
     <string name="intro_ideas_welcome">Ideas, wishes and comments are welcome, in Vietnamese or English.</string>
     <string name="label_summary">Summary (required)</string>
     <string name="label_what_happened">What happened? (optional)</string>
+    <string name="label_report_run">Run</string>
     <string name="label_your_feedback">Your feedback (required)</string>
     <string name="opt_attach_report_file">Attach the report file</string>
     <string name="note_diag_contents">Logs and run history.</string>
@@ -276,7 +275,6 @@
     <string name="title_file_saved">Diagnostics file saved</string>
     <string name="msg_attach_saved_file">Saved as %1$s.\n\nOn the GitHub page, attach this file to the issue with the add files option under the text box.</string>
     <string name="msg_save_failed">Could not save the diagnostics file.</string>
-    <string name="msg_zip_busy">Still making the diagnostics file…</string>
     <string name="opt_random_delay">Random tap delay</string>
     <string name="opt_random_offset">Random tap offset</string>
     <string name="cd_info">Details</string>
@@ -288,7 +286,6 @@
     <string name="log_copied">Log copied.</string>
     <string name="log_viewing_run">Run of %1$s</string>
     <string name="btn_latest_run">Latest run</string>
-    <string name="btn_share_run">Share this run</string>
     <string name="hist_view_log">View log</string>
     <string name="log_run_deleted">This run\'s log was deleted (only the last %1$s runs are kept).</string>
     <string name="btn_clear_history">Clear history</string>

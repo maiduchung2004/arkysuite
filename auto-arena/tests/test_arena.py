@@ -1,4 +1,5 @@
 import _common  # noqa: F401
+import random
 import unittest
 
 import numpy as np
@@ -21,7 +22,18 @@ class ArenaRunTest(unittest.TestCase):
 
     def team(self):
         self.assertEqual(self.frame('npc_list', 'select_npc'), Action('select_npc', POINT))
-        self.assertEqual(self.frame('npc_selected', 'challenge'), Action('challenge', POINT))
+        self.assertEqual(self.frame('npc_selected', 'select_npc', 'challenge', selected_slot=2),
+                         Action('challenge', POINT))
+
+    def test_npc_reselects_slot_3_when_other_slot_selected(self):
+        self.assertEqual(
+            self.frame('npc_selected', 'select_npc', 'challenge', selected_slot=0),
+            Action('select_npc', POINT),
+        )
+        self.assertEqual(
+            self.frame('npc_selected', 'select_npc', 'challenge', selected_slot=2),
+            Action('challenge', POINT),
+        )
 
     def test_npc_ignores_loss_limit_with_no_time_or_battle_cap(self):
         self.run = ArenaRun(Options(None, None, max_losses=1), 0)
@@ -151,7 +163,7 @@ class DriverTest(unittest.TestCase):
         class Vision:
             def inspect(self, frame):
                 screen, action = frame
-                return Observation(screen, {action: POINT})
+                return Observation(screen, {action: POINT}, selected_slot=2 if screen == 'npc_selected' else None)
 
         class Log:
             def trace(self, text):
@@ -175,12 +187,19 @@ class BattleModeTest(unittest.TestCase):
         self.now += seconds
         return run.advance(Observation(screen, dict.fromkeys(buttons, POINT), **kwargs), self.now)
 
-    def test_selects_allowed_slots_top_to_bottom_and_reselects_mismatch(self):
-        run = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(1, 2)), self.now)
+    def test_selects_eligible_slot_randomly_and_reselects_mismatch(self):
+        seen = []
+
+        def pick_first(slots):
+            seen.append(list(slots))
+            return slots[0]
+
+        run = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(1, 2)), self.now, choose=pick_first)
         self.assertEqual(
             self.step(run, 'opponents_selected', 'slot_0', 'slot_1', 'slot_2', 'challenge', selected_slot=2),
             Action('slot_1', POINT),
         )
+        self.assertEqual(seen, [[1, 2]])
         self.assertEqual(
             self.step(run, 'opponents_selected', 'slot_0', 'slot_1', 'slot_2', 'challenge', selected_slot=1),
             Action('challenge', POINT),
@@ -190,6 +209,21 @@ class BattleModeTest(unittest.TestCase):
         self.assertEqual(self.step(run, 'victory', 'confirm_result'), Action('confirm_result', POINT))
         self.assertIsNone(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'))
         self.assertEqual((run.battles, run.wins, run.stop_reason), (1, 1, 'BATTLE_LIMIT'))
+
+        matching = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(1, 2)), self.now, choose=lambda slots: slots[-1])
+        self.assertEqual(
+            self.step(matching, 'opponents_selected', 'slot_0', 'slot_1', 'slot_2', 'challenge', selected_slot=2),
+            Action('challenge', POINT),
+        )
+
+        rng = random.Random(0)
+        picked = set()
+        for _ in range(20):
+            sample = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(0, 1, 2)), self.now, choose=rng.choice)
+            action = self.step(sample, 'opponents', 'slot_0', 'slot_1', 'slot_2', lost_slots=frozenset({1}))
+            self.assertIn(action.name, ('slot_0', 'slot_2'))
+            picked.add(action.name)
+        self.assertEqual(picked, {'slot_0', 'slot_2'})
 
     def test_rank_up_confirms_and_respects_battle_limit(self):
         run = ArenaRun(Options(1, 120, mode='battle', allowed_slots=(0,)), self.now)
@@ -225,7 +259,7 @@ class BattleModeTest(unittest.TestCase):
                 for index in range(3):
                     self.step(run, lobby, *entry, **selected)
                     if mode == 'npc':
-                        self.step(run, 'npc_selected', 'challenge')
+                        self.step(run, 'npc_selected', 'select_npc', 'challenge', selected_slot=2)
                     if index < 2:
                         self.assertEqual(self.step(run, quick, 'quick_match', 'quick_toggle'),
                                          Action('quick_match', POINT))
@@ -248,7 +282,7 @@ class BattleModeTest(unittest.TestCase):
     def test_quick_match_popup_without_verified_cancel_stops(self):
         run = ArenaRun(Options(2, 120, quick_battle=True), self.now)
         self.step(run, 'npc_list', 'select_npc')
-        self.step(run, 'npc_selected', 'challenge')
+        self.step(run, 'npc_selected', 'select_npc', 'challenge', selected_slot=2)
         self.step(run, 'npc_team_quick', 'quick_match')
         self.assertIsNone(self.step(run, 'purchase_quick_match'))
         self.assertEqual(run.stop_reason, 'UNVERIFIED_TARGET')
@@ -271,22 +305,30 @@ class BattleModeTest(unittest.TestCase):
         self.assertEqual(self.step(standalone, 'opponents', 'slot_0'), Action('slot_0', POINT))
 
     def test_defeat_skips_lost_slot_and_victory_clears_lost_set(self):
-        run = ArenaRun(Options(3, 120, max_losses=3, mode='battle', allowed_slots=(0, 1)), self.now)
-        self.assertEqual(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'), Action('slot_0', POINT))
-        self.assertEqual(self.step(run, 'opponents_selected', 'slot_0', 'challenge', selected_slot=0),
+        seen = []
+        picks = iter((1, 0))
+
+        def pick(slots):
+            seen.append(list(slots))
+            return next(picks)
+
+        run = ArenaRun(Options(3, 120, max_losses=3, mode='battle', allowed_slots=(0, 1)), self.now, choose=pick)
+        self.assertEqual(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'), Action('slot_1', POINT))
+        self.assertEqual(self.step(run, 'opponents_selected', 'slot_1', 'challenge', selected_slot=1),
                          Action('challenge', POINT))
         self.step(run, 'battle_team_ready', 'start')
         self.step(run, 'battle_auto_off', 'auto')
         self.assertEqual(self.step(run, 'defeat', 'confirm_result'), Action('confirm_result', POINT))
-        self.assertEqual(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'), Action('slot_1', POINT))
-        self.assertEqual(run.lost_slots, {0})
-        self.assertEqual(self.step(run, 'opponents_selected', 'slot_1', 'challenge', selected_slot=1),
+        self.assertEqual(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'), Action('slot_0', POINT))
+        self.assertEqual(run.lost_slots, {1})
+        self.assertEqual(self.step(run, 'opponents_selected', 'slot_0', 'challenge', selected_slot=0),
                          Action('challenge', POINT))
         self.step(run, 'battle_team_ready', 'start')
         self.step(run, 'battle_auto_off', 'auto')
         self.step(run, 'victory', 'confirm_result')
         self.assertEqual(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'), Action('slot_0', POINT))
         self.assertEqual(run.lost_slots, set())
+        self.assertEqual(seen, [[0, 1], [0, 1]])
 
     def test_visual_red_slot_and_retry_are_never_challenged(self):
         run = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0, 1)), self.now)
@@ -343,7 +385,7 @@ class BattleModeTest(unittest.TestCase):
 
     def test_optional_battle_loss_limit(self):
         for limit in (1, None):
-            run = ArenaRun(Options(None, None, limit, mode='battle'), self.now)
+            run = ArenaRun(Options(None, None, limit, mode='battle'), self.now, choose=lambda slots: slots[0])
             self.step(run, 'opponents', 'slot_0')
             self.step(run, 'opponents_selected', 'slot_0', 'challenge', selected_slot=0)
             self.step(run, 'battle_team_ready', 'start')

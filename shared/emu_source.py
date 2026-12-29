@@ -19,7 +19,7 @@ EMU_HELP = {
 ADB_DEVICE = re.compile(r"(device ')([^'\s]+)(')")
 
 TEXTS = {
-    'src_steam': {'vi': 'Steam', 'en': 'Steam'},
+    'src_steam': {'vi': 'Steam / STOVE', 'en': 'Steam / STOVE'},
     'src_emulator': {'vi': 'Giả lập', 'en': 'Emulator'},
     'emu_auto': {'vi': 'Tự động', 'en': 'Automatic'},
     'emu_choice_offline': {'vi': '{name} (chưa kết nối)', 'en': '{name} (not connected)'},
@@ -149,12 +149,13 @@ class EmulatorSource:
     def build_game_card(self, sec, *, status_header):
         self.status_header = status_header
         track = self.skin.segments(sec)
-        track.pack(anchor='w', pady=(0, 6))
+        track.pack(fill='x', pady=(0, 6))
+        track.columnconfigure((0, 1), weight=1, uniform='source')
         self.source_btns = []
-        for value, key in (('steam', 'src_steam'), ('emulator', 'src_emulator')):
+        for col, (value, key) in enumerate((('steam', 'src_steam'), ('emulator', 'src_emulator'))):
             seg = self._tr(ttk.Radiobutton(track, variable=self.source_var, value=value, style='Seg.TRadiobutton',
-                                           width=9, command=self.change_source), key)
-            seg.pack(side='left')
+                                           command=self.change_source), key)
+            seg.grid(row=0, column=col, sticky='ew')
             self._settings_widgets.append((seg, 'normal'))
             self.source_btns.append(seg)
         row = self.win_row = ttk.Frame(sec, style='CardInner.TFrame')

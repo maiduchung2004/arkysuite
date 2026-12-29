@@ -42,4 +42,16 @@ class ReportPicturesTest {
         assertEquals(listOf(raw(older, 2)), ReportPictures.choose(runs, listOf(frame(older, 1), raw(older, 2))))
         assertEquals(emptyList(), ReportPictures.choose(runs, emptyList()))
     }
+
+    @Test fun anExplicitlySelectedRunIncludesOnlyItsOwnPictures() {
+        val explicitRuns = ReportRuns.choose(
+            listOf(newest to "stop_user", reported to "err_not_shop", older to "stop_user")
+                .map { (id, reason) -> mapOf("started" to id, "minutes" to "1.0", "stop_reason" to reason) },
+            null, null, null, requireNotNull(ReportRuns.startMs("20261223_200000", ZoneId.of("UTC"))), ZoneId.of("UTC"),
+            selectedId = older,
+        )
+        val chosen = ReportPictures.choose(explicitRuns, listOf(frame(reported, 1), raw(reported, 2), frame(older, 3)))
+        assertEquals(listOf(frame(older, 3)), chosen)
+        assertEquals(emptyList(), ReportPictures.choose(explicitRuns, listOf(frame(reported, 1), raw(reported, 2))))
+    }
 }

@@ -95,4 +95,21 @@ class ReportRunsTest {
         assertEquals(end, RunEnd.fromText(end.toText()))
         for (bad in listOf(null, "", "x|err|1", "20261223_190000|err", "20261223_190000|err|soon")) assertNull(RunEnd.fromText(bad), bad)
     }
+
+    @Test fun selectingANonErrorRunOverridesReportedAndJoinsThreeNewest() {
+        val history = listOf(
+            row("20261223_190000", "stop_user"),
+            row("20261223_180000", "err_not_shop"),
+            row("20261223_170000", "stop_user"),
+            row("20261222_160000", "stop_max_refreshes"),
+        )
+        val chosen = ReportRuns.choose(history, null, null, null, now, zone, selectedId = "20261222_160000")
+        assertEquals("20261222_160000", chosen.reported)
+        assertTrue(chosen.explicit)
+        assertEquals(listOf("20261223_190000", "20261223_180000", "20261223_170000", "20261222_160000"), chosen.sent)
+
+        val fallback = ReportRuns.choose(history, null, null, null, now, zone, selectedId = "20200101_000000")
+        assertEquals("20261223_180000", fallback.reported)
+        assertTrue(!fallback.explicit)
+    }
 }

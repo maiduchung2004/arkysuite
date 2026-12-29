@@ -606,6 +606,8 @@ class LogAndHistoryTests(unittest.TestCase):
         ui.history_empty = Mock()
         ui.history_scroll = Mock()
         ui.history_reason = Mock()
+        ui.hist_report_btn = Mock()
+        ui.hist_report_tip = Mock()
         ui.load_history()
         history_read.assert_called_once_with(limit=None)
         ui.history_empty.place.assert_called_once_with(in_=ui.history, relx=.5, rely=.5, anchor='center')

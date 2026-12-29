@@ -2,7 +2,7 @@
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
-Plays the *Epic Seven* event of the same name for you on **Steam** or an **Android emulator** on PC (over ADB; tested
+Plays the *Epic Seven* event of the same name for you on **Steam / STOVE** or an **Android emulator** on PC (over ADB; tested
 with BlueStacks 5): it sells the storage, buys upgrades, starts **FEVER**, plays the **Challenge** and claims Mission and
 Request rewards. It clicks in the background: other windows may cover the game, and your mouse stays free. It is part of
 [Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the Android or iPhone app.
@@ -13,7 +13,7 @@ Request rewards. It clicks in the background: other windows may cover the game, 
 ## Use
 
 1. In the event, get the **Auto Forging** upgrade first: the tool does not tap **Strike** or the three skills on the right.
-2. Under **Game**, choose **Steam** or **Emulator** (emulator: enable ADB and use a 16:9 landscape resolution; see the
+2. Under **Game**, choose **Steam / STOVE** or **Emulator** (emulator: enable ADB and use a 16:9 landscape resolution; see the
    [emulator guide](../secret-shop/README.md#emulators)), then open the **Artena's Idle Forge** event screen.
 3. Under **Tasks**, choose your **Server** (default Global; it sets the daily reset of Requests) and the tasks to run
    (all on by default).
@@ -43,9 +43,9 @@ order is: sell, FEVER, Missions, Requests, upgrades, Challenge.
 | Stop after (minutes) | Stops after this time and shows a progress bar (blank = no limit) |
 | Buttons at the top right | Sound at the end; keep the game on top; show the small bar; light / dark; Arkysuite on GitHub; *Report a problem or send feedback*; *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon). Help: [SUPPORT.md](../SUPPORT.md) |
 | Compact tracker while running | A small bar instead of the window while it runs |
-| *Game window* *(Steam)* | **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (a window that is too small becomes 960 × 540) |
+| *Game window* *(Steam / STOVE)* | **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (a window that is too small becomes 960 × 540) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
-| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam window up without taking focus if its picture freezes. Off by default |
+| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam / STOVE window up without taking focus if its picture freezes. Off by default |
 | *Options:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 
 ## Safety
@@ -61,7 +61,7 @@ order is: sell, FEVER, Missions, Requests, upgrades, Challenge.
   60 seconds) for the game to come back, then stops and saves the last screenshots to `logs\diag\`.
 - When the game loses its connection, it clicks the game's message every 5 seconds for up to 60 seconds and then goes on;
   if the connection does not come back, it stops.
-- On Steam, it waits while your mouse is over the game (on an emulator it taps over ADB, so the mouse does not matter).
+- On Steam / STOVE, it waits while your mouse is over the game (on an emulator it taps over ADB, so the mouse does not matter).
 
 ## For developers
 

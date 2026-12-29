@@ -108,7 +108,7 @@
     <string name="capture_denied">Chưa cho phép chụp màn hình.</string>
     <string name="game_packages">Gói ứng dụng game (nâng cao)</string>
     <string name="btn_show_top_app">Xem ứng dụng đang mở</string>
-    <string name="btn_share_diag">Chia sẻ lần chạy cuối</string>
+    <string name="btn_share_report">Chia sẻ/Báo lỗi</string>
     <string name="btn_delete_diag">Xoá dữ liệu chẩn đoán</string>
 
     <string name="onb_title_overlay">Hiển thị trên ứng dụng khác</string>
@@ -166,7 +166,6 @@
     <string name="opt_dim_screen">Tự giảm độ sáng khi chạy</string>
     <string name="about_version">v%1$s</string>
     <string name="top_app_none">Trợ năng đã kết nối nhưng chưa có tín hiệu cửa sổ. Hãy chuyển khỏi game rồi mở lại.</string>
-    <string name="nothing_to_share">Chưa có dữ liệu chẩn đoán.</string>
     <string name="diag_deleted">Đã xoá dữ liệu chẩn đoán.</string>
     <string name="buy_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro và chọn ít nhất một vật phẩm.</string>
     <string name="state_a11y_off">Chưa bật</string>
@@ -180,7 +179,6 @@
     <string name="err_a11y_disconnected">Trợ năng chưa kết nối. Vào Cài đặt → Trợ năng → Arkysuite. Nếu đã bật, hãy tắt rồi bật lại.</string>
     <string name="guide_a11y_reconnect">Bật Arkysuite trong Cài đặt → Trợ năng. Nếu đã bật, hãy tắt rồi bật lại.</string>
     <string name="unknown_value">?</string>
-    <string name="share_title">Chia sẻ dữ liệu chẩn đoán</string>
     <string name="msg_starting">Đang chuẩn bị...</string>
     <string name="onb_finish">Xong. Bấm Mở bảng nổi, cho phép chia sẻ màn hình, mở màn của tool đang chọn trong game rồi bấm Bắt đầu trên bảng nổi.</string>
 
@@ -222,6 +220,7 @@
     <string name="intro_ideas_welcome">Mọi ý tưởng, mong muốn hay nhận xét đều được đón nhận, viết bằng tiếng Việt hoặc tiếng Anh.</string>
     <string name="label_summary">Tóm tắt (bắt buộc)</string>
     <string name="label_what_happened">Chuyện gì đã xảy ra? (không bắt buộc)</string>
+    <string name="label_report_run">Lần chạy</string>
     <string name="label_your_feedback">Góp ý của bạn (bắt buộc)</string>
     <string name="opt_attach_report_file">Gửi kèm file báo lỗi</string>
     <string name="note_diag_contents">Nhật ký và lịch sử chạy.</string>
@@ -269,7 +268,6 @@
     <string name="title_file_saved">Đã lưu gói chẩn đoán</string>
     <string name="msg_attach_saved_file">Đã lưu thành %1$s.\n\nTrên trang GitHub, đính kèm file này vào báo lỗi bằng nút thêm file dưới ô nội dung.</string>
     <string name="msg_save_failed">Không lưu được gói chẩn đoán.</string>
-    <string name="msg_zip_busy">Đang tạo gói chẩn đoán…</string>
     <string name="opt_random_delay">Nhịp bấm ngẫu nhiên</string>
     <string name="opt_random_offset">Vị trí bấm ngẫu nhiên</string>
     <string name="cd_info">Xem chi tiết</string>
@@ -281,7 +279,6 @@
     <string name="log_copied">Đã chép nhật ký.</string>
     <string name="log_viewing_run">Lần chạy lúc %1$s</string>
     <string name="btn_latest_run">Lần chạy mới nhất</string>
-    <string name="btn_share_run">Chia sẻ lần chạy này</string>
     <string name="hist_view_log">Xem nhật ký</string>
     <string name="log_run_deleted">Nhật ký của lần chạy này đã bị xoá (chỉ giữ %1$s lần chạy gần nhất).</string>
     <string name="btn_clear_history">Xoá lịch sử</string>

@@ -11,8 +11,8 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
 
 ## Cách dùng
 
-Đặt game sang tiếng Anh. Chọn **Steam** hoặc **Giả lập** ở đầu Draft Helper.
-- **Steam:** Giữ cửa sổ game ở tỉ lệ 16:9 trở lên và tránh thu nhỏ. Cửa sổ khác có thể che game.
+Đặt game sang tiếng Anh. Chọn **Steam / STOVE** hoặc **Giả lập** ở đầu Draft Helper.
+- **Steam / STOVE:** Giữ cửa sổ game ở tỉ lệ 16:9 trở lên và tránh thu nhỏ. Cửa sổ khác có thể che game.
 - **Giả lập:** Mở Epic Seven trong BlueStacks và bật Android Debug Bridge (ADB) trong cài đặt BlueStacks.
   Dùng màn hình ngang. Đã thử bằng ảnh 16:9 và ảnh quay một trận thật ở 20:9 (2400x1080).
 - **Điện thoại Android:** Dùng [ứng dụng Android](../../docs/README.vi.md#cài-đặt). Tool gợi ý pick và ban trên bảng nổi; tab *Tốc độ* và
@@ -55,7 +55,7 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
   làm đầy thanh lượt lúc vào trận).
 - **Cửa sổ thu gọn:** nút *Chỉ hiện gợi ý* (góc trên bên phải) chỉ để lại gợi ý, các pre-ban, khả năng thắng và những thẻ chưa đọc
   được; bấm vào thẻ để sửa. **Tự thu gọn khi vào draft** (mặc định tắt) làm việc này ở mỗi lượt draft, xong thì về lại cửa sổ đầy đủ.
-  Nếu bạn tự đổi cỡ trong lúc draft, tool giữ nguyên cỡ đó. Nút **Steam** / **Giả lập** chỉ có ở cửa sổ đầy đủ. Cài đặt được lưu ngay
+  Nếu bạn tự đổi cỡ trong lúc draft, tool giữ nguyên cỡ đó. Nút **Steam / STOVE** / **Giả lập** chỉ có ở cửa sổ đầy đủ. Cài đặt được lưu ngay
   sau mỗi lần đổi.
 - **Hiệu ứng chuyển động** đều ngắn và không chạy khi *Animation effects* trong Settings của Windows đang tắt.
 

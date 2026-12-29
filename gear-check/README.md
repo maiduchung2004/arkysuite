@@ -3,12 +3,12 @@
 **English** | [Tiếng Việt](docs/README.vi.md)
 
 Type the stats of an *Epic Seven* item to get the score the game shows for it (*Equipment Score*), the score after reforge and,
-below +15, whether it is worth enhancing further. You can also read items from Steam and BlueStacks 5 (Inventory, Bulk Enhancement 4×4 and Enhance Equipment).
+below +15, whether it is worth enhancing further. You can also read items from Steam / STOVE and BlueStacks 5 (Inventory, Bulk Enhancement 4×4 and Enhance Equipment).
 Part of [Arkysuite](../README.md#install) (introduced in 1.4.0), in English and Vietnamese.
 
 ## Use
 
-In the English Steam or BlueStacks client (switch **Steam** ↔ **BlueStacks** at the top right), open **Inventory**, select an item and press **Read from game**.
+In the English Steam / STOVE or BlueStacks client (switch **Steam / STOVE** ↔ **BlueStacks** at the top right), open **Inventory**, select an item and press **Read from game**.
 You can also switch between **Single item** and **Bulk Enhancement** at the top left (the reader switches modes automatically when it detects the other screen).
 **Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**), see a summary bar and **Best slot** highlight (★ on the top pick, shaded Keep/Great and Speed-chase tiles), inspect each slot's set icon, exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected eligible slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely). Inventory covers levels 85, 88 and 90; Bulk Enhancement and Enhance Equipment cover levels 85 and 88 (other levels in Bulk are shown as filtered), and all 3 readers match all 24 official set icons.
 **Auto-read** (on screen or item change) starts off. Editing the form stops it.

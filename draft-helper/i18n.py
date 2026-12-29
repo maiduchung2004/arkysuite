@@ -28,7 +28,7 @@ STRINGS = {
     'watch_error': {'en': '{error} (details: logs/app_error.log)', 'vi': '{error} (chi tiết: logs/app_error.log)'},
     'first_start': {'en': 'First start: {part:.0%}', 'vi': 'Lần mở đầu: {part:.0%}'},
     'click_to_correct': {'en': 'Click a card to correct it', 'vi': 'Bấm vào thẻ để sửa'},
-    'source_steam': {'en': 'Steam', 'vi': 'Steam'},
+    'source_steam': {'en': 'Steam / STOVE', 'vi': 'Steam / STOVE'},
     'source_emulator': {'en': 'Emulator', 'vi': 'Giả lập'},
     'source_iphone': {'en': 'iPhone', 'vi': 'iPhone'},
     'status_emu_wait': {'en': 'Waiting for BlueStacks', 'vi': 'Đang chờ BlueStacks'},

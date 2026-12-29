@@ -13,8 +13,8 @@ SHARED = {
 TEXT = {
     'Game': 'Game',
     'Mode': 'Chế độ',
-    'NPC Challenge': 'Thử Thách NPC',
-    'Battle': 'Đấu đối thủ',
+    'NPC': 'NPC',
+    'Players': 'Người chơi',
     'Opponent slots': 'Ô đối thủ',
     'Options': 'Tuỳ chọn',
     'Limits': 'Giới hạn',
@@ -53,6 +53,9 @@ TEXT = {
     'Min': 'Phút',
     'Result': 'Kết quả',
     'Open logs': 'Mở thư mục log',
+    'Report': 'Báo lỗi',
+    'Report a problem with the selected run': 'Báo lỗi cho lần chạy đang chọn',
+    'Select one run to report': 'Chọn một lần chạy để báo lỗi',
     'No runs yet.': 'Chưa có lượt chạy nào.',
     'Press Start; run actions will appear here.': 'Bấm Bắt đầu; các bước chạy sẽ hiện ở đây.',
     'Turn off sound': 'Tắt âm thanh',
@@ -63,7 +66,7 @@ TEXT = {
     'Switch to dark theme': 'Chuyển sang giao diện tối',
     'Total: {runs} runs · {battles} battles · {wins} wins · {losses} losses':
         'Tổng: {runs} lượt · {battles} trận · {wins} thắng · {losses} thua',
-    'Open NPC Challenge in the game, then press Start.': 'Mở Thử Thách NPC trong game, rồi bấm Bắt đầu.',
+    'Open NPC Challenge in the game, then press Start.': 'Mở tab NPC Challenge trong game, rồi bấm Bắt đầu.',
     'Open Opponents in the game, then press Start.': 'Mở tab Opponents trong game, rồi bấm Bắt đầu.',
     'Select at least one opponent slot.': 'Chọn ít nhất một ô đối thủ.',
     'Enter valid limits.': 'Nhập giới hạn hợp lệ.',
@@ -71,8 +74,8 @@ TEXT = {
     'Another tool is running.': 'Một công cụ khác đang chạy.',
     'Looking for game…': 'Đang tìm game…',
     'Game not found or unavailable.': 'Không tìm thấy hoặc không thể dùng cửa sổ game.',
-    'NPC Challenge started.': 'Đã bắt đầu Thử Thách NPC.',
-    'Battle started.': 'Đã bắt đầu Đấu đối thủ.',
+    'NPC mode started.': 'Đã bắt đầu chế độ NPC.',
+    'Players mode started.': 'Đã bắt đầu chế độ Người chơi.',
     'Stopped': 'Đã dừng',
     'Battle limit reached': 'Đã đủ số trận',
     'Time limit reached': 'Đã hết thời gian',
@@ -86,8 +89,8 @@ TEXT = {
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}',
     'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}':
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}  Làm mới: {refreshes}',
-    'NPC Challenge: runs the NPC Challenge tab.\nBattle: runs the Opponents tab, skips lost opponents, resets after a win, and only uses Free refresh.\nOpponent slots: choose which of the 3 Battle slots (top to bottom) to fight.':
-        'Thử Thách NPC: chạy ở tab NPC Challenge.\nĐấu đối thủ: chạy ở tab Opponents, bỏ qua đối thủ đã thua, làm mới danh sách sau khi thắng và chỉ bấm Refresh khi miễn phí.\nÔ đối thủ: chọn các ô trong 3 đối thủ (từ trên xuống dưới) được phép đánh.',
+    'NPC: runs the NPC Challenge tab and always fights slot 3.\nPlayers: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and only uses Free refresh.\nOpponent slots: choose which of the 3 opponent slots (1 to 3, top to bottom) to fight in Players mode (fixed to 3 in NPC mode).':
+        'NPC: chạy ở tab NPC Challenge và luôn đánh ô thứ 3.\nNgười chơi: chạy ở tab Opponents, chọn ngẫu nhiên trong các ô đối thủ còn hợp lệ, bỏ qua đối thủ đã thua, làm mới danh sách sau khi thắng và chỉ bấm Refresh khi miễn phí.\nÔ đối thủ: chọn các ô trong 3 đối thủ (1 đến 3, từ trên xuống dưới) được phép đánh ở chế độ Người chơi (chế độ NPC cố định ô 3).',
     'Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\nBuy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.':
         'Đánh nhanh: dùng lượt Đánh nhanh có sẵn, rồi đánh thường đến khi đủ Số trận.\nMua cờ bằng Skystone: mặc định tắt. Mỗi 5 cờ giá 30 Skystone. Số cờ tối đa được làm tròn xuống bội số của 5. Để trống giới hạn có thể tiêu hết Skystone.',
 }

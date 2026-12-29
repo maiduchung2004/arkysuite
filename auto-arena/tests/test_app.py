@@ -4,7 +4,7 @@ import tkinter as tk
 import unittest
 from unittest.mock import patch
 
-from app import App
+from app import App, MODE_HELP
 from hub_link import TOOL_SIZE
 
 
@@ -154,12 +154,34 @@ class ArenaAppTest(unittest.TestCase):
 
     def test_mode_switch_slots_and_persistence(self):
         self.assertEqual(self.app.mode.get(), 'npc')
+        self.assertEqual([var.get() for var in self.app.slot_vars], [False, False, False])
+        self.assertEqual(self.app.settings_dict()['slots'], [0, 1, 2])
+        self.assertEqual([b['text'] for b in self.app.mode_buttons], ['NPC', 'Players'])
+        self.assertEqual([b['text'] for b in self.app.emu.source_btns], ['Steam / STOVE', 'Emulator'])
+        self.assertEqual([c.cget('style') for c in self.app.slot_checks], ['Arena.Slot.TCheckbutton'] * 3)
+        self.root.update_idletasks()
+        self.assertEqual(self.app.emu.source_btns[0].winfo_width(), self.app.emu.source_btns[1].winfo_width())
+        self.assertEqual(self.app.emu.source_btns[0].master.winfo_width(), self.app.mode_buttons[0].master.winfo_width())
+        widths = [c.winfo_width() for c in self.app.slot_checks]
+        heights = [c.winfo_height() for c in self.app.slot_checks]
+        xs = [c.winfo_x() for c in self.app.slot_checks]
+        self.assertEqual(widths, [self.app.skin.px(24)] * 3)
+        self.assertEqual(heights, [self.app.skin.px(24)] * 3)
+        self.assertEqual([xs[i + 1] - (xs[i] + widths[i]) for i in range(2)], [self.app.skin.px(8)] * 2)
+        self.assertLess(heights[0], self.app.mode_buttons[0].master.winfo_reqheight())
+        self.app.set_theme('dark')
+        self.app.set_theme('light')
         self.assertTrue(all(check.instate(['disabled']) for check in self.app.slot_checks))
         self.app.mode.set('battle')
         self.app.on_mode_change()
+        self.assertEqual([var.get() for var in self.app.slot_vars], [True, True, True])
         self.assertTrue(all(check.instate(['!disabled']) for check in self.app.slot_checks))
         self.assertEqual(self.app.status_message, 'Open Opponents in the game, then press Start.')
         self.app.set_language('vi')
+        self.assertEqual([b['text'] for b in self.app.mode_buttons], ['NPC', 'Người chơi'])
+        self.assertEqual([b['text'] for b in self.app.emu.source_btns], ['Steam / STOVE', 'Giả lập'])
+        self.assertIn('Người chơi:', self.app.t(MODE_HELP))
+        self.assertNotIn('Đấu đối thủ', self.app.t(MODE_HELP))
         self.assertEqual(self.app.status['text'], self.app.t('Open Opponents in the game, then press Start.'))
         for var in self.app.slot_vars:
             var.set(False)
@@ -167,6 +189,13 @@ class ArenaAppTest(unittest.TestCase):
         self.assertIsNone(self.app.worker)
         self.assertEqual(self.app.status_message, 'Select at least one opponent slot.')
         self.app.slot_vars[1].set(True)
+        self.app.mode.set('npc')
+        self.app.on_mode_change()
+        self.assertEqual([var.get() for var in self.app.slot_vars], [False, False, False])
+        self.assertEqual(self.app.settings_dict()['slots'], [1])
+        self.app.mode.set('battle')
+        self.app.on_mode_change()
+        self.assertEqual([var.get() for var in self.app.slot_vars], [False, True, False])
         with patch('app.find_source', return_value=None):
             self.app.begin()
             self.app.worker.join(timeout=2)

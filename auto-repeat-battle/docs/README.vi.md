@@ -2,7 +2,7 @@
 
 [English](../README.md) | **Tiếng Việt**
 
-Đánh lặp một bàn *Epic Seven* hoặc tự động đi tiếp **Cốt truyện** qua từng bàn trên **Steam** hoặc **giả lập Android**
+Đánh lặp một bàn *Epic Seven* hoặc tự động đi tiếp **Cốt truyện** qua từng bàn trên **Steam / STOVE** hoặc **giả lập Android**
 (qua ADB; đã thử với BlueStacks 5), ví dụ cho nhiệm vụ Specialty Change hoặc đẩy chương Episode.
 Tool bấm ngầm: cửa sổ khác có thể che game, chuột của bạn vẫn dùng bình thường.
 
@@ -13,7 +13,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 
 ## Cách dùng
 
-1. Chọn **Steam** hoặc **Giả lập** ở mục **Game** (với giả lập, bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
+1. Chọn **Steam / STOVE** hoặc **Giả lập** ở mục **Game** (với giả lập, bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
    [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)).
 2. Chọn **Lặp một bàn** (đánh lại cùng một bàn) hoặc **Cốt truyện** (đánh xong tự chuyển sang bàn tiếp theo, tự bỏ qua cảnh truyện
    và đóng popup *Story Clear*).
@@ -32,10 +32,10 @@ Tab *Lịch sử* liệt kê mọi lần chạy.
 | Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; rồi Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* và *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR; GitHub Sponsors sắp có) |
 | *Chế độ:* Luôn bật AUTO | Tự bật lại nút **AUTO** trong trận khi nút đang tắt. Mặc định tắt: **AUTO** trong trận phải được bật sẵn. Công tắc AUTO dưới Supporter ở màn xếp đội được giữ nguyên như bạn đặt |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
-| *Nâng cao:* Cửa sổ game *(Steam)* | Không có ô chọn cỡ: **Bắt đầu** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (nhỏ nhất 960 × 540) |
+| *Nâng cao:* Cửa sổ game *(Steam / STOVE)* | Không có ô chọn cỡ: **Bắt đầu** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (nhỏ nhất 960 × 540) |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
 | *Giới hạn:* Một trận tối đa (phút) | Trận nào lâu hơn thì tool dừng |
-| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Mở lại game thu nhỏ ở chế độ nền và đưa cửa sổ Steam bị che lên không chiếm focus nếu ảnh chụp bị đứng, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
+| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Mở lại game thu nhỏ ở chế độ nền và đưa cửa sổ Steam / STOVE bị che lên không chiếm focus nếu ảnh chụp bị đứng, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
 | *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Chờ thêm 150–450 ms trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên gần tâm nút. Việc này **không** bảo vệ tài khoản của bạn |
 
 Để báo lỗi hoặc góp ý, dùng nút hình con bọ ở góc trên bên phải. Báo lỗi cho bạn xem trước những gì được thêm vào (cỡ cửa sổ game,

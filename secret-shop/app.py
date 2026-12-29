@@ -180,6 +180,7 @@ class App:
                            'run_details': self.report_run, 'details': self.report_details,
                            'last_error': lambda: self.hide_devices(self.last_error), 'log_tail': self.report_log_tail,
                            'make_file': self.files_for_report, 'game_pictures': self.report_pictures,
+                           'list_runs': self.report_run_choices, 'for_run': self.report_ctx_for_run,
                            'theme': self.theme_var.get, 'busy_note': True, 'busy': self.busy,
                            'latest': lambda: report.latest_known()}
         self.root.report_callback_exception = self.report_error
@@ -409,6 +410,10 @@ class App:
         actions = ttk.Frame(bottom, style='Log.TFrame')
         actions.pack(side='right')
         im = self.skin.images
+        self.hist_report_btn = self._tr(ttk.Button(actions, command=self.report_selected_history, style='Log.TButton'),
+                                        'btn_hist_report')
+        self.hist_report_btn.pack(side='left', padx=(0, px(LINK_GAP)))
+        self.hist_report_tip = Tip(self.hist_report_btn, '')
         self.hist_delete_btn = self._tr(ttk.Button(actions, command=self.delete_selected_history, compound='left',
                                                    style='Log.TButton',
                                                    image=(im['btn_trash'], 'disabled', im['btn_trash_dis'])),
@@ -432,6 +437,7 @@ class App:
                                                                                    e.width - self.skin.px(2 * INSET))))
         self.totals = None
         self.history_rows = {}
+        self.history_run_ids = {}
         self.history_undo = None
         self.history_note = None
         self.history_popup = None
@@ -1197,11 +1203,28 @@ class App:
         before = topmost_before(hwnd)
         return before is None or self.window.set_topmost(before)
 
-    def open_report(self, kind='bug'):
+    def open_report(self, kind='bug', run_id=None):
         """The player sees everything before sending; the tool sends nothing on its own."""
         if kind == 'bug':
             self.save_settings()
-        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
+        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language(), run_id=run_id)
+
+    def report_run_choices(self, lang, include_id=None):
+        return run_records.run_choices(self.report_runs(), lang, include_id=include_id)
+
+    def report_ctx_for_run(self, run_id):
+        ctx = dict(self.report_ctx)
+        ctx['run_details'] = lambda r=run_id: self.report_run(selected=r)
+        ctx['make_file'] = lambda r=run_id: self.files_for_report(selected=r)
+        ctx['game_pictures'] = lambda r=run_id: self.report_pictures(selected=r)
+        return ctx
+
+    def report_selected_history(self):
+        selected = self.history.selection()
+        if len(selected) != 1:
+            return
+        run_id = run_records.find_run_id(self.report_runs(), self.history_run_ids.get(selected[0]))
+        self.open_report('bug', run_id=run_id)
 
     def busy(self):
         """While True the report window does not re-run the self-check (no extra ADB connection) and no report
@@ -1232,15 +1255,16 @@ class App:
         lines.append(('Run state', self.run_state + (f' ({status})' if status else '')))
         return [(label, self.hide_devices(str(value))) for label, value in lines]
 
-    def report_run(self):
-        return [(label, self.hide_devices(value)) for label, value in run_records.stop_lines(self.report_runs(), VERSION)]
+    def report_run(self, selected=None):
+        return [(label, self.hide_devices(value))
+                for label, value in run_records.stop_lines(self.report_runs(), VERSION, selected=selected)]
 
     def report_runs(self):
         """Callable from a worker thread (no Tk access)."""
         return report_runs(running=bool(self.bot))
 
-    def report_pictures(self):
-        return run_records.pictures(shop.LOGS, self.report_runs())
+    def report_pictures(self, selected=None):
+        return run_records.pictures(shop.LOGS, self.report_runs(), selected=selected)
 
     def report_log_tail(self):
         """UI thread. Real Android serial numbers are replaced."""
@@ -1252,12 +1276,12 @@ class App:
     def remember_devices(self):
         return self.emu.remember_devices()
 
-    def files_for_report(self):
+    def files_for_report(self, selected=None):
         """Runs on a worker thread. Start / Test scan are refused while report_making: the self-check connects ADB and
         only checks once, at its start, whether the bot runs."""
         self.report_making = True
         try:
-            return report_files(self.report_runs(), live=not self.busy(), hide=self.hide_devices)
+            return report_files(self.report_runs(), live=not self.busy(), hide=self.hide_devices, selected=selected)
         finally:
             self.report_making = False
 
@@ -1526,7 +1550,7 @@ class App:
 
     def load_history(self):
         self.history.delete(*self.history.get_children())
-        self.history_reasons, self.history_rows = {}, {}
+        self.history_reasons, self.history_rows, self.history_run_ids = {}, {}, {}
         rows = shop.read_history(limit=None)
         for row in rows[:200]:
             when, minutes, refresh, sky, gold, cov, mys, fp, reason = row
@@ -1535,7 +1559,7 @@ class App:
             except ValueError:
                 pass
             iid = self.history.insert('', 'end', values=(when[:16], minutes, *map(grouped, (refresh, sky, gold, cov, mys, fp))))
-            self.history_reasons[iid], self.history_rows[iid] = reason, row
+            self.history_reasons[iid], self.history_rows[iid], self.history_run_ids[iid] = reason, row, when
         self.totals = shop.history_totals(rows)
         if rows:
             self.history_empty.place_forget()
@@ -1550,7 +1574,10 @@ class App:
 
     def update_history_buttons(self):
         """Delete buttons are locked while the bot runs: it appends a row to history.csv when it stops."""
-        idle, selected = not self.bot, bool(self.history.selection())
+        idle, chosen = not self.bot, self.history.selection()
+        selected, one = bool(chosen), len(chosen) == 1
+        self.hist_report_btn.state(['!disabled' if one else 'disabled'])
+        self.hist_report_tip.text = t('tip_hist_report') if one else t('tip_hist_report_one')
         self.hist_delete_btn.state(['!disabled' if idle and selected else 'disabled'])
         self.hist_delete_all_btn.state(['!disabled' if idle and self.history_rows else 'disabled'])
         if not idle:
@@ -1590,6 +1617,9 @@ class App:
         menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                     disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))
         menu.delete(0, 'end')
+        menu.add_command(label=t('btn_hist_report'), command=self.report_selected_history,
+                         state='normal' if len(selected) == 1 else 'disabled')
+        menu.add_separator()
         label = t('menu_hist_delete_n', n=len(selected)) if len(selected) > 1 else t('btn_hist_delete')
         menu.add_command(label=label, command=self.delete_selected_history,
                          state='disabled' if self.bot else 'normal')
@@ -1808,7 +1838,7 @@ def has_number_errors(path):
         return False
 
 
-def report_files(runs, live=True, hide=None):
+def report_files(runs, live=True, hide=None, selected=None):
     """Worker thread, no Tk. live=False skips the fresh self-check (no extra ADB connection while the bot runs).
     `hide` replaces real Android serials. Returns [(name in zip, path)]."""
     parts = os.path.join(shop.DATA, 'reports', 'parts')
@@ -1846,7 +1876,7 @@ def report_files(runs, live=True, hide=None):
     with open(os.path.join(parts, 'settings.txt'), 'w', encoding='utf-8') as f:
         f.write(settings_text(saved, keys) + '\n')
     files.append(('settings.txt', os.path.join(parts, 'settings.txt')))
-    files += [text_file(arc, path) for arc, path in run_records.log_files(shop.LOGS, runs)]
+    files += [text_file(arc, path) for arc, path in run_records.log_files(shop.LOGS, runs, selected=selected)]
     return [f for f in files if f]
 
 

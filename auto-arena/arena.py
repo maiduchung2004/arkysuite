@@ -1,9 +1,11 @@
 """NPC Challenge and Battle run policy. Only verified observations can authorize taps."""
 
 from dataclasses import dataclass
+import random
 
 MODES = ('npc', 'battle')
 ALL_SLOTS = (0, 1, 2)
+NPC_SLOT = 2
 FLAGS_PER_PURCHASE = 5
 SKYSTONE_PER_PURCHASE = 30
 
@@ -56,9 +58,10 @@ class ArenaRun:
     BATTLE_TEAM = {'battle_team_ready', 'battle_team_quick'}
     OPPONENTS = {'opponents', 'opponents_selected', 'opponents_retry'}
 
-    def __init__(self, options, started):
+    def __init__(self, options, started, *, choose=random.choice):
         self.options = options
         self.started = started
+        self.choose = choose
         self.pending = None
         self.sent_screen = None
         self.sent_at = started
@@ -83,7 +86,10 @@ class ArenaRun:
 
     def _choose_slot(self, frame):
         blocked = self.lost_slots | frame.lost_slots
-        return next((slot for slot in sorted(self.options.allowed_slots) if slot not in blocked), None)
+        eligible = [slot for slot in sorted(self.options.allowed_slots) if slot not in blocked]
+        if not eligible:
+            return None
+        return eligible[0] if len(eligible) == 1 else self.choose(eligible)
 
     def stop(self, reason):
         self.stop_reason = reason
@@ -147,11 +153,11 @@ class ArenaRun:
         if screen in self.NPC_TEAM or screen in self.BATTLE_TEAM:
             return self.stop('UNVERIFIED_TEAM_ENTRY')
         if self.options.mode == 'npc':
-            if screen == 'npc_list':
+            if screen == 'npc_selected' and frame.selected_slot == NPC_SLOT:
+                return self.send(frame, 'challenge', now)
+            if screen in ('npc_list', 'npc_selected'):
                 self.select_attempts = 1
                 return self.send(frame, 'select_npc', now)
-            if screen == 'npc_selected':
-                return self.send(frame, 'challenge', now)
         elif screen in self.OPPONENTS:
             return self._pick_opponent(frame, now)
         if now - self.seen_at >= (15 if screen == 'covered' else 30):
@@ -177,9 +183,9 @@ class ArenaRun:
         pending = self.pending
         team_screens = self._team_screens()
         if pending == 'select_npc':
-            if screen == 'npc_selected':
+            if screen == 'npc_selected' and frame.selected_slot == NPC_SLOT:
                 return self.send(frame, 'challenge', now)
-            if screen == 'npc_list' and elapsed >= 3 and self.select_attempts < 3:
+            if screen in ('npc_list', 'npc_selected') and elapsed >= 3 and self.select_attempts < 3:
                 self.select_attempts += 1
                 return self.send(frame, pending, now)
         elif pending in ('slot_0', 'slot_1', 'slot_2'):

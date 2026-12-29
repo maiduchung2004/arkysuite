@@ -58,7 +58,7 @@ class ArenaVisionTest(unittest.TestCase):
         slots = {'slot_0', 'slot_1', 'slot_2'}
         captures = {
             'npc_list_ready': {'select_npc'},
-            'npc_list_selected': {'challenge'},
+            'npc_list_selected': {'select_npc', 'challenge'},
             'npc_team_ready_normal': {'start', 'quick_toggle'},
             'npc_team_ready_quick': {'quick_match', 'quick_toggle'},
             'opponents_1hero_free': {*slots, 'refresh_free'},
@@ -85,10 +85,15 @@ class ArenaVisionTest(unittest.TestCase):
             self.assertTrue(paths, capture)
             for path in paths:
                 with self.subTest(capture=path.name):
-                    self.assertEqual(set(self.vision.inspect(read_image(path)).targets), actions)
+                    found = self.vision.inspect(read_image(path))
+                    self.assertEqual(set(found.targets), actions)
+                    if capture in ('npc_list_ready', 'npc_list_selected'):
+                        self.assertTrue(320 <= found.targets['select_npc'][1] <= 400)
 
     def test_battle_slots_lost_and_selected_at_every_saved_size(self):
         expected = {
+            'npc_list_ready': (frozenset(), None),
+            'npc_list_selected': (frozenset(), 2),
             'opponents_1hero_free': (frozenset(), None),
             'opponents_1hero_selected_free': (frozenset(), 2),
             'opponents_after_loss': (frozenset({2}), None),

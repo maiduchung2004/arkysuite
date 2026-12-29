@@ -2,7 +2,7 @@
 
 [English](../README.md) | **Tiếng Việt**
 
-Tự chơi sự kiện cùng tên của *Epic Seven* trên **Steam** hoặc **giả lập Android** trên PC (qua ADB; đã thử với
+Tự chơi sự kiện cùng tên của *Epic Seven* trên **Steam / STOVE** hoặc **giả lập Android** trên PC (qua ADB; đã thử với
 BlueStacks 5): bán hết kho, mua nâng cấp, bật **FEVER**, đánh **Challenge** và nhận thưởng Mission, Request. Tool bấm
 ngầm: cửa sổ khác có thể che game, chuột của bạn vẫn dùng bình thường. Tool là một phần của
 [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng ứng dụng
@@ -14,7 +14,7 @@ Android hoặc iPhone.
 ## Cách dùng
 
 1. Trong sự kiện, cần có nâng cấp **Auto Forging** trước: tool không bấm **Strike** và 3 kỹ năng bên phải.
-2. Ở mục **Game**, chọn **Steam** hoặc **Giả lập** (giả lập: bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
+2. Ở mục **Game**, chọn **Steam / STOVE** hoặc **Giả lập** (giả lập: bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
    [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)), rồi mở màn sự kiện
    **Artena's Idle Forge**.
 3. Ở mục **Việc cần làm**, chọn **Máy chủ** (mặc định Global; dùng để biết giờ reset Request mỗi ngày) và các việc muốn
@@ -45,9 +45,9 @@ là: bán đồ, FEVER, Mission, Request, nâng cấp, Challenge.
 | Dừng sau (phút) | Dừng sau khoảng thời gian này và hiện thanh tiến độ (để trống = không giới hạn) |
 | Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng; hiện thanh theo dõi nhỏ; nền sáng / tối; Arkysuite trên GitHub; *Báo lỗi hoặc góp ý*; *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR; GitHub Sponsors sắp có). Trợ giúp: [SUPPORT.vi.md](../../docs/SUPPORT.vi.md) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
-| *Cửa sổ game* *(Steam)* | **Bắt đầu** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (cửa sổ quá nhỏ thành 960 × 540) |
+| *Cửa sổ game* *(Steam / STOVE)* | **Bắt đầu** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (cửa sổ quá nhỏ thành 960 × 540) |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
-| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Mở lại game thu nhỏ ở chế độ nền và đưa cửa sổ Steam bị che lên không chiếm focus nếu ảnh chụp bị đứng. Mặc định tắt |
+| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Mở lại game thu nhỏ ở chế độ nền và đưa cửa sổ Steam / STOVE bị che lên không chiếm focus nếu ảnh chụp bị đứng. Mặc định tắt |
 | *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
 
 ## An toàn
@@ -62,7 +62,7 @@ là: bán đồ, FEVER, Mission, Request, nâng cấp, Challenge.
   game trở lại, sau đó dừng và lưu các ảnh màn hình gần nhất vào `logs\diag\`.
 - Khi game mất kết nối, tool bấm vào thông báo của game mỗi 5 giây, tối đa 60 giây, rồi chạy tiếp; nếu vẫn không có kết nối
   thì tool dừng.
-- Trên Steam, tool chờ khi bạn đang di chuột trên game (trên giả lập tool bấm qua ADB nên chuột không ảnh hưởng).
+- Trên Steam / STOVE, tool chờ khi bạn đang di chuột trên game (trên giả lập tool bấm qua ADB nên chuột không ảnh hưởng).
 
 ## Cho nhà phát triển
 

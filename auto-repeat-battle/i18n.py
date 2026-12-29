@@ -372,6 +372,9 @@ STRINGS = {
     'hist_empty': {'en': 'No runs yet. When a run ends, its result shows here.',
                    'vi': 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.'},
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
+    'btn_hist_report': {'en': 'Report', 'vi': 'Báo lỗi'},
+    'tip_hist_report': {'en': 'Report a problem with the selected run', 'vi': 'Báo lỗi cho lần chạy đang chọn'},
+    'tip_hist_report_one': {'en': 'Select one run to report', 'vi': 'Chọn một lần chạy để báo lỗi'},
 }
 
 from lang import Lang  # noqa: E402

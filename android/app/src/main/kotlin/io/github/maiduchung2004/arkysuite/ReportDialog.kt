@@ -31,6 +31,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.google.android.material.checkbox.MaterialCheckBox
+import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
+import io.github.maiduchung2004.arkysuite.core.bot.RunResult
+import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.Failure
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.Kind
@@ -55,6 +58,7 @@ internal class ReportDialog(
         val attach: Boolean = true,
         val pictures: Boolean = true,
         val detailsOpen: Boolean = false,
+        val selectedRunId: String? = null,
         val sentId: String? = null,
         val sentWithoutFile: Boolean = false,
         val deliveryKey: String? = null,
@@ -69,6 +73,7 @@ internal class ReportDialog(
             putBoolean(KEY_ATTACH, attach)
             putBoolean(KEY_PICTURES, pictures)
             putBoolean(KEY_DETAILS_OPEN, detailsOpen)
+            selectedRunId?.let { putString(KEY_RUN_ID, it) }
             sentId?.let { putString(KEY_SENT_ID, it) }
             putBoolean(KEY_SENT_WITHOUT_FILE, sentWithoutFile)
             deliveryKey?.let { putString(KEY_DELIVERY, it) }
@@ -84,6 +89,7 @@ internal class ReportDialog(
             private const val KEY_ATTACH = "attach"
             private const val KEY_PICTURES = "pictures"
             private const val KEY_DETAILS_OPEN = "details_open"
+            private const val KEY_RUN_ID = "run_id"
             private const val KEY_SENT_ID = "sent_id"
             private const val KEY_SENT_WITHOUT_FILE = "sent_without_file"
             private const val KEY_DELIVERY = "delivery"
@@ -98,6 +104,7 @@ internal class ReportDialog(
                 attach = b.getBoolean(KEY_ATTACH, true),
                 pictures = b.getBoolean(KEY_PICTURES, true),
                 detailsOpen = b.getBoolean(KEY_DETAILS_OPEN, false),
+                selectedRunId = b.getString(KEY_RUN_ID),
                 sentId = b.getString(KEY_SENT_ID),
                 sentWithoutFile = b.getBoolean(KEY_SENT_WITHOUT_FILE, false),
                 deliveryKey = b.getString(KEY_DELIVERY),
@@ -194,7 +201,17 @@ internal class ReportDialog(
         visibility = if (detailsOpen) View.VISIBLE else View.GONE
     }
     private val hasPictures = Prefs.tool(a) != Tool.DRAFT_HELPER
-    private val data = loadData()
+    private var selectedRunId: String? = initialState?.selectedRunId
+    private val runChoices = if (hasPictures) ReportData.choices(a, Prefs.tool(a), selectedRunId) else emptyList()
+    private var activeRunId: String? = if (hasPictures) {
+        selectedRunId?.takeIf { id -> runChoices.any { it.first == id } }
+            ?: ReportData.runs(a, Prefs.tool(a)).reported
+    } else null
+    private var loadSeq = 0
+    private val runBtn = Ui.fieldButton(a, runLabel(activeRunId)) { openRunMenu() }.apply {
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+    }
+    private var data = loadData(selectedRunId)
     private val pictures = MaterialCheckBox(a).apply {
         setText(R.string.opt_add_game_screenshots)
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -259,6 +276,7 @@ internal class ReportDialog(
             attach = attach.isChecked,
             pictures = pictures.isChecked,
             detailsOpen = detailsOpen,
+            selectedRunId = selectedRunId,
             deliveryKey = delivery?.key,
             accepted = delivery?.sender?.accepted,
         )
@@ -316,6 +334,12 @@ internal class ReportDialog(
             topMargin = Ui.dp(a, 6f)
             bottomMargin = Ui.dp(a, 4f)
         })
+        if (hasPictures && runChoices.isNotEmpty()) {
+            bugPart.addView(Ui.note(a, a.getString(R.string.label_report_run)).apply {
+                setPadding(0, 0, 0, 0)
+            }, Ui.matchWrap(Ui.dp(a, 2f)))
+            bugPart.addView(runBtn, Ui.matchWrap(Ui.dp(a, 2f)))
+        }
         val attachRow = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -434,23 +458,61 @@ internal class ReportDialog(
         (e.background as Ui.FieldBox).error = msg != null
     }
 
-    private fun loadData(): FutureTask<ReportData> {
+    private fun runLabel(id: String?): String {
+        if (id == null) return "-"
+        val row = runChoices.firstOrNull { it.first == id }?.second
+        val started = RunLogs.shortTime(id)
+        if (row == null) return "$started · ${a.getString(R.string.status_running)}"
+        val mins = row["minutes"]?.toDoubleOrNull()
+        val dur = if (mins != null) Strings.duration(a, (mins * 60_000).toLong()) else "-"
+        val rs = StopReason.entries.firstOrNull { it.key == (row["stop_reason"] ?: "") }
+        val status = when (RunResult.of(rs)) {
+            RunResult.DONE -> a.getString(R.string.status_done)
+            RunResult.STOPPED -> a.getString(R.string.status_stopped)
+            RunResult.FAILED -> a.getString(R.string.hist_error)
+        }
+        return "$started · $dur · $status"
+    }
+
+    private fun openRunMenu() {
+        val names = runChoices.map { runLabel(it.first) }
+        val chosen = runChoices.indexOfFirst { it.first == activeRunId }.coerceAtLeast(0)
+        MenuPopup.choose(runBtn, names, chosen) { idx -> selectRun(runChoices[idx].first) }
+    }
+
+    private fun selectRun(runId: String) {
+        if (runId == activeRunId && selectedRunId == runId) return
+        selectedRunId = runId
+        activeRunId = runId
+        runBtn.text = runLabel(runId)
+        data = loadData(runId)
+    }
+
+    private fun loadData(runId: String?): FutureTask<ReportData> {
+        val seq = ++loadSeq
         val app = a.applicationContext
         val tool = Prefs.tool(a)
         val draftLines = if (hasPictures) emptyList() else DraftData.reportDetails(a).lines()
         val screenWidth = a.resources.displayMetrics.widthPixels
-        val task = FutureTask { ReportData.load(app, tool, draftLines, screenWidth) }
+        val task = FutureTask { ReportData.load(app, tool, draftLines, screenWidth, runId) }
         Thread({
             task.run()
             val loaded = runCatching { task.get() }.getOrNull() ?: return@Thread
-            mainThread.post { if (!closed) showData(loaded) }
+            mainThread.post { if (!closed && seq == loadSeq) showData(loaded) }
         }, "arkysuite-report").apply { isDaemon = true }.start()
         return task
     }
 
     private fun showData(loaded: ReportData) {
         detailsBox.text = loaded.details
-        val picture = loaded.preview?.takeIf { hasPictures } ?: return
+        val picture = loaded.preview?.takeIf { hasPictures }
+        if (picture == null) {
+            stopPicture.setImageDrawable(null)
+            stopPicture.setOnClickListener(null)
+            stopPictureNote.text = ""
+            updateControls()
+            return
+        }
         val height = Ui.dp(a, PREVIEW_HEIGHT_DP)
         val width = (height * picture.width / picture.height).coerceIn(Ui.dp(a, 48f), Ui.dp(a, PREVIEW_MAX_WIDTH_DP))
         stopPicture.layoutParams = LinearLayout.LayoutParams(width, height)
@@ -514,6 +576,8 @@ internal class ReportDialog(
             part.isEnabled = free
             Ui.dim(free || part.id == toggle.checkedButtonId, part)
         }
+        runBtn.isEnabled = free
+        Ui.dim(free, runBtn)
         attach.isEnabled = free
         pictures.isEnabled = attach.isEnabled && attach.isChecked
         val isPictureSent = attach.isChecked && pictures.isChecked && initialState?.accepted == null
@@ -630,8 +694,9 @@ internal class ReportDialog(
 
     private fun openGithub() {
         val k = kind
+        val runId = selectedRunId
         dlg?.dismiss()
-        if (k == Kind.BUG) BugReport.github(a, saveAs) else BugReport.openIdea(a)
+        if (k == Kind.BUG) BugReport.github(a, saveAs, runId) else BugReport.openIdea(a)
     }
 
     private fun close(notify: Boolean) {

@@ -37,7 +37,8 @@ TITLE_GAP = 8
 TILE_PAD = (12, 8, 12, 8)
 INSET = 12
 PANE_PAD = 4
-SEG_PAD = 3
+SEG_PAD = 2
+SEG_TOTAL_PAD = 3
 BUTTON_PAD, MAIN_PAD, BIG_PAD, ICON_PAD = (7, 1, 7, 2), (15, 1), (5, 4), (5, 4)
 ENTRY_PAD, COMBO_PAD = (4, 2, 4, 3), (6, 2, 6, 3)
 BAR_ICON, INFO_ICON, INFO_PAD, INFO_DROP, PICTURE_ICON = 18, 14, 4, 2, 28
@@ -820,7 +821,7 @@ class Skin:
         s.layout('SegTrack.TFrame', [('Seg.track', {'sticky': 'nsew'})])
         s.element_create('Seg.button', 'image', im['seg_off'], ('disabled', 'selected', im['seg_on_disabled']),
                          ('disabled', im['seg_off']), ('selected', im['seg_on']), ('active', im['seg_off_hover']),
-                         border=sr, padding=0, width=0, height=0, sticky='nsew')
+                         border=sr, padding=px(SEG_TOTAL_PAD) - px(SEG_PAD), width=0, height=0, sticky='nsew')
         s.layout('Seg.TRadiobutton', [('Seg.button', {'sticky': 'nsew', 'children': [
             ('Radiobutton.padding', {'sticky': 'nsew', 'children': [('Round.focus', {'sticky': '', 'children': [
                 ('Radiobutton.label', {'sticky': ''})]})]})]})])

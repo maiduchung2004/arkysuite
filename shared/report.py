@@ -83,6 +83,7 @@ TEXTS = {
                   'vi': 'Bạn đang làm gì, tool làm gì khác với mong đợi'},
     'idea_box': {'en': 'Your feedback', 'vi': 'Góp ý của bạn'},
     'attach': {'en': 'Attach the report file', 'vi': 'Gửi kèm file báo lỗi'},
+    'run_label': {'en': 'Run', 'vi': 'Lần chạy'},
     'attach_note': {'en': 'logs, settings, device info; user and computer names hidden',
                     'vi': 'log, cài đặt, thông tin máy; đã che tên người dùng, tên máy'},
     'details_show': {'en': 'Show ▸', 'vi': 'Xem ▸'},
@@ -1160,10 +1161,27 @@ class ReportWindow:
     SHORT_DETAILS = 4
     WHAT_LINES, IDEA_LINES = 4, 4
 
-    def __init__(self, parent, kind, ctx, colors, lang, shots=None):
-        self.kind, self.ctx, self.c, self.lang = kind, ctx, colors, lang
+    def __init__(self, parent, kind, ctx, colors, lang, shots=None, run_id=None):
+        self.kind, self.base_ctx, self.ctx, self.c, self.lang = kind, ctx, ctx, colors, lang
         self.shots, self.offered = list(shots or ())[:MAX_SHOTS], bool(shots)
-        self.viewer, self.shots_done, self.settled = None, ctx.get('shots_done'), False
+        self.selected_run, self.active_run, self.run_items = run_id, None, []
+        self.run_menu = self.run_box = self.run_arrow = None
+        self.run_enabled = True
+        self.load_seq = 0
+        if kind == 'bug' and not self.offered and callable(ctx.get('list_runs')) and callable(ctx.get('for_run')):
+            try:
+                items, default_id = ctx['list_runs'](lang, include_id=run_id)
+            except Exception:
+                items, default_id = [], None
+            self.run_items = list(items or ())
+            if run_id and any(rid == run_id for rid, _ in self.run_items):
+                self.active_run = run_id
+                self.ctx = ctx['for_run'](run_id)
+            else:
+                self.selected_run = None
+                self.active_run = default_id
+                self.ctx = ctx['for_run'](None)
+        self.viewer, self.shots_done, self.settled = None, self.ctx.get('shots_done'), False
         self.game_shots, self.preview, self.big = [], None, None
         self.scale = parent.winfo_fpixels('1i') / 96
         self.on_accent = colors['accent_fg']
@@ -1176,7 +1194,7 @@ class ReportWindow:
         self.busy_job = self.file_job = self.send_job = self.load_job = None
         self.cancel = threading.Event()
         self.picture_check = self.busy_note = None
-        self.details = details_text(ctx, lang) if kind == 'bug' else ''
+        self.details = details_text(self.ctx, lang) if kind == 'bug' else ''
         owner = parent.winfo_toplevel()
         self.owner, self._ready = owner, False
         self.win = tk.Toplevel(owner, bg=colors['bg'])
@@ -1469,6 +1487,8 @@ class ReportWindow:
         c, px = self.c, self.px
         part = tk.Frame(body, bg=c['bg'])
         part.pack(fill='x', pady=(px(12), 0))
+        if self.run_items:
+            self.run_part(part)
         self.details_part(part)
         note = tk.Label(part, text=text('attach_note', self.lang), bg=c['bg'], fg=c['muted'], font=(FONT, 9),
                         justify='left', anchor='w', wraplength=self.inner - px(26))
@@ -1488,9 +1508,103 @@ class ReportWindow:
         self.widgets['file_busy'] = self.busy_note
         self.watch_busy()
 
+    def run_label_for(self, run_id):
+        for rid, label in self.run_items:
+            if rid == run_id:
+                return label
+        return self.run_items[0][1] if self.run_items else ''
+
+    def _draw_chevron(self, opened=False):
+        if self.run_arrow is None or not self.run_arrow.winfo_exists():
+            return
+        cv, px, c = self.run_arrow, self.px, self.c
+        cv.delete('all')
+        w, h = int(cv.cget('width')), int(cv.cget('height'))
+        dx, dy = px(4), px(2)
+        cx, cy = w / 2, h / 2
+        pts = (cx - dx, cy + dy, cx, cy - dy, cx + dx, cy + dy) if opened else (cx - dx, cy - dy, cx, cy + dy, cx + dx, cy - dy)
+        cv.create_line(*pts, fill=c['muted'], width=max(1, px(1.3)), capstyle='round', joinstyle='round')
+
+    def run_part(self, part):
+        from rounded import CONTROL_RADIUS
+        c, px = self.c, self.px
+        lbl = tk.Label(part, text=text('run_label', self.lang), bg=c['bg'], fg=c['fg'], font=(FONT, 10),
+                       anchor='w', justify='left')
+        lbl.pack(fill='x', anchor='w', pady=(0, px(4)))
+        self.widgets['run_label'] = lbl
+        box = self.box(part, CONTROL_RADIUS)
+        box.pack(fill='x', pady=(0, px(8)))
+        self.run_box = box
+        row = tk.Frame(box, bg=c['panel'], cursor='hand2')
+        row.pack(fill='x', padx=px(8) + 1, pady=px(5) + 1)
+        val = tk.Label(row, text=self.run_label_for(self.active_run), bg=c['panel'], fg=c['fg'],
+                       font=(FONT, 10), anchor='w', justify='left', cursor='hand2', takefocus=1,
+                       highlightthickness=0, bd=0)
+        val.pack(side='left', fill='x', expand=True)
+        arrow = tk.Canvas(row, width=px(14), height=px(12), bg=c['panel'], highlightthickness=0, bd=0, cursor='hand2')
+        arrow.pack(side='right', padx=(px(6), 0))
+        self.run_arrow = arrow
+        self.widgets['run_picker'] = val
+        self._draw_chevron(False)
+        box.follow(val)
+        for widget in (row, val, arrow):
+            widget.bind('<Button-1>', lambda e: self.open_run_menu() or 'break')
+        val.bind('<space>', lambda e: self.open_run_menu() or 'break')
+        val.bind('<Return>', lambda e: self.open_run_menu() or 'break')
+
+    def open_run_menu(self):
+        if not self.run_enabled or not self.run_items or self.run_box is None:
+            return
+        from flat_menu import FlatMenu
+        c = self.c
+        if self.run_menu is None:
+            self.run_menu = FlatMenu(self.win, tearoff=0, bd=0)
+        menu = self.run_menu
+        menu.config(bg=c['panel'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                    disabledforeground=c.get('disabled', c['muted']), border=mix(c['panel'], c['fg'], 0.28))
+        menu.delete(0, 'end')
+        for rid, label in self.run_items:
+            mark = '✓ ' if rid == self.active_run else '    '
+            menu.add_command(label=f'{mark}{label}', command=lambda r=rid: self.select_run(r))
+        x = self.run_box.winfo_rootx()
+        y = self.run_box.winfo_rooty() + self.run_box.winfo_height() + self.px(2)
+        self._draw_chevron(True)
+        try:
+            menu.tk_popup(x, y)
+        finally:
+            try:
+                menu.grab_release()
+            except tk.TclError:
+                pass
+            self._draw_chevron(False)
+
+    def select_run(self, run_id, base_ctx=None):
+        if base_ctx is not None:
+            self.base_ctx = base_ctx
+            if callable(base_ctx.get('list_runs')):
+                try:
+                    items, default_id = base_ctx['list_runs'](self.lang, include_id=run_id)
+                except Exception:
+                    items, default_id = self.run_items, self.active_run
+                self.run_items = list(items or ())
+                if not (run_id and any(rid == run_id for rid, _ in self.run_items)):
+                    run_id = default_id
+        self.selected_run = run_id
+        self.active_run = run_id
+        picker = self.widgets.get('run_picker')
+        if picker is not None and picker.winfo_exists():
+            picker.configure(text=self.run_label_for(run_id))
+        if callable(self.base_ctx.get('for_run')):
+            self.ctx = self.base_ctx['for_run'](run_id)
+        else:
+            self.ctx = self.base_ctx
+        self.refresh_details(self.ctx)
+
     def load_game_pictures(self):
         if self.load_job:
             self.win.after_cancel(self.load_job)
+        self.load_seq += 1
+        seq = self.load_seq
         work, result = self.ctx['game_pictures'], {}
 
         def load():
@@ -1498,21 +1612,26 @@ class ReportWindow:
                 result['shots'] = list(work() or ())
             except Exception:
                 result['shots'] = []
-        self.load_job = self.win.after(20, self.game_pictures_loaded, _start(load), result)
+        self.load_job = self.win.after(20, self.game_pictures_loaded, _start(load), result, seq)
         self.update_controls()
 
-    def game_pictures_loaded(self, thread, result):
+    def game_pictures_loaded(self, thread, result, seq=None):
+        if seq is not None and seq != self.load_seq:
+            return
         self.load_job = None
         if thread.is_alive():
-            self.load_job = self.win.after(50, self.game_pictures_loaded, thread, result)
+            self.load_job = self.win.after(50, self.game_pictures_loaded, thread, result, seq)
             return
         self.game_shots = result.get('shots', [])
+        had_preview = self.preview is not None
         if self.preview is not None:
             self.preview.destroy()
             self.preview = None
         if self.game_shots:
             self.stop_picture(self.game_shots[0])
         self.place_preview()
+        if had_preview and self.preview is None and self._ready:
+            self.keep_on_screen()
         self.update_controls()
 
     def stop_picture(self, shot):
@@ -1612,6 +1731,13 @@ class ReportWindow:
                 self.widgets['attach_note'].configure(text=text('file_fixed', self.lang))
         if self.picture_check is not None:
             self.picture_check.set_enabled(free and self.attach.get())
+        self.run_enabled = free
+        picker = self.widgets.get('run_picker')
+        if picker is not None and picker.winfo_exists():
+            picker.configure(fg=self.c['fg'] if free else self.c['muted'],
+                             cursor='hand2' if free else 'arrow')
+            if self.run_arrow is not None and self.run_arrow.winfo_exists():
+                self.run_arrow.configure(cursor='hand2' if free else 'arrow')
         if self.viewer is not None:
             self.viewer.set_enabled(free)
         look.configure(text=text('shots_look', self.lang) if unseen else '')
@@ -1922,10 +2048,10 @@ def window(key):
         return None
 
 
-def open_report(parent, kind, ctx, colors, lang, error=None, shots=None):
+def open_report(parent, kind, ctx, colors, lang, error=None, shots=None, run_id=None):
     """One window per tool: a same-kind form is raised with its text kept, otherwise it is replaced.
     `error`: used while ctx['last_error']() is empty. `shots` ('bug' only) are ignored if a report window is
-    already open (win.report.offered stays False)."""
+    already open (win.report.offered stays False). `run_id`: pre-selects a run when the tool supports list_runs/for_run."""
     kind = 'idea' if kind == 'idea' else 'bug'
     if error:
         first = ctx.get('last_error')
@@ -1935,13 +2061,16 @@ def open_report(parent, kind, ctx, colors, lang, error=None, shots=None):
         rw = old.report
         if rw.kind == kind and 'sent' not in rw.widgets:
             if not (rw.send_job or rw.file_job or rw.data is not None):
-                rw.refresh_details(ctx)
+                if run_id is not None and callable(ctx.get('for_run')):
+                    rw.select_run(run_id, base_ctx=ctx)
+                else:
+                    rw.refresh_details(ctx)
             old.deiconify()
             old.lift()
             old.focus_force()
             return old
         rw.close()
-    win = ReportWindow(parent, kind, ctx, colors, lang, shots if kind == 'bug' else None).win
+    win = ReportWindow(parent, kind, ctx, colors, lang, shots if kind == 'bug' else None, run_id=run_id).win
     _windows[ctx.get('key')] = win
     return win
 

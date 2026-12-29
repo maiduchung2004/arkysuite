@@ -212,6 +212,13 @@ class UiStyleTest(unittest.TestCase):
             half.pack()
             root.update()
             r, shown = self.skin.px(ui_style.CORNERS['control']), pixels(track)
+            half.state(['selected'])
+            selected = pixels(track)
+            x = half.winfo_x() + half.winfo_width() // 2
+            with self.subTest(scale=scale, selected=True):
+                self.assertEqual('#%02x%02x%02x' % tuple(selected[self.skin.px(2), x]),
+                                 self.colors['accent'])
+            half.state(['!selected'])
             track.configure(width=track.winfo_width(), height=track.winfo_height())
             track.pack_propagate(False)
             half.pack_forget()

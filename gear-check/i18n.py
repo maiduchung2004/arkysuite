@@ -22,7 +22,7 @@ STRINGS = {
     'tip_auto_read': {'en': 'Auto-read on screen or item change.', 'vi': 'Tự đọc khi đổi màn hình hoặc đổi món.'},
     'mode_single': {'en': 'Single item', 'vi': '1 trang bị'},
     'mode_bulk': {'en': 'Bulk Enhancement', 'vi': 'Bulk Enhancement'},
-    'source_steam': {'en': 'Steam', 'vi': 'Steam'},
+    'source_steam': {'en': 'Steam / STOVE', 'vi': 'Steam / STOVE'},
     'source_emulator': {'en': 'BlueStacks', 'vi': 'BlueStacks'},
     'read_ready': {'en': 'Steam · Select an item in Inventory (English).', 'vi': 'Steam · Chọn một món trong Túi đồ (game tiếng Anh).'},
     'read_ready_emu': {'en': 'BlueStacks · Select an item in Inventory (English).', 'vi': 'BlueStacks · Chọn một món trong Túi đồ (game tiếng Anh).'},

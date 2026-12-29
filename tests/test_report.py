@@ -887,6 +887,44 @@ class WindowTest(TkCase):
         self.assertIsNot(new, rw.win)
         self.assertEqual(new.report.value('summary'), '')
 
+    def test_run_picker_switches_details_pictures_and_locks_when_fixed(self):
+        runs = [
+            ('20261223_190000', '2026-12-23 19:00 · Finished'),
+            ('20261222_180000', '2026-12-22 18:00 · Stopped'),
+        ]
+        shots = {'20261223_190000': [], '20261222_180000': [report.Shot('s1', '', 'pictures/s1.jpg', b'\xff\xd8' + b'x' * 100, self.game_png)]}
+
+        def make_report_ctx():
+            base = make_ctx(self.data, make_file=self.files)
+
+            def for_run(rid):
+                chosen = rid or '20261223_190000'
+                return dict(base,
+                            run_details=lambda r=chosen: [('Stop', f'run {r}')],
+                            game_pictures=lambda r=chosen: shots.get(r, []))
+            base['list_runs'] = lambda lang, include_id=None: (runs, '20261223_190000')
+            base['for_run'] = for_run
+            return base
+
+        for colors in (TOOL['dark'], HUB['dark']):
+            win = report.open_report(self.root, 'bug', make_report_ctx(), colors, 'en', run_id='20261222_180000')
+            rw = win.report
+            self.assertIn('run_label', rw.widgets)
+            self.assertIn('run_picker', rw.widgets)
+            self.assertEqual(rw.widgets['run_picker'].cget('text'), '2026-12-22 18:00 · Stopped')
+            self.assertIn('Stop: run 20261222_180000', rw.details)
+            self.assertTrue(self.pump(lambda: rw.load_job is None))
+            self.assertEqual(len(rw.game_shots), 1)
+            rw.select_run('20261223_190000')
+            self.assertTrue(self.pump(lambda: rw.load_job is None))
+            self.assertEqual(rw.widgets['run_picker'].cget('text'), '2026-12-23 19:00 · Finished')
+            self.assertIn('Stop: run 20261223_190000', rw.details)
+            self.assertEqual(len(rw.game_shots), 0)
+            rw.data = b'zip'
+            rw.update_controls()
+            self.assertFalse(rw.run_enabled)
+            rw.close()
+
     def test_fits_the_work_area_of_its_monitor(self):
         left, top, right, bottom = report.ReportWindow.work_area(self.root)
         self.assertTrue(right > left and bottom > top)

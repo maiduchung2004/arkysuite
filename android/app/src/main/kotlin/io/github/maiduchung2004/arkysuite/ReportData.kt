@@ -7,6 +7,7 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.PowerManager
 import io.github.maiduchung2004.arkysuite.core.bot.AccessibilityState
+import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.feedback.ReportDetails
 import io.github.maiduchung2004.arkysuite.core.feedback.ReportPictures
 import io.github.maiduchung2004.arkysuite.core.feedback.ReportRuns
@@ -14,26 +15,55 @@ import io.github.maiduchung2004.arkysuite.core.feedback.RunLogFacts
 import java.io.File
 import java.time.ZoneId
 
-internal class ReportData(val runIds: List<String>, val pictures: List<File>, val preview: Bitmap?, val details: String) {
+internal class ReportData(
+    val runIds: List<String>,
+    val pictures: List<File>,
+    val preview: Bitmap?,
+    val details: String,
+    val reportedId: String? = null,
+) {
     companion object {
         private const val LAST_EXITS = 3
 
-        fun runs(ctx: Context, tool: Tool): ReportRuns = ReportRuns.choose(
+        fun runs(ctx: Context, tool: Tool, selectedRunId: String? = null): ReportRuns = ReportRuns.choose(
             history = RunFiles.readHistory(ctx, RunFiles.HISTORY_MAX_ROWS, tool),
             lastError = Prefs.lastErrorStop(ctx, tool),
             lastNumberErrors = Prefs.lastNumberErrors(ctx, tool),
             startedId = Prefs.lastRunId(ctx, tool),
             nowMs = System.currentTimeMillis(),
             zone = ZoneId.systemDefault(),
+            selectedId = selectedRunId,
         )
 
-        fun load(ctx: Context, tool: Tool, extraLines: List<String>, previewWidth: Int): ReportData {
-            val runs = runs(ctx, tool)
+        fun choices(ctx: Context, tool: Tool, includeId: String? = null): List<Pair<String, Map<String, String>?>> {
+            val rows = RunFiles.readHistory(ctx, RunFiles.HISTORY_MAX_ROWS, tool)
+            val byId = rows.mapNotNull { row -> row["started"]?.takeIf(RunLogs::isRunId)?.let { it to row } }.toMap()
+            val out: MutableList<Pair<String, Map<String, String>?>> =
+                rows.take(20).mapNotNull { row -> row["started"]?.takeIf(RunLogs::isRunId)?.let { it to row } }.toMutableList()
+            val seen = out.map { it.first }.toMutableSet()
+            val started = Prefs.lastRunId(ctx, tool)
+            if (started != null && RunLogs.isRunId(started) && seen.add(started)) {
+                out.add(0, started to byId[started])
+            }
+            if (includeId != null && RunLogs.isRunId(includeId) && includeId in byId && seen.add(includeId)) {
+                out.add(includeId to byId[includeId])
+            }
+            return out
+        }
+
+        fun load(ctx: Context, tool: Tool, extraLines: List<String>, previewWidth: Int, selectedRunId: String? = null): ReportData {
+            val runs = runs(ctx, tool, selectedRunId)
             val files = runs.sent.flatMap { id -> RunFiles.pictures(ctx, id).map { id to it } }
             val pictures = ReportPictures.choose(runs, files.map { (id, file) -> ReportPictures.Picture(id, file.name, file.length()) })
                 .map { File(RunFiles.diagDir(ctx, it.runId), it.name) }
             val preview = pictures.firstOrNull()?.let { picture(it, previewWidth) }
-            return ReportData(runs.sent, if (preview == null) emptyList() else pictures, preview, details(ctx, tool, runs, extraLines))
+            return ReportData(
+                runIds = runs.sent,
+                pictures = if (preview == null) emptyList() else pictures,
+                preview = preview,
+                details = details(ctx, tool, runs, extraLines),
+                reportedId = runs.reported,
+            )
         }
 
         private fun picture(file: File, minWidth: Int): Bitmap? = runCatching {

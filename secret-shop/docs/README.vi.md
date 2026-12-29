@@ -1,8 +1,8 @@
-# Tự refresh Secret Shop cho Epic Seven (Steam hoặc giả lập Android, PC)
+# Tự refresh Secret Shop cho Epic Seven (Steam / STOVE hoặc giả lập Android, PC)
 
 [English](../README.md) | **Tiếng Việt**
 
-Tự refresh **Secret Shop** trong *Epic Seven* (bản Steam trên PC, hoặc bản Android trong [giả lập](#giả-lập)) và mua **Covenant Bookmarks**, **Mystic Medals**,
+Tự refresh **Secret Shop** trong *Epic Seven* (bản Steam / STOVE trên PC, hoặc bản Android trong [giả lập](#giả-lập)) và mua **Covenant Bookmarks**, **Mystic Medals**,
 **Friendship Points** trong giới hạn bạn đặt. Tool chạy ngầm: chuột và bàn phím vẫn dùng bình thường, cửa sổ khác có thể che game.
 Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng
 ứng dụng Android hoặc iPhone: xem [Cài đặt](../../docs/README.vi.md#cài-đặt).
@@ -15,7 +15,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), c�
 - Mua Covenant Bookmarks (184,000 vàng), Mystic Medals (280,000 vàng), Friendship Points (18,000 vàng), có giới hạn số lần
   refresh và số lần mua từng món.
 - Đối chiếu mỗi lần mua và refresh với số vàng, Skystone thực sự bị trừ (xem [Kiểm tra an toàn](#kiểm-tra-an-toàn)).
-- Khoảng 4 giây mỗi lần refresh với Steam (cửa sổ 1280×720), khoảng 5 giây với BlueStacks 5.
+- Khoảng 4 giây mỗi lần refresh với Steam / STOVE (cửa sổ 1280×720), khoảng 5 giây với BlueStacks 5.
 - Theo dõi trực tiếp, lịch sử, tạm dừng và chạy tiếp, phím tắt dừng (mặc định **Ctrl+Alt+End**), nền sáng / tối.
 - Tab [Kế hoạch triệu hồi](#kế-hoạch-triệu-hồi): ước tính số lần refresh, Skystone và vàng cho một mục tiêu triệu hồi. Tab này
   không bấm gì.
@@ -25,8 +25,8 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), c�
 Game phải để tiếng Anh và chạy ở chế độ cửa sổ. Dùng giả lập thì xem mục [Giả lập](#giả-lập) trước.
 
 1. Trong game, mở **Secret Shop** và đóng hết popup.
-2. Chọn *Secret Shop* trong Arkysuite, rồi chọn **Steam** hoặc **Giả lập** ở đầu mục *Game*. Mục này phải báo *Đã tìm thấy*
-   (Steam) hoặc tên giả lập kèm độ phân giải màn hình.
+2. Chọn *Secret Shop* trong Arkysuite, rồi chọn **Steam / STOVE** hoặc **Giả lập** ở đầu mục *Game*. Mục này phải báo *Đã tìm thấy*
+   (Steam / STOVE) hoặc tên giả lập kèm độ phân giải màn hình.
 3. Bấm **Quét thử**: tool không bấm gì, chỉ cuộn danh sách và hiện số vàng / Skystone, các món nó đọc được. Kiểm tra lại các số.
 4. Tích các món cần mua, đặt giới hạn, bấm **Bắt đầu**. Nếu cần, tool tự đổi cửa sổ game về 16:9 trước (mặc định 1280 × 720).
 5. **Dừng** (hoặc phím tắt) dừng sau thao tác đang làm. **Tạm dừng** để bạn dùng game; quay lại shop rồi bấm **Chạy tiếp**.
@@ -88,15 +88,15 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 
 | Mục | Ý nghĩa |
 |---|---|
-| Steam / Giả lập | Game đang chạy ở đâu; tool nhớ lựa chọn (lần đầu chọn cái tool tìm thấy) |
+| Steam / STOVE hoặc Giả lập | Game đang chạy ở đâu; tool nhớ lựa chọn (lần đầu chọn cái tool tìm thấy) |
 | Các nút góc trên bên phải | Âm báo khi xong (tiếng khác khi gặp lỗi; một tiếng ngắn kèm nháy biểu tượng trên taskbar khi cửa sổ game cần bạn sửa); ghim game lên trên cùng; thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* (nút con bọ có menu), *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR; GitHub Sponsors sắp có) |
 | Mua tối đa (cạnh từng món) | Số lần mua mỗi món trong một lần chạy; tool dừng khi mọi món đã tích đều đủ |
 | Refresh tối đa | 1 lần refresh = 3 Skystone (tổng hiện bên trái ô) |
 | Dừng sau (phút) | Giới hạn thời gian chạy, không tính lúc tạm dừng; popup mua hoặc refresh chưa xác nhận thì tool bấm huỷ, không tốn gì. Để trống hoặc 0 = tắt |
 | Ô để trống (*vô hạn*) | Không giới hạn. Chưa đặt giới hạn refresh thì tool hỏi lại trước khi chạy |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ luôn nằm trên cùng thay cho cửa sổ |
-| *Nâng cao:* Cỡ cửa sổ game | Chỉ với Steam, không có cài đặt: **Bắt đầu** và **Quét thử** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (hẹp hơn thì đổi thành 960 x 540) |
-| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Với Steam và MEmu. Mở lại game thu nhỏ ở phía sau và đưa cửa sổ Steam bị che lên không chiếm focus nếu ảnh chụp bị đứng; mỗi lần ghi một dòng vào nhật ký |
+| *Nâng cao:* Cỡ cửa sổ game | Chỉ với Steam / STOVE, không có cài đặt: **Bắt đầu** và **Quét thử** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (hẹp hơn thì đổi thành 960 x 540) |
+| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Với Steam / STOVE và MEmu. Mở lại game thu nhỏ ở phía sau và đưa cửa sổ Steam / STOVE bị che lên không chiếm focus nếu ảnh chụp bị đứng; mỗi lần ghi một dòng vào nhật ký |
 | *Nâng cao:* Địa chỉ ADB | Chỉ với giả lập. Để trống: tool tự tìm giả lập |
 | *Tuỳ chọn:* Nhịp / vị trí bấm ngẫu nhiên | Chờ 80–260 ms trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên gần tâm nút. Mặc định tắt. **Không** bảo vệ tài khoản của bạn |
 | *Nâng cao:* Phím tắt dừng | Bấm vào ô rồi nhấn Ctrl hoặc Alt kèm một phím, hoặc F1–F24 / Scroll Lock đứng riêng |
@@ -155,7 +155,7 @@ Cần Python 3.12 trên Windows. `run.bat` tạo `.venv` và mở tool; `.venv\S
 `app.py --selftest` ghi `selftest.txt` mà không bấm gì. Bản tải về được dựng từ thư mục gốc
 ([Chạy từ mã nguồn](../../docs/README.vi.md#chạy-từ-mã-nguồn)).
 
-Với Steam, tool chụp cửa sổ game bằng `PrintWindow` (vẫn chụp được khi bị che) và gửi thông điệp chuột thẳng vào cửa sổ (chuột thật
+Với Steam / STOVE, tool chụp cửa sổ game bằng `PrintWindow` (vẫn chụp được khi bị che) và gửi thông điệp chuột thẳng vào cửa sổ (chuột thật
 không di chuyển). Trong giả lập, `shared/adb_game.py` nói chuyện qua socket của adb server. Ảnh màn hình lấy từ DLL của giả lập nếu có
 (`ldopengl` của LDPlayer, `nemu_ipc` của MuMu), từ cửa sổ vẽ của MEmu, hoặc bằng `screencap` (`shared/emu_capture.py`); bấm qua
 [MaaTouch](../../shared/maatouch/README.md#tiếng-việt) đi kèm (`shared/maatouch.py`) hoặc `input`. Tool phân biệt các máy theo chương

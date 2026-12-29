@@ -32,11 +32,11 @@ object BugReport {
         if (Prefs.tool(a) == Tool.DRAFT_HELPER) append('\n').append(DraftData.reportDetails(a))
     }
 
-    internal fun github(a: Activity, saveAs: (File) -> Unit) {
+    internal fun github(a: Activity, saveAs: (File) -> Unit, selectedRunId: String? = null) {
         val app = a.applicationContext
         val tool = Prefs.tool(a)
         Thread({
-            val made = runCatching { Screens.zipReportBlocking(app, ReportData.runs(app, tool).sent, emptyList()).getOrThrow() }
+            val made = runCatching { Screens.zipReportBlocking(app, ReportData.runs(app, tool, selectedRunId).sent, emptyList()).getOrThrow() }
             val zip = made.getOrNull()
             val saved = if (zip != null && Build.VERSION.SDK_INT >= 29 && !closed(a)) saveToDownloads(app, zip) else null
             a.runOnUiThread {

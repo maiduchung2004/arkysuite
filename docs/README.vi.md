@@ -20,14 +20,14 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | [Secret Shop](../secret-shop/docs/README.vi.md) | Refresh Secret Shop và mua Covenant Bookmarks, Mystic Medals, Friendship Points trong giới hạn bạn đặt. Tính số lần refresh cần cho mục tiêu triệu hồi | Có |
 | [Auto Repeat Battle](../auto-repeat-battle/docs/README.vi.md) | Đánh lặp một bàn hoặc tự chạy qua các bàn Cốt truyện, có giới hạn Leif và thời gian | Có |
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
-| [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), chất lượng roll, vai trò hợp, săn Speed, xem thử Đá đổi, điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp. Có thể đọc trang bị từ Steam và BlueStacks 5 (Túi đồ, Bulk Enhancement và Enhance Equipment) | Không |
+| [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), chất lượng roll, vai trò hợp, săn Speed, xem thử Đá đổi, điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp. Có thể đọc trang bị từ Steam / STOVE và BlueStacks 5 (Túi đồ, Bulk Enhancement và Enhance Equipment) | Không |
 | [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100%, bấm Challenge khi đủ 4 điều kiện và đã mua hết nâng cấp, nhận thưởng Mission, Request. Cần có nâng cấp Auto Forging | Có |
-| [Auto Arena](../auto-arena/docs/README.vi.md) (đang phát triển) | Tự chạy Thử Thách NPC và Đấu đối thủ (3 ô, bỏ qua người đã thua, chỉ Refresh miễn phí), có tuỳ chọn đánh nhanh trên Steam và BlueStacks 5 | Có |
+| [Auto Arena](../auto-arena/docs/README.vi.md) (đang phát triển) | Tự chạy chế độ NPC và Người chơi (3 ô, bỏ qua người đã thua, chỉ Refresh miễn phí), có tuỳ chọn đánh nhanh trên Steam / STOVE và BlueStacks 5 | Có |
 | [Auto Labyrinth](../auto-labyrinth/docs/README.vi.md) (đang phát triển) | Tự chơi Tirel Castle in Chaos, Khu 1 theo một tuyến cố định: bắt đầu từ màn Khu 1 (nút **Select Team**) hoặc màn xếp đội (nút **Start**), bật Auto, đi qua từng ngã rẽ, nói chuyện với Aither, đánh trận và ra bằng Clear Portal. Thua trận thì chỉ bấm Retry khi nút ghi Free, rồi rời đi | Có |
 
 ## Nền tảng hỗ trợ
 
-| Tool | PC: bản Steam | PC: giả lập Android | Điện thoại Android (ứng dụng) | iPhone (ứng dụng) |
+| Tool | PC: bản Steam / STOVE | PC: giả lập Android | Điện thoại Android (ứng dụng) | iPhone (ứng dụng) |
 |---|:---:|:---:|:---:|:---:|
 | Secret Shop | ✓ | ✓ | ✓ | ✓ |
 | Auto Repeat Battle | ✓ | ✓ | ✓ | ✓ |
@@ -36,11 +36,11 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
 | Auto Labyrinth (đang phát triển) | ✓ | ✓ | ✓ | ✓ |
 
-- **Bản Steam:** game để tiếng English, chạy ở chế độ cửa sổ.
+- **Bản Steam / STOVE:** game để tiếng English, chạy ở chế độ cửa sổ.
 - **Giả lập:** đã thử với BlueStacks 5. Cách cài: xem [Giả lập](../secret-shop/docs/README.vi.md#giả-lập).
 - **iPhone:** iOS 18 trở lên, game để tiếng English, và một máy tính Windows để cài app.
-- ¹ Nhập tay dùng được với mọi bản game. Gear Check còn đọc được trang bị ở Túi đồ, Bulk Enhancement (4×4) và Enhance Equipment trên Steam và BlueStacks 5 khi game dùng tiếng Anh (cấp 85, 88 và 90; cấp 85 và 88 cho Bulk Enhancement và Enhance Equipment; đủ 24 bộ chính thức).
-- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam, BlueStacks 5, điện thoại Android hoặc iPhone. Trên điện thoại Android và iPhone tool còn mới và chưa được chạy thử thật, nên hãy theo dõi lượt chạy đầu tiên.
+- ¹ Nhập tay dùng được với mọi bản game. Gear Check còn đọc được trang bị ở Túi đồ, Bulk Enhancement (4×4) và Enhance Equipment trên Steam / STOVE và BlueStacks 5 khi game dùng tiếng Anh (cấp 85, 88 và 90; cấp 85 và 88 cho Bulk Enhancement và Enhance Equipment; đủ 24 bộ chính thức).
+- **Auto Labyrinth** đang phát triển: bản đầu chỉ chơi Tirel Castle in Chaos, Khu 1, trên Steam / STOVE, BlueStacks 5, điện thoại Android hoặc iPhone. Trên điện thoại Android và iPhone tool còn mới và chưa được chạy thử thật, nên hãy theo dõi lượt chạy đầu tiên.
 
 ## Ngôn ngữ trong game được hỗ trợ
 

@@ -2,7 +2,7 @@
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
-Replays one *Epic Seven* stage or advances through **Story** stages automatically on **Steam** or an **Android emulator**
+Replays one *Epic Seven* stage or advances through **Story** stages automatically on **Steam / STOVE** or an **Android emulator**
 (over ADB; tested with BlueStacks 5), for example for Specialty Change quests or clearing Episode chapters.
 It clicks in the background: other windows may cover the game, and your mouse stays free.
 
@@ -13,7 +13,7 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 
 ## Use
 
-1. Choose **Steam** or **Emulator** under **Game** (for emulators, enable ADB and use a 16:9 landscape resolution; see the
+1. Choose **Steam / STOVE** or **Emulator** under **Game** (for emulators, enable ADB and use a 16:9 landscape resolution; see the
    [emulator guide](../secret-shop/README.md#emulators)).
 2. Choose **Repeat stage** (replay the same stage) or **Story** (advance to the next stage after each clear, skipping story scenes
    and closing *Story Clear* popups).
@@ -31,10 +31,10 @@ stages or **Stop after (minutes)** is set. The *History* tab lists every run.
 | Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then Arkysuite on GitHub, *Report a problem or send feedback* and *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon) |
 | *Modes:* Auto always on | Turns the **AUTO** button in battle back on when it is off. Off by default: **AUTO** must already be on in battle. The AUTO switch under the Supporter on the team screen is left as you set it |
 | Compact tracker while running | A small bar replaces the window while it runs |
-| *Advanced:* Game window *(Steam)* | No size setting: **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (to 960 × 540 at the smallest) |
+| *Advanced:* Game window *(Steam / STOVE)* | No size setting: **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (to 960 × 540 at the smallest) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
 | *Limits:* Max minutes per battle | A longer battle stops the run |
-| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam window up without taking focus if its picture freezes, and writes it in the log. Off by default: the tool waits until you open the game |
+| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam / STOVE window up without taking focus if its picture freezes, and writes it in the log. Off by default: the tool waits until you open the game |
 | *Options:* Random tap delay / offset | Waits an extra 150–450 ms before each click / clicks a random point near the button centre. This does **not** protect your account |
 
 To report a problem or send feedback, use the bug button at the top right. A problem report shows you first what it adds (game window

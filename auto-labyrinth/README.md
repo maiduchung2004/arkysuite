@@ -2,7 +2,7 @@
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
-Explores the *Epic Seven* Labyrinth for you on **Steam** or an **Android emulator** on PC (over ADB; tested with
+Explores the *Epic Seven* Labyrinth for you on **Steam / STOVE** or an **Android emulator** on PC (over ADB; tested with
 BlueStacks 5): it turns Auto on, takes each junction of a fixed route, talks to Aither, fights the battles on Auto and
 leaves through the Clear Portal. It clicks in the background: other windows may cover the game. It is part of
 [Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the
@@ -16,7 +16,7 @@ Labyrinths and Areas are not supported yet.
 
 ## Use
 
-1. Under **Game**, choose **Steam** or **Emulator** (emulator: enable ADB and use a 16:9 landscape resolution; see the
+1. Under **Game**, choose **Steam / STOVE** or **Emulator** (emulator: enable ADB and use a 16:9 landscape resolution; see the
    [emulator guide](../secret-shop/README.md#emulators)). The game must be in English.
 2. In the game, open **Tirel Castle in Chaos**, select **Area 1 (Hall of Silence)** and leave the game on the Area screen
    with the **Select Team** button, or on the team screen with the **Start** button.
@@ -44,8 +44,8 @@ Labyrinths and Areas are not supported yet.
 | Camp once when Morale ≤ | Camps once when Morale is at this value or lower (on by default, −10) |
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |
-| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam window up without taking focus if its picture freezes, and writes it in the log. Off by default: the tool waits until you open the game |
-| Game window size *(Steam)* | No setting: **Start** resizes the game window by itself when it is not 16:9 or too small |
+| *Advanced:* Restore game when minimized or covered | Restores a minimized game in the background and brings a covered Steam / STOVE window up without taking focus if its picture freezes, and writes it in the log. Off by default: the tool waits until you open the game |
+| Game window size *(Steam / STOVE)* | No setting: **Start** resizes the game window by itself when it is not 16:9 or too small |
 | *Options:* Random tap delay / offset | Waits a little before each click / clicks a random point inside the button. This does **not** protect your account |
 
 ## Safety

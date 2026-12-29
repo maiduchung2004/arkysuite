@@ -2,7 +2,7 @@
 
 [English](../README.md) | **Tiếng Việt**
 
-Tự đi Labyrinth (mê cung) của *Epic Seven* trên **Steam** hoặc **giả lập Android** trên PC (qua ADB; đã thử với
+Tự đi Labyrinth (mê cung) của *Epic Seven* trên **Steam / STOVE** hoặc **giả lập Android** trên PC (qua ADB; đã thử với
 BlueStacks 5): bật Auto, đi qua từng ngã rẽ theo một tuyến cố định, nói chuyện với Aither, đánh các trận bằng Auto và ra
 bằng Clear Portal. Tool bấm ngầm: cửa sổ khác có thể che game. Tool là một phần của
 [Arkysuite](../../docs/README.vi.md#cài-đặt), giao diện có đầy đủ **tiếng Việt** và tiếng Anh. Trên điện thoại, dùng
@@ -16,7 +16,7 @@ bằng Clear Portal. Tool bấm ngầm: cửa sổ khác có thể che game. Too
 
 ## Cách dùng
 
-1. Ở mục **Game**, chọn **Steam** hoặc **Giả lập** (giả lập: bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
+1. Ở mục **Game**, chọn **Steam / STOVE** hoặc **Giả lập** (giả lập: bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
    [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)). Game phải để tiếng Anh.
 2. Trong game, mở **Tirel Castle in Chaos**, chọn **Khu 1 (Hall of Silence)** và để game ở màn chọn Khu có nút
    **Select Team**, hoặc ở màn xếp đội có nút **Start**.
@@ -44,8 +44,8 @@ kê mọi lần chạy; chọn một dòng để xem lý do dừng.
 | Cắm trại một lần khi Morale ≤ | Cắm trại một lần khi Morale bằng hoặc thấp hơn số này (mặc định bật, −10) |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Địa chỉ ADB *(Giả lập)* | Địa chỉ ADB tự nhập (ví dụ `127.0.0.1:5555`); để trống = tool tự dò |
-| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Mở lại game thu nhỏ ở chế độ nền và đưa cửa sổ Steam bị che lên không chiếm focus nếu ảnh chụp bị đứng, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
-| Cỡ cửa sổ game *(Steam)* | Không có cài đặt: **Bắt đầu** tự đổi cỡ cửa sổ game khi cửa sổ không đúng 16:9 hoặc quá nhỏ |
+| *Nâng cao:* Tự mở lại game khi thu nhỏ hoặc bị che | Mở lại game thu nhỏ ở chế độ nền và đưa cửa sổ Steam / STOVE bị che lên không chiếm focus nếu ảnh chụp bị đứng, và ghi vào nhật ký. Mặc định tắt: tool chờ bạn mở lại |
+| Cỡ cửa sổ game *(Steam / STOVE)* | Không có cài đặt: **Bắt đầu** tự đổi cỡ cửa sổ game khi cửa sổ không đúng 16:9 hoặc quá nhỏ |
 | *Tuỳ chọn:* Nhịp / Vị trí click ngẫu nhiên | Nghỉ một chút trước mỗi lần bấm / bấm vào một điểm ngẫu nhiên trong nút. Cách này **không** bảo vệ tài khoản |
 
 ## An toàn

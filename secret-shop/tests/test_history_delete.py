@@ -185,7 +185,7 @@ def ui_tests(results):
     menus = []
     tk.Menu.tk_popup = lambda menu, x, y, entry='': menus.append(
         [(menu.entrycget(i, 'label'), str(menu.entrycget(i, 'state')), menu.entrycget(i, 'accelerator'))
-         for i in range(menu.index('end') + 1)])
+         for i in range(menu.index('end') + 1) if menu.type(i) != 'separator'])
     a = None
     try:
         a = app.App()
@@ -202,10 +202,11 @@ def ui_tests(results):
                         and a.hist_tips[1].text == a_t('tip_hist_delete_all'), a.hist_tips[0].text))
         actions = a.hist_delete_btn.master
         order = [str(b.cget('text')) for b in actions.pack_slaves()]
-        results.append(('hàng dưới bảng: Delete, Delete all, Open data folder cùng một khung bên phải dòng lý do',
+        results.append(('hàng dưới bảng: Report, Delete, Delete all, Open data folder cùng một khung bên phải dòng lý do',
                         actions is a.hist_delete_all_btn.master and actions.master is a.history_reason.master
                         and actions.pack_info().get('side') == 'right'
-                        and order == [a_t('btn_hist_delete'), a_t('btn_hist_delete_all'), a_t('btn_open_data')],
+                        and order == [a_t('btn_hist_report'), a_t('btn_hist_delete'), a_t('btn_hist_delete_all'),
+                                      a_t('btn_open_data')],
                         str(order)))
 
         def report_buttons():
@@ -298,15 +299,17 @@ def ui_tests(results):
             a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))
             a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))
         own_menus = [w for w in tree.winfo_children() if isinstance(w, tk.Menu)]
-        results.append(('chuột phải vào một dòng -> chọn dòng đó; menu chỉ có Delete (không Del); một menu dùng lại',
+        results.append(('chuột phải vào một dòng -> chọn dòng đó; menu có Report và Delete (không Del); một menu dùng lại',
                         bool(box) and tree.selection() == (rows[1],) and len(own_menus) == 1 and len(menus) == 2
-                        and menus[0] == [(a_t('btn_hist_delete'), 'normal', '')], f'{box}, {menus[:1]}'))
+                        and menus[0] == [(a_t('btn_hist_report'), 'normal', ''),
+                                         (a_t('btn_hist_delete'), 'normal', '')], f'{box}, {menus[:1]}'))
         tree.selection_set(rows[:2])
         pump(a.root, 0.1)
         if box:
             a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2, x_root=0, y_root=0))
         results.append(('chọn 2 dòng rồi bấm phải -> giữ lựa chọn, menu "Delete 2 runs"',
-                        len(tree.selection()) == 2 and menus[-1] == [(a_t('menu_hist_delete_n', n=2), 'normal', '')],
+                        len(tree.selection()) == 2 and menus[-1] == [(a_t('btn_hist_report'), 'disabled', ''),
+                                                                     (a_t('menu_hist_delete_n', n=2), 'normal', '')],
                         str(menus[-1])))
         tree.selection_set(())
         pump(a.root, 0.1)
@@ -325,7 +328,7 @@ def ui_tests(results):
         a.history_menu(SimpleNamespace(y=box[1] + box[3] // 2 if box else 0, x_root=0, y_root=0))
         locked = (a.hist_delete_btn.instate(['disabled']) and a.hist_delete_all_btn.instate(['disabled'])
                   and len(shop.read_history()) == 3 and not asked
-                  and [s for _, s, _ in menus[-1]] == ['disabled']
+                  and [s for _, s, _ in menus[-1]] == ['normal', 'disabled']
                   and a.hist_tips[0].text == a.hist_tips[1].text == a_t('tip_hist_running'))
         a.bot = None
         a.show_history_reason()
@@ -430,7 +433,7 @@ def ui_tests(results):
                         a.hist_delete_btn.cget('text') == 'Xoá' and a.hist_delete_all_btn.cget('text') == 'Xoá tất cả'
                         and a.hist_tips[0].text == app.t('tip_hist_pick_first') and a.undo_btn.cget('text') == 'Hoàn tác'
                         and a.history_reason.cget('text') == 'Đã xoá 3 lần chạy.', a.history_reason.cget('text')))
-        results.append(('tab Lịch sử (tiếng Việt) không còn nút "Báo lỗi"', report_buttons() == [], str(report_buttons())))
+        results.append(('tab Lịch sử (tiếng Việt) có nút "Báo lỗi"', report_buttons() == ['Báo lỗi'], str(report_buttons())))
 
         a.undo_btn.invoke()
         pump(a.root, 0.2)

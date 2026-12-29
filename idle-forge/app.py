@@ -33,7 +33,7 @@ from i18n import t
 from steam_window import auto_size, needs_resize
 from numfmt import NO_DATA, grouped
 from run_log import LogView
-from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE, INFO_GAP,
+from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE, INFO_GAP, mix,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, apply_settings_control_height, attention, color_dropdown, dark_title_bar,
                       flash_taskbar, info_button, on_screen, play_sound, show_help, show_value, slide_switch,
@@ -117,6 +117,7 @@ class App:
                            'last_error': lambda: self.emu.hide_devices(_LAST_ERROR),
                            'log_tail': lambda: self.emu.hide_devices(self.log_view.text()),
                            'make_file': self.report_files, 'game_pictures': self.report_pictures,
+                           'list_runs': self.report_run_choices, 'for_run': self.report_ctx_for_run,
                            'theme': lambda: self.cfg.theme, 'busy': lambda: self.state in BUSY,
                            'latest': report.latest_known}
         header = ttk.Frame(main)
@@ -292,12 +293,18 @@ class App:
         self.tabs.add(tab)
         bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         bottom.pack(side='bottom', fill='x')
-        logs_btn = self._tr(ttk.Button(bottom, command=self.open_logs, style='Log.TButton'), 'btn_open_logs')
-        logs_btn.pack(side='right')
+        actions = ttk.Frame(bottom, style='Log.TFrame')
+        actions.pack(side='right')
+        self.hist_report_btn = self._tr(ttk.Button(actions, command=self.report_selected_history, style='Log.TButton'),
+                                        'btn_hist_report')
+        self.hist_report_btn.pack(side='left', padx=(0, px(LINK_GAP)))
+        self.hist_report_tip = Tip(self.hist_report_btn, '')
+        logs_btn = self._tr(ttk.Button(actions, command=self.open_logs, style='Log.TButton'), 'btn_open_logs')
+        logs_btn.pack(side='left')
         self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
         bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
-            self.skin.px(200), e.width - logs_btn.winfo_reqwidth() - self.skin.px(24))))
+            self.skin.px(120), e.width - actions.winfo_reqwidth() - self.skin.px(24))))
         self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel',
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
@@ -312,6 +319,9 @@ class App:
         self.history_scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True)
         self.history.bind('<<TreeviewSelect>>', lambda e: self.show_history_reason())
+        self.history_popup = None
+        self.history_run_ids = {}
+        self.history.bind('<Button-3>', self.history_menu)
         self.history_empty = self._tr(ttk.Label(tab, style='Empty.TLabel'), 'hist_empty')
 
         self.apply_theme()
@@ -856,6 +866,7 @@ class App:
     def load_history(self):
         self.history.delete(*self.history.get_children())
         self.history_reasons = {}
+        self.history_run_ids = {}
         rows = read_history(limit=None)
         for row in rows[:200]:
             outcome = row.get('outcome', '')
@@ -863,6 +874,7 @@ class App:
                 row.get('started', '')[:16], row.get('minutes', ''), grouped(row.get('sold', '')),
                 grouped(row.get('upgrades', '')), grouped(row.get('fevers', '')), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
             self.history_reasons[iid] = row.get('result', '')
+            self.history_run_ids[iid] = row.get('started', '')
 
         def total(key):
             return sum(int(r.get(key) or 0) for r in rows if (r.get(key) or '0').isdigit())
@@ -884,6 +896,40 @@ class App:
         else:
             text = t('hist_pick') if self.history_reasons else ''
         self.history_reason.config(text=text)
+        one = len(selected) == 1
+        self.hist_report_btn.state(['!disabled' if one else 'disabled'])
+        self.hist_report_tip.text = t('tip_hist_report') if one else t('tip_hist_report_one')
+
+    def history_menu(self, event):
+        row = self.history.identify_row(event.y)
+        if row and row not in self.history.selection():
+            self.history.selection_set(row)
+            self.history.focus(row)
+        selected = self.history.selection()
+        if not selected:
+            return 'break'
+        c = self.skin.colors
+        if self.history_popup is None:
+            from flat_menu import FlatMenu
+            self.history_popup = FlatMenu(self.history, tearoff=0, bd=0)
+        menu = self.history_popup
+        menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))
+        menu.delete(0, 'end')
+        menu.add_command(label=t('btn_hist_report'), command=self.report_selected_history,
+                         state='normal' if len(selected) == 1 else 'disabled')
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return 'break'
+
+    def report_selected_history(self):
+        selected = self.history.selection()
+        if len(selected) != 1:
+            return
+        run_id = run_records.find_run_id(self.report_runs(), self.history_run_ids.get(selected[0]))
+        self.open_report('bug', run_id=run_id)
 
     def copy_log(self):
         text = self.log_view.text()
@@ -904,8 +950,18 @@ class App:
         os.makedirs(LOGS, exist_ok=True)
         os.startfile(LOGS)
 
-    def open_report(self, kind):
-        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language())
+    def open_report(self, kind='bug', run_id=None):
+        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language(), run_id=run_id)
+
+    def report_run_choices(self, lang, include_id=None):
+        return run_records.run_choices(self.report_runs(), lang, include_id=include_id)
+
+    def report_ctx_for_run(self, run_id):
+        ctx = dict(self.report_ctx)
+        ctx['run_details'] = lambda r=run_id: self.report_run(selected=r)
+        ctx['make_file'] = lambda r=run_id: self.report_files(selected=r)
+        ctx['game_pictures'] = lambda r=run_id: self.report_pictures(selected=r)
+        return ctx
 
     def report_details(self):
         """Only reads the already found game window: no new search, no taps. A real Android serial is masked
@@ -939,14 +995,15 @@ class App:
         """Safe to call from a worker thread: never touches Tk."""
         return run_records.all_runs(LOGS, run_records.table_rows(read_history(limit=None)), self.state in BUSY)
 
-    def report_run(self):
-        return [(label, self.emu.hide_devices(value)) for label, value in run_records.stop_lines(self.report_runs(), VERSION)]
+    def report_run(self, selected=None):
+        return [(label, self.emu.hide_devices(value))
+                for label, value in run_records.stop_lines(self.report_runs(), VERSION, selected=selected)]
 
-    def report_files(self):
-        return run_records.log_files(LOGS, self.report_runs())
+    def report_files(self, selected=None):
+        return run_records.log_files(LOGS, self.report_runs(), selected=selected)
 
-    def report_pictures(self):
-        return run_records.pictures(LOGS, self.report_runs())
+    def report_pictures(self, selected=None):
+        return run_records.pictures(LOGS, self.report_runs(), selected=selected)
 
     @staticmethod
     def read_number(var, low, allow_empty=False):

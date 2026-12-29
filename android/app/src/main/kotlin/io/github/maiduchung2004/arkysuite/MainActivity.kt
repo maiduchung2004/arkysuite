@@ -1635,11 +1635,9 @@ class MainActivity : AppCompatActivity() {
                 Ui.toast(this, R.string.log_copied)
             }
         }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
-        actions.addView(Ui.button(this, getString(if (runId != null) R.string.btn_share_run else R.string.btn_share_diag),
-            outlined = true) {
+        actions.addView(Ui.button(this, getString(R.string.btn_share_report), outlined = true) {
             val id = shownRun() ?: RunFiles.latestRunId(this, Prefs.tool(this))
-            if (id == null) Ui.toast(this, R.string.nothing_to_share)
-            else Screens.shareRun(this, id)
+            showReportDialog(id?.let { ReportDialog.State(selectedRunId = it) })
         }, Ui.weight())
         for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
             setPaddingRelative(Ui.dp(this@MainActivity, 12f), paddingTop, Ui.dp(this@MainActivity, 12f), paddingBottom)
@@ -1733,7 +1731,7 @@ class MainActivity : AppCompatActivity() {
         if (rows.isEmpty()) contentCol.addView(emptyText(getString(R.string.hist_empty)), Ui.matchWrap())
         rows.forEachIndexed { i, r -> contentCol.addView(historyCard(r), Ui.matchWrap(if (i == 0) 0 else Ui.dp(this, 8f))) }
 
-        val actions = Ui.row(this)
+        val actions = Ui.row(this).apply { gravity = Gravity.CENTER }
         if (rows.isNotEmpty()) {
             actions.addView(dangerText(getString(R.string.btn_clear_history)) { clearHistoryAction(tool) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1879,14 +1877,34 @@ class MainActivity : AppCompatActivity() {
             })
         }
         val hasLog = RunFiles.hasLog(this, runId)
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        }
+        val hp = Ui.dp(this, 12f)
+        fun cardAction(label: CharSequence, onClick: () -> Unit) = Ui.button(this, label, outlined = true, onClick = onClick).apply {
+            strokeWidth = 0
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            minHeight = Ui.dp(this@MainActivity, 48f)
+            minWidth = 0
+            minimumWidth = 0
+            insetTop = 0
+            insetBottom = 0
+            setPaddingRelative(hp, 0, hp, 0)
+        }
+        if (runId != null) {
+            footer.addView(cardAction(getString(R.string.btn_report_problem)) {
+                showReportDialog(ReportDialog.State(selectedRunId = runId))
+            })
+        }
         if (hasLog) {
-            card.addView(TextView(this).apply {
-                setText(R.string.hist_view_log)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                setTextColor(Ui.color(this@MainActivity, R.color.arky_primary))
-                typeface = Ui.medium
-                gravity = Gravity.END
-            }, Ui.matchWrap(Ui.dp(this, 4f)))
+            footer.addView(cardAction("${getString(R.string.hist_view_log)} ›") { openRunLog(runId) })
+        }
+        if (footer.childCount > 0) {
+            card.addView(footer, Ui.matchWrap().apply {
+                topMargin = -Ui.dp(this@MainActivity, 6f)
+                marginEnd = -hp
+            })
         }
         Ui.tappableCard(card, if (hasLog) getString(R.string.hist_view_log) else null) { openRunLog(runId) }
         return card

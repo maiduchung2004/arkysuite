@@ -22,6 +22,8 @@ class ReportScreenTest {
         "tab_send_feedback" to ("Send feedback" to "Góp ý"),
         "label_summary" to ("Summary (required)" to "Tóm tắt (bắt buộc)"),
         "label_what_happened" to ("What happened? (optional)" to "Chuyện gì đã xảy ra? (không bắt buộc)"),
+        "label_report_run" to ("Run" to "Lần chạy"),
+        "btn_share_report" to ("Share / Report" to "Chia sẻ/Báo lỗi"),
         "label_your_feedback" to ("Your feedback (required)" to "Góp ý của bạn (bắt buộc)"),
         "opt_attach_report_file" to ("Attach the report file" to "Gửi kèm file báo lỗi"),
         "opt_add_game_screenshots" to ("Add game screenshots" to "Kèm ảnh chụp game"),
@@ -149,7 +151,7 @@ class ReportScreenTest {
     fun theShownPictureAndNumberAreTheOnesInTheFile() {
         val dialog = File(src, "ReportDialog.kt").readText()
         assertTrue("getString(R.string.note_screen_when_stopped, loaded.pictures.size)" in dialog)
-        assertTrue("val picture = loaded.preview?.takeIf { hasPictures } ?: return" in dialog)
+        assertTrue("val picture = loaded.preview?.takeIf { hasPictures }" in dialog)
         assertTrue("val isPictureSent = attach.isChecked && pictures.isChecked && initialState?.accepted == null" in dialog)
         val data = File(src, "ReportData.kt").readText()
         assertTrue("ReportPictures.choose(" in data)
@@ -159,7 +161,7 @@ class ReportScreenTest {
     @Test
     fun thePublicFileNeverHasPictures() {
         val github = File(src, "BugReport.kt").readText().substringAfter("internal fun github(").substringBefore("fun saveTo(")
-        assertTrue("Screens.zipReportBlocking(app, ReportData.runs(app, tool).sent, emptyList())" in github)
+        assertTrue("Screens.zipReportBlocking(app, ReportData.runs(app, tool, selectedRunId).sent, emptyList())" in github)
     }
 
     @Test

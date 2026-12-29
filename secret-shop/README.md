@@ -1,8 +1,8 @@
-# Epic Seven Secret Shop auto refresh (Steam or Android emulator, PC)
+# Epic Seven Secret Shop auto refresh (Steam / STOVE or Android emulator, PC)
 
 **English** | [Tiếng Việt](docs/README.vi.md)
 
-Refreshes the **Secret Shop** in *Epic Seven* (Steam PC client, or the Android game in an [emulator](#emulators)) and buys **Covenant Bookmarks**, **Mystic Medals** and
+Refreshes the **Secret Shop** in *Epic Seven* (Steam / STOVE PC client, or the Android game in an [emulator](#emulators)) and buys **Covenant Bookmarks**, **Mystic Medals** and
 **Friendship Points** within the limits you set. It works in the background: your mouse and keyboard stay free, and other windows
 may cover the game. It is part of [Arkysuite](../README.md#install), in English and **Vietnamese**. On a phone, use the Android
 or iPhone app: see [Install](../README.md#install).
@@ -15,7 +15,7 @@ or iPhone app: see [Install](../README.md#install).
 - Buys Covenant Bookmarks (184,000 gold), Mystic Medals (280,000 gold) and Friendship Points (18,000 gold), with limits on
   refreshes and on purchases per item.
 - Checks every purchase and refresh against the gold and Skystone really spent (see [Safety checks](#safety-checks)).
-- About 4 seconds per refresh with Steam (1280×720 window), about 5 seconds in BlueStacks 5.
+- About 4 seconds per refresh with Steam / STOVE (1280×720 window), about 5 seconds in BlueStacks 5.
 - Live progress, history, pause and resume, stop hotkey (**Ctrl+Alt+End** by default), light / dark theme.
 - [Summon Planner](#summon-planner) tab: estimates the refreshes, Skystone and gold a summon goal takes. It never clicks.
 
@@ -24,8 +24,8 @@ or iPhone app: see [Install](../README.md#install).
 The game must be in English and in windowed mode. On an emulator, first see [Emulators](#emulators).
 
 1. In the game, open the **Secret Shop** and close all popups.
-2. Choose *Secret Shop* in Arkysuite, then **Steam** or **Emulator** at the top of the *Game* box. It should say *Found*
-   (Steam) or the emulator's name and screen size.
+2. Choose *Secret Shop* in Arkysuite, then **Steam / STOVE** or **Emulator** at the top of the *Game* box. It should say *Found*
+   (Steam / STOVE) or the emulator's name and screen size.
 3. Press **Test scan**: it does not click, it only scrolls the list and shows the gold / Skystone and items it reads. Check the numbers.
 4. Tick the items, set your limits, press **Start**. If needed, the tool first resizes the game to 16:9 (1280 × 720 by default).
 5. **Stop** (or the hotkey) stops after the current action. **Pause** lets you use the game; go back to the shop and press **Resume**.
@@ -87,15 +87,15 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 
 | Setting | Meaning |
 |---|---|
-| Steam / Emulator | Where the game runs; remembered (the first time, the one the tool finds) |
+| Steam / STOVE or Emulator | Where the game runs; remembered (the first time, the one the tool finds) |
 | Buttons at the top right | End sound (another on an error; a short one with a flashing taskbar icon when the game window needs you); keep the game on top; small bar (while running); light / dark; Arkysuite on GitHub, *Report a problem or send feedback* (bug button with a menu), *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon) |
 | Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
 | Max refreshes | 1 refresh = 3 Skystone (total shown left of the field) |
 | Stop after (minutes) | Run time limit, pauses not counted; an unconfirmed buy or refresh popup is cancelled, so nothing is spent. Blank or 0 = off |
 | Empty field (*no limit*) | No limit. With no refresh limit, the tool asks before it starts |
 | Compact tracker while running | A small always-on-top bar instead of the window |
-| *Advanced:* Game window size | Steam only, no setting: **Start** and **Test scan** resize the game window by themselves when it is not 16:9 or narrower than 960 px (a narrower window becomes 960 x 540) |
-| *Advanced:* Restore game when minimized or covered | Steam and MEmu. Restores a minimized game in the background and brings a covered Steam window up without taking focus if its picture freezes; writes a log line each time |
+| *Advanced:* Game window size | Steam / STOVE only, no setting: **Start** and **Test scan** resize the game window by themselves when it is not 16:9 or narrower than 960 px (a narrower window becomes 960 x 540) |
+| *Advanced:* Restore game when minimized or covered | Steam / STOVE and MEmu. Restores a minimized game in the background and brings a covered Steam / STOVE window up without taking focus if its picture freezes; writes a log line each time |
 | *Advanced:* ADB address | Emulator only. Empty: the tool finds the emulator |
 | *Options:* Random tap delay / offset | 80–260 ms wait before each click / a random point near the button centre. Off by default. They do **not** protect your account |
 | *Advanced:* Stop hotkey | Click the box, then press Ctrl or Alt with a key, or F1–F24 / Scroll Lock alone |
@@ -155,7 +155,7 @@ Needs Python 3.12 on Windows. `run.bat` sets up `.venv` and starts the tool; `.v
 offline tests; `app.py --selftest` writes `selftest.txt` without clicking. The download is built from the main folder
 ([Run from source](../README.md#run-from-source)).
 
-With Steam, the tool captures the game window with `PrintWindow` (works while it is covered) and sends mouse messages to it (the real
+With Steam / STOVE, the tool captures the game window with `PrintWindow` (works while it is covered) and sends mouse messages to it (the real
 mouse does not move). In an emulator, `shared/adb_game.py` talks to the adb server's socket. Screenshots come from the emulator's DLL
 when it has one (`ldopengl` in LDPlayer, `nemu_ipc` in MuMu), from the MEmu render window, or from `screencap` (`shared/emu_capture.py`);
 taps go through the bundled [MaaTouch](../shared/maatouch/README.md) (`shared/maatouch.py`) or `input`. Devices are told apart by the

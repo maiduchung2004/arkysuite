@@ -385,4 +385,7 @@ STRINGS = {
     'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
     'hist_empty': {'en': 'No runs yet.', 'vi': 'Chưa có lần chạy nào.'},
     'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
+    'btn_hist_report': {'en': 'Report', 'vi': 'Báo lỗi'},
+    'tip_hist_report': {'en': 'Report a problem with the selected run', 'vi': 'Báo lỗi cho lần chạy đang chọn'},
+    'tip_hist_report_one': {'en': 'Select one run to report', 'vi': 'Chọn một lần chạy để báo lỗi'},
 }

@@ -16,7 +16,7 @@ import numpy_threads
 
 numpy_threads.limit(1)
 
-from arena import ALL_SLOTS, FLAGS_PER_PURCHASE, MODES, SKYSTONE_PER_PURCHASE, Options
+from arena import ALL_SLOTS, FLAGS_PER_PURCHASE, MODES, NPC_SLOT, SKYSTONE_PER_PURCHASE, Options
 from i18n import REASONS, translate
 from runner import run_arena
 from vision import ArenaVision, ROOT
@@ -32,14 +32,16 @@ from numfmt import NO_DATA, compact_number, number
 from opt_in import default_dir, load_json, save_json
 import report
 from run_log import LogView, RunLog
+import run_records
 from run_records import start_log
 from sources import BlueStacksArena, SteamArena, find_source
-from theme import PALETTES
+from theme import CORNERS, PALETTES
 from ui_style import (ADV_FIELD_W, BTN_GAP, BUTTON_PAD, CARD_GAP, CARD_PAD, COL_GAP, COMBO_PAD, ENTRY_PAD, FONT_BODY,
                       FONT_VALUE, INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection,
                       IconBar, EstimateLabel, Placeholder, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, info_button,
-                      play_sound, show_help, show_value, status_text, theme_transition, track_keyboard_focus)
+                      mix, play_sound, png_data, rounded_rect, show_help, show_value, status_text, stretch,
+                      theme_transition, track_keyboard_focus)
 import usage_stats
 
 
@@ -52,9 +54,9 @@ SOURCES = {'steam': 'steam', 'emulator': 'emulator'}
 IDLE_NPC = 'Open NPC Challenge in the game, then press Start.'
 IDLE_BATTLE = 'Open Opponents in the game, then press Start.'
 HINT = 'Press Start; run actions will appear here.'
-MODE_HELP = ('NPC Challenge: runs the NPC Challenge tab.\n'
-             'Battle: runs the Opponents tab, skips lost opponents, resets after a win, and only uses Free refresh.\n'
-             'Opponent slots: choose which of the 3 Battle slots (top to bottom) to fight.')
+MODE_HELP = ('NPC: runs the NPC Challenge tab and always fights slot 3.\n'
+             'Players: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and only uses Free refresh.\n'
+             'Opponent slots: choose which of the 3 opponent slots (1 to 3, top to bottom) to fight in Players mode (fixed to 3 in NPC mode).')
 OPTIONS_HELP = ('Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\n'
                 'Buy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.')
 SUMMARY = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}'
@@ -160,6 +162,8 @@ class App:
 
         self.labels = []
         self._texts = []
+        self._slot_images = {}
+        self._slot_drawn = {}
         self._lockable = []
         self._hints = []
         self.help_entries = []
@@ -169,7 +173,13 @@ class App:
             'key': TOOL,
             'version': VERSION,
             'data': str(self.data),
+            'run_details': self.report_run,
+            'details': self.report_details,
             'log_tail': lambda: self.emu.hide_devices(self.log_view.text()),
+            'make_file': self.report_files,
+            'game_pictures': self.report_pictures,
+            'list_runs': self.report_run_choices,
+            'for_run': self.report_ctx_for_run,
             'theme': lambda: self.theme,
             'busy': lambda: self.worker is not None,
             'latest': report.latest_known,
@@ -195,7 +205,12 @@ class App:
         if not (isinstance(saved_slots, list) and all(isinstance(i, int) and i in ALL_SLOTS for i in saved_slots)):
             saved_slots = list(ALL_SLOTS)
         self.mode = tk.StringVar(value=saved_mode if saved_mode in MODES else 'npc')
-        self.slot_vars = [tk.BooleanVar(value=i in saved_slots) for i in ALL_SLOTS]
+        self._syncing_slots = False
+        self.player_slots = list(saved_slots)
+        self.slot_vars = [tk.BooleanVar(value=False) for _ in ALL_SLOTS]
+        for var in self.slot_vars:
+            var.trace_add('write', self.on_slot_var_change)
+        self.sync_slot_vars()
         self.battles = tk.StringVar(value=str(saved.get('battles', '10')))
         self.minutes = tk.StringVar(value=str(saved.get('minutes', '30')))
         self.losses = tk.StringVar(value=str(saved.get('losses', '3')))
@@ -284,23 +299,25 @@ class App:
         track.pack(fill='x', pady=(0, px(4)))
         track.columnconfigure((0, 1), weight=1, uniform='mode')
         self.mode_buttons = []
-        for col, (value, text) in enumerate((('npc', 'NPC Challenge'), ('battle', 'Battle'))):
+        for col, (value, text) in enumerate((('npc', 'NPC'), ('battle', 'Players'))):
             seg = ttk.Radiobutton(track, text=self.t(text), variable=self.mode, value=value,
                                   style='Arena.Seg.TRadiobutton', command=self.on_mode_change)
             seg.grid(row=0, column=col, sticky='ew')
             self.labels.append((seg, text))
             self.mode_buttons.append(seg)
         slot_row = ttk.Frame(mode_card, style='CardInner.TFrame')
-        slot_row.pack(fill='x', pady=(px(2), 0))
+        slot_row.pack(fill='x', pady=(px(4), 0))
         self.slot_label = ttk.Label(slot_row, text=self.t('Opponent slots'), style='Card.TLabel')
         self.slot_label.pack(side='left')
         self.labels.append((self.slot_label, 'Opponent slots'))
         slot_group = ttk.Frame(slot_row, style='CardInner.TFrame')
         slot_group.pack(side='right')
+        slot_group.columnconfigure((0, 2, 4), weight=1, uniform='slot')
+        slot_group.columnconfigure((1, 3), minsize=px(BTN_GAP))
         self.slot_checks = []
         for idx, var in enumerate(self.slot_vars):
-            check = ttk.Checkbutton(slot_group, text=str(idx + 1), variable=var, style='TCheckbutton')
-            check.pack(side='left', padx=(px(BTN_GAP) if idx else 0, 0))
+            check = ttk.Checkbutton(slot_group, text=str(idx + 1), variable=var, style='Arena.Slot.TCheckbutton')
+            check.grid(row=0, column=idx * 2, sticky='ew')
             self.slot_checks.append(check)
 
         limits, _ = self.section(left, 'Limits')
@@ -421,14 +438,21 @@ class App:
         self.tabs.add(hist_tab, text=self.t('History'))
         hist_bottom = ttk.Frame(hist_tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
         hist_bottom.pack(side='bottom', fill='x')
-        self.open_logs_btn = ttk.Button(hist_bottom, text=self.t('Open logs'), command=self.open_logs,
+        hist_actions = ttk.Frame(hist_bottom, style='Log.TFrame')
+        hist_actions.pack(side='right')
+        self.hist_report_btn = ttk.Button(hist_actions, text=self.t('Report'), command=self.report_selected_history,
+                                          style='Log.TButton')
+        self.hist_report_btn.pack(side='left', padx=(0, px(LINK_GAP)))
+        self.labels.append((self.hist_report_btn, 'Report'))
+        self.hist_report_tip = Tip(self.hist_report_btn, '')
+        self.open_logs_btn = ttk.Button(hist_actions, text=self.t('Open logs'), command=self.open_logs,
                                         style='Log.TButton')
-        self.open_logs_btn.pack(side='right')
+        self.open_logs_btn.pack(side='left')
         self.labels.append((self.open_logs_btn, 'Open logs'))
         self.history_reason = ttk.Label(hist_bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
         self.history_reason.pack(side='left', fill='x', expand=True)
         hist_bottom.bind('<Configure>', lambda e: self.history_reason.configure(wraplength=max(
-            px(200), e.width - self.open_logs_btn.winfo_reqwidth() - px(24))))
+            px(120), e.width - hist_actions.winfo_reqwidth() - px(24))))
         self.history_totals = ttk.Label(hist_tab, text='', style='Log.Muted.TLabel',
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
@@ -444,6 +468,8 @@ class App:
         self.history_scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True)
         self.history.bind('<<TreeviewSelect>>', lambda _event: self.show_history_reason())
+        self.history_popup = None
+        self.history.bind('<Button-3>', self.history_menu)
         self.history_empty = ttk.Label(hist_tab, text=self.t('No runs yet.'), style='Empty.TLabel')
         self.labels.append((self.history_empty, 'No runs yet.'))
 
@@ -565,6 +591,60 @@ class App:
             show_value(self.card_values[key], NO_DATA if val is None else number(val))
         show_value(self.card_values['time'], NO_DATA if self.elapsed is None else duration(self.elapsed))
 
+    def _apply_slot_style(self, c):
+        s, px = self.style, self.skin.px
+        fr = px(CORNERS['control'])
+        palette = tuple(sorted(c.items()))
+        drawn = self._slot_drawn.get(palette)
+        if drawn is None:
+            fb = fr + px(2)
+            fsize = 2 * fr + px(8)
+            field_border = mix(c['card'], c['muted'], 0.75)
+            track = mix(c['card'], c['bg'], 0.6)
+
+            def tile(fill, border):
+                return png_data(stretch(rounded_rect(fsize, fsize, fr, fill, border), fb, fb, px(72), px(48)))
+
+            drawn = {
+                'on': tile(mix(c['card'], c['accent'], 0.14), c['accent']),
+                'on_hover': tile(mix(c['card'], c['accent'], 0.24), c['accent']),
+                'on_pressed': tile(mix(c['card'], c['accent'], 0.32), c['accent']),
+                'off': tile(track, field_border),
+                'off_hover': tile(c['panel'], mix(field_border, c['fg'], 0.3)),
+                'off_pressed': tile(mix(c['card'], c['border'], 0.45), mix(field_border, c['fg'], 0.5)),
+                'on_disabled': tile(mix(c['card'], c['accent'], 0.10), mix(c['card'], c['accent'], 0.48)),
+                'off_disabled': tile(mix(c['bg'], c['card'], 0.5), mix(c['card'], c['border'], 0.4)),
+            }
+            self._slot_drawn[palette] = drawn
+        for name, data in drawn.items():
+            if name in self._slot_images:
+                self._slot_images[name].configure(data=data)
+            else:
+                self._slot_images[name] = tk.PhotoImage(master=self.root, name=f'arena_slot_{name}', data=data)
+        imgs = self._slot_images
+        if 'Arena.Slot.button' not in s.element_names():
+            s.element_create(
+                'Arena.Slot.button', 'image', imgs['off'],
+                ('disabled', 'selected', imgs['on_disabled']),
+                ('disabled', imgs['off_disabled']),
+                ('pressed', 'selected', imgs['on_pressed']),
+                ('active', 'selected', imgs['on_hover']),
+                ('selected', imgs['on']),
+                ('pressed', imgs['off_pressed']),
+                ('active', imgs['off_hover']),
+                border=fr, padding=px(2), width=0, height=0, sticky='nsew',
+            )
+        s.layout('Arena.Slot.TCheckbutton', [('Arena.Slot.button', {'sticky': 'nsew', 'children': [
+            ('Checkbutton.padding', {'sticky': 'nsew', 'children': [
+                ('Round.focus', {'sticky': '', 'children': [
+                    ('Checkbutton.label', {'sticky': ''})]})]})]})])
+        s.configure('Arena.Slot.TCheckbutton', background=c['card'], foreground=c['muted'],
+                    font=self.skin.font(FONT_BODY), anchor='center',
+                    padding=(px(6), px(1), px(6), px(2)))
+        s.map('Arena.Slot.TCheckbutton',
+              foreground=[('disabled', c['disabled']), ('selected', c['fg']), ('active', c['fg'])],
+              background=[])
+
     def apply_theme(self):
         c = PALETTES[self.theme]
         s = self.style
@@ -585,6 +665,7 @@ class App:
                                                  ('Arena.Card.TButton', BUTTON_PAD)):
             s.configure(name, padding=(left, top + extra, right, bottom + extra))
         s.configure('Arena.Seg.TRadiobutton', padding=(px(11), extra, px(11), 2 * extra))
+        self._apply_slot_style(c)
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
@@ -774,10 +855,85 @@ class App:
                 hotkey=hotkey_text(name)), 'info')
         self.end_hotkey_capture()
 
-    def open_report(self, kind):
+    def open_report(self, kind='bug', run_id=None):
         if kind not in ('bug', 'idea'):
             return None
-        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, self.language)
+        return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, self.language, run_id=run_id)
+
+    def report_runs(self):
+        rows = []
+        if self.logs.is_dir():
+            for file in sorted(self.logs.glob('run_*.log'), reverse=True)[:200]:
+                try:
+                    started = datetime.strptime(file.stem, 'run_%Y%m%d_%H%M%S')
+                except ValueError:
+                    continue
+                rec = parse_end_record(file)
+                if not rec:
+                    continue
+                reason = self.t(REASONS.get(rec['code'], 'The game screen could not be verified'))
+                rows.append(run_records.Run(started, str(file), reason, rec['result'] == 'failed', rec['after']))
+        return run_records.all_runs(str(self.logs),
+                                    [(f'{r.started:%Y-%m-%d %H:%M:%S}', r.seconds / 60 if r.seconds is not None else '',
+                                      r.reason, r.failed) for r in rows],
+                                    running=self.worker is not None)
+
+    def report_details(self):
+        return [(label, self.emu.hide_devices(str(value)))
+                for label, value in (('Source', self.source.get()),
+                                     ('Mode', self.mode.get()),
+                                     ('Run state', 'running' if self.worker is not None else 'idle'))]
+
+    def report_run(self, selected=None):
+        return [(label, self.emu.hide_devices(value))
+                for label, value in run_records.stop_lines(self.report_runs(), VERSION, selected=selected)]
+
+    def report_files(self, selected=None):
+        return run_records.log_files(str(self.logs), self.report_runs(), selected=selected)
+
+    def report_pictures(self, selected=None):
+        return run_records.pictures(str(self.logs), self.report_runs(), selected=selected)
+
+    def report_run_choices(self, lang, include_id=None):
+        return run_records.run_choices(self.report_runs(), lang, include_id=include_id)
+
+    def report_ctx_for_run(self, run_id):
+        ctx = dict(self.report_ctx)
+        ctx['run_details'] = lambda r=run_id: self.report_run(selected=r)
+        ctx['make_file'] = lambda r=run_id: self.report_files(selected=r)
+        ctx['game_pictures'] = lambda r=run_id: self.report_pictures(selected=r)
+        return ctx
+
+    def history_menu(self, event):
+        row = self.history.identify_row(event.y)
+        if row and row not in self.history.selection():
+            self.history.selection_set(row)
+            self.history.focus(row)
+        selected = self.history.selection()
+        if not selected:
+            return 'break'
+        c = self.skin.colors
+        if self.history_popup is None:
+            from flat_menu import FlatMenu
+            self.history_popup = FlatMenu(self.history, tearoff=0, bd=0)
+        menu = self.history_popup
+        menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))
+        menu.delete(0, 'end')
+        menu.add_command(label=self.t('Report'), command=self.report_selected_history,
+                         state='normal' if len(selected) == 1 else 'disabled')
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+        return 'break'
+
+    def report_selected_history(self):
+        selected = self.history.selection()
+        if len(selected) != 1:
+            return
+        run_id = run_records.find_run_id(self.report_runs(), selected[0])
+        self.open_report('bug', run_id=run_id)
 
     def copy_log(self):
         text = self.log_view.text()
@@ -805,7 +961,21 @@ class App:
         except OSError:
             pass
 
+    def on_slot_var_change(self, *_args):
+        if not self._syncing_slots and self.mode.get() == 'battle':
+            self.player_slots = [i for i, var in enumerate(self.slot_vars) if var.get()]
+
+    def sync_slot_vars(self):
+        active = self.player_slots if self.mode.get() == 'battle' else ()
+        self._syncing_slots = True
+        try:
+            for idx, var in enumerate(self.slot_vars):
+                var.set(idx in active)
+        finally:
+            self._syncing_slots = False
+
     def on_mode_change(self):
+        self.sync_slot_vars()
         self.update_controls()
         if self.worker is None and self.status_message in (IDLE_NPC, IDLE_BATTLE):
             self.set_status(self.idle_status())
@@ -846,7 +1016,7 @@ class App:
 
     def settings_dict(self):
         limit = self.purchase_limit()
-        slots = [i for i, var in enumerate(self.slot_vars) if var.get()]
+        slots = list(self.player_slots)
         return {
             'source': self.source.get(),
             'mode': self.mode.get(),
@@ -890,7 +1060,7 @@ class App:
             options = Options(limit(self.battles), limit(self.minutes, 60),
                               limit(self.losses) if mode == 'battle' else None,
                               self.quick.get(), self.buy.get(), purchases,
-                              mode=mode, allowed_slots=slots if mode == 'battle' else ALL_SLOTS)
+                              mode=mode, allowed_slots=slots if mode == 'battle' else (NPC_SLOT,))
         except ValueError:
             self.set_status('Enter valid limits.')
             return
@@ -927,7 +1097,7 @@ class App:
             start_log(filename, VERSION, TITLE, platform, language,
                       ', '.join(f'{key}={value}' for key, value in vars(options).items()))
             log = SessionLog(filename, self.events)
-            log.log(translate(language, 'Battle started.' if options.mode == 'battle' else 'NPC Challenge started.'))
+            log.log(translate(language, 'Players mode started.' if options.mode == 'battle' else 'NPC mode started.'))
             gate = usage_stats.for_run('auto-arena')
             result = run_arena(
                 ArenaVision(ROOT / 'assets'),
@@ -1010,10 +1180,15 @@ class App:
         else:
             self.history_totals.configure(text='')
             self.history_reason.configure(text='')
+            self.show_history_reason()
             self.history_empty.place(relx=0.5, rely=0.5, anchor='center')
 
     def show_history_reason(self):
         selected = self.history.selection()
+        one = len(selected) == 1
+        self.hist_report_btn.state(['!disabled' if one else 'disabled'])
+        self.hist_report_tip.text = self.t('Report a problem with the selected run' if one
+                                           else 'Select one run to report')
         if not selected:
             self.history_reason.configure(text='')
             return

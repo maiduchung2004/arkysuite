@@ -13,8 +13,12 @@ object ReportPictures {
             newestFirst[id]?.let { pictures -> pictures.firstOrNull { STOP_PICTURE.matches(it.name) } ?: pictures.first() }
 
         val reported = runs.reported ?: return emptyList()
-        val wanted = listOfNotNull(stopOf(reported)) + newestFirst[reported].orEmpty() +
-            runs.sent.filter { it != reported }.mapNotNull(::stopOf)
+        val wanted = if (runs.explicit) {
+            listOfNotNull(stopOf(reported)) + newestFirst[reported].orEmpty()
+        } else {
+            listOfNotNull(stopOf(reported)) + newestFirst[reported].orEmpty() +
+                runs.sent.filter { it != reported }.mapNotNull(::stopOf)
+        }
         val chosen = mutableListOf<Picture>()
         var bytes = 0L
         for (picture in wanted.distinct()) {

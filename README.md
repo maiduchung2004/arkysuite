@@ -19,14 +19,14 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 | [Secret Shop](secret-shop/README.md) | Refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points within your limits. Estimates how many refreshes a summon goal takes | Yes |
 | [Auto Repeat Battle](auto-repeat-battle/README.md) | Replays one stage or advances through Story stages automatically, with optional Leif and time limits | Yes |
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
-| [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, roll quality, role fit, Speed check, Mod Gem preview, score after reforge and the chance that enhancing it further reaches your target score. Can also read items from Steam and BlueStacks 5 (Inventory, Bulk Enhancement and Enhance Equipment) | No |
+| [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, roll quality, role fit, Speed check, Mod Gem preview, score after reforge and the chance that enhancing it further reaches your target score. Can also read items from Steam / STOVE and BlueStacks 5 (Inventory, Bulk Enhancement and Enhance Equipment) | No |
 | [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Needs the Auto Forging upgrade | Yes |
-| [Auto Arena](auto-arena/README.md) (work in progress) | Runs NPC Challenge and Battle (3 opponent slots, skips lost opponents, free-only Refresh) with optional Quick Battle on Steam and BlueStacks 5 | Yes |
+| [Auto Arena](auto-arena/README.md) (work in progress) | Runs NPC and Players modes (3 opponent slots, skips lost opponents, free-only Refresh) with optional Quick Battle on Steam / STOVE and BlueStacks 5 | Yes |
 | [Auto Labyrinth](auto-labyrinth/README.md) (work in progress) | Plays Tirel Castle in Chaos, Area 1 on a fixed route: starts on the Area 1 screen (with **Select Team**) or the team screen (with **Start**), turns Auto on, takes each junction, talks to Aither, fights the battles and leaves through the Clear Portal. After a lost battle it presses Retry only when it shows Free, then leaves | Yes |
 
 ## Supported platforms
 
-| Tool | PC: Steam | PC: Android emulator | Android phone (app) | iPhone (app) |
+| Tool | PC: Steam / STOVE | PC: Android emulator | Android phone (app) | iPhone (app) |
 |---|:---:|:---:|:---:|:---:|
 | Secret Shop | ✓ | ✓ | ✓ | ✓ |
 | Auto Repeat Battle | ✓ | ✓ | ✓ | ✓ |
@@ -35,11 +35,11 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 | Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
 | Auto Labyrinth (work in progress) | ✓ | ✓ | ✓ | ✓ |
 
-- **Steam:** the game in English and in windowed mode.
+- **Steam / STOVE:** the game in English and in windowed mode.
 - **Emulator:** tested with BlueStacks 5. Setup: see [Emulators](secret-shop/README.md#emulators).
 - **iPhone:** iOS 18 or later, the game in English, and a Windows PC to install the app.
-- ¹ Manual entry works with every version. Gear Check can also read items from Inventory, Bulk Enhancement (4×4) and Enhance Equipment on Steam and BlueStacks 5 in English (levels 85, 88 and 90; 85 and 88 for Bulk Enhancement and Enhance Equipment; all 24 official sets).
-- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam, BlueStacks 5, Android phones or iPhone. On Android phones and iPhone it is new and has not been tried in a real run yet, so watch the first run.
+- ¹ Manual entry works with every version. Gear Check can also read items from Inventory, Bulk Enhancement (4×4) and Enhance Equipment on Steam / STOVE and BlueStacks 5 in English (levels 85, 88 and 90; 85 and 88 for Bulk Enhancement and Enhance Equipment; all 24 official sets).
+- **Auto Labyrinth** is a work in progress: this first version only plays Tirel Castle in Chaos, Area 1, on Steam / STOVE, BlueStacks 5, Android phones or iPhone. On Android phones and iPhone it is new and has not been tried in a real run yet, so watch the first run.
 
 ## Supported game languages
 

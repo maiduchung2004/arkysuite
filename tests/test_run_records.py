@@ -210,6 +210,33 @@ class PictureTest(RunCase):
         with mock.patch.object(np, 'fromfile', side_effect=PermissionError):
             self.assertEqual(self.names(self.ERROR), [])
 
+    def test_selected_non_error_run_isolates_pictures_and_joins_sent(self):
+        for run_id in ('20261223_190000', '20261223_180000', '20261223_170000', '20261222_160000'):
+            self.log(run_id)
+            self.frames(run_id, 2)
+        runs = self.runs(
+            ('2026-12-23 19:00:00', '1', 'Finished', False),
+            ('2026-12-23 18:00:00', '1', 'Lost', True),
+            ('2026-12-23 17:00:00', '1', 'Stopped', False),
+            ('2026-12-22 16:00:00', '1', 'Finished', False),
+        )
+        chosen = '20261222_160000'
+        self.assertEqual(run_records.reported(runs, NOW, selected=chosen).id, chosen)
+        self.assertEqual([r.id for r in run_records.sent(runs, NOW, selected=chosen)],
+                         ['20261223_190000', '20261223_180000', '20261223_170000', chosen])
+        shots = [s.arc for s in run_records.pictures(self.logs, runs, NOW, selected=chosen)]
+        self.assertEqual(shots, [
+            f'pictures/diag/run_{chosen}/02_190000_-0.0s.jpg',
+            f'pictures/diag/run_{chosen}/01_190000_-1.0s.jpg',
+        ])
+        items, default_id = run_records.run_choices(runs, lang='vi', limit=2, include_id=chosen)
+        self.assertEqual(default_id, '20261223_180000')
+        self.assertEqual([rid for rid, _ in items], ['20261223_190000', '20261223_180000', chosen])
+        self.assertEqual(run_records.find_run_id(runs, '2026-12-22 16:00:00'), chosen)
+        self.assertEqual(run_records.find_run_id(runs, '2026-12-22 16:00'), chosen)
+        self.assertEqual(run_records.find_run_id(runs, f'run_{chosen}'), chosen)
+        self.assertIsNone(run_records.find_run_id(runs, '2020-01-01 00:00:00'))
+
 
 if __name__ == '__main__':
     unittest.main()

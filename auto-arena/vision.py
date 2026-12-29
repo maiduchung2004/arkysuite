@@ -36,7 +36,7 @@ MARKERS = {
     'arena_vs': ('battle_auto_off', (441, 5, 515, 54), 1),
     'auto_off': ('battle_auto_off', (829, 14, 861, 42), 2),
     'npc_list': ('npc_list_ready', (230, 75, 370, 102), 0),
-    'npc_first': ('npc_list_ready', (232, 134, 256, 158), 1),
+    'npc_third': ('npc_list_ready', (232, 326, 256, 350), 1),
     'npc_challenge': ('npc_list_selected', (422, 480, 538, 515), 1),
     'npc_reward': ('npc_team_ready_normal', (590, 405, 691, 442), 2),
     'npc_start': ('npc_team_ready_normal', (597, 480, 676, 513), 2),
@@ -70,8 +70,8 @@ SELECTED_GOLD_THRESHOLD = 45.0
 TARGETS = {
     'connection_lost': {'connection_retry': 'connection_retry'},
     'purchase_quick_match': {'cancel_quick_match': 'cancel_quick_match'},
-    'npc_list': {'select_npc': 'npc_first'},
-    'npc_selected': {'challenge': 'npc_challenge'},
+    'npc_list': {'select_npc': 'npc_third'},
+    'npc_selected': {'select_npc': 'npc_third', 'challenge': 'npc_challenge'},
     'npc_team_ready': {'start': 'npc_start'},
     'npc_team_quick': {'quick_match': 'npc_quick_match', 'quick_toggle': 'quick_toggle_on'},
     'battle_team_ready': {'start': 'npc_start'},
@@ -156,6 +156,10 @@ class ArenaVision(VisionMixin):
                 targets['refresh_free'] = x + w // 2, y + h // 2
             lost, selected = self._opponent_slots(frame, dx_c)
             return Observation(screen, targets, lost_slots=lost, selected_slot=selected)
+        if screen in ('npc_list', 'npc_selected'):
+            _, dx_c, _ = offsets
+            _, selected = self._opponent_slots(frame, dx_c)
+            return Observation(screen, targets, selected_slot=selected)
         price = None
         if screen == 'purchase_flags' and all(self._visible(marks, name) for name in ('skystone', 'flag_price', 'buy')):
             x, y, w, h = marks['buy'][2]

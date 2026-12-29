@@ -11,8 +11,8 @@ It only takes pictures of the window: it does not click and does not read the ga
 
 ## Use
 
-Set the game language to English. Select **Steam** or **Emulator** at the top of Draft Helper.
-- **Steam:** Keep the game window at 16:9 or wider and leave it open. Other windows may cover it.
+Set the game language to English. Select **Steam / STOVE** or **Emulator** at the top of Draft Helper.
+- **Steam / STOVE:** Keep the game window at 16:9 or wider and leave it open. Other windows may cover it.
 - **Emulator:** Open Epic Seven in BlueStacks and enable Android Debug Bridge (ADB) in BlueStacks settings.
   Use a landscape screen. Tested with pictures at 16:9 and with a real draft recorded at 20:9 (2400x1080).
 - **Android phone:** Use the [Android app](../README.md#install). It suggests picks and bans on a floating panel; the *Speed* and
@@ -56,7 +56,7 @@ Set the game language to English. Select **Steam** or **Emulator** at the top of
   that fill the turn bar at the start included).
 - **Small window:** the *Show only the suggestions* button (top right) leaves the suggestions, the pre-bans, the win chance and the
   cards that were not read; click one to correct it. **Shrink when a draft starts** (off by default) does this for each draft and then
-  goes back to the full window. If you change the size during a draft, the tool keeps your size. The **Steam** / **Emulator** choice is
+  goes back to the full window. If you change the size during a draft, the tool keeps your size. The **Steam / STOVE** / **Emulator** choice is
   only in the full window. Settings are saved right after each change.
 - **Animations** are short and do not play when *Animation effects* is off in the Windows settings.
 

@@ -647,14 +647,15 @@ class App:
         if not self.video:
             track = self.skin.segments(self.options_row)
             track.pack(side='left')
+            track.columnconfigure(tuple(range(len(SOURCES))), weight=1, uniform='source')
             self.source_var = tk.StringVar(self.root, self.cfg['source'])
             self.source_buttons = [
-                self._tr(ttk.Radiobutton(track, variable=self.source_var, value=source, width=9,
+                self._tr(ttk.Radiobutton(track, variable=self.source_var, value=source,
                                          style='Seg.TRadiobutton', command=self.change_source), 'source_' + source)
                 for source in SOURCES
             ]
-            for button in self.source_buttons:
-                button.pack(side='left')
+            for col, button in enumerate(self.source_buttons):
+                button.grid(row=0, column=col, sticky='ew')
         self.icons = IconBar(head, self.skin, {'sound': self.toggle_sound, 'pin': self.toggle_topmost,
                                                'size': self.toggle_compact, 'theme': self.toggle_theme},
                              {key: self.bar_tip(key) for key in IconBar.ORDER}, lang=i18n.get_language, report=self.open_report)

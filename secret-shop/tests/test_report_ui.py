@@ -339,7 +339,7 @@ def main():
         a.ready_window = a.check_admin = lambda: True
         gate, entered = threading.Event(), threading.Event()
 
-        def slow_files(runs, live=True, hide=None):
+        def slow_files(runs, live=True, hide=None, selected=None):
             entered.set()
             gate.wait(10)
             return []
@@ -453,7 +453,7 @@ def main():
         results.append(('trong cửa sổ chung: con bọ -> Báo lỗi… (menu tiếng Việt) -> cửa sổ Báo lỗi của Secret Shop (thông tin của tool, file báo lỗi có '
                         'ảnh game, ngôn ngữ chung)',
                         hub_menu == ['Báo lỗi…', 'Góp ý…', 'Tra cứu báo cáo…']
-                        and rw is not None and (rw.kind, rw.lang, rw.ctx is a.report_ctx) == ('bug', 'vi', True)
+                        and rw is not None and (rw.kind, rw.lang, rw.base_ctx is a.report_ctx) == ('bug', 'vi', True)
                         and 'attach' in rw.widgets and 'file_pictures' in rw.widgets,
                         f'{rw.kind} {rw.lang} {rw.ctx.get("tool")}' if rw else 'không có cửa sổ'))
         pick(a, 1)
