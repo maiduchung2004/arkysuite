@@ -604,7 +604,7 @@ class Hub:
         if key not in self.bubble_images:
             tip = round(w * 0.42)
             self.bubble_images[key] = (
-                rounded_image(self.root, w, h, px(BOX_RADIUS), c['menu'], c['panel'], mix(c['panel'], c['border'], 0.55),
+                rounded_image(self.root, w, h, px(BOX_RADIUS), c['menu'], c['panel'], c['card_line'],
                               (tip - px(4), tip + px(10), tip - px(6), px(BUBBLE_TAIL))),
                 rounded_image(self.root, w - px(24), px(26), px(CONTROL_RADIUS), c['panel'], c['gold']))
         back, button = self.bubble_images[key]

@@ -116,9 +116,15 @@ def look_checks(a, gap, show_numbers):
         c = a.palette()
         strips = [a.log_copied_label.master, a.history_reason.master]
         off = [f'{w.winfo_class()} {w.cget("style")}' for strip in strips for w in tree(strip)
-               if str(a.style.lookup(str(w.cget('style')) or w.winfo_class(), 'background')) != a.log_box.cget('bg')]
-        results.append(('dải nút dưới nhật ký / lịch sử cùng màu nhật ký', not off and a.log_box.cget('bg') == c['panel']
-                        and sum(isinstance(w, ttk.Button) for strip in strips for w in tree(strip)) >= 3, str(off)))
+               if str(w.cget('style')) != 'PaneLine.TFrame'
+               and str(a.style.lookup(str(w.cget('style')) or w.winfo_class(), 'background')) != a.log_box.cget('bg')]
+        bad_lines = [str(w.cget('style')) for strip in strips for w in tree(strip)
+                     if str(w.cget('style')) == 'PaneLine.TFrame'
+                     and str(a.style.lookup('PaneLine.TFrame', 'background')) != c['card_line']]
+        results.append(('dải nút dưới nhật ký / lịch sử cùng màu nhật ký',
+                        not off and not bad_lines and a.log_box.cget('bg') == c['panel']
+                        and sum(isinstance(w, ttk.Button) for strip in strips for w in tree(strip)) >= 3,
+                        str(off or bad_lines)))
         results.append(('chưa có số liệu: mọi thẻ hiện NO_DATA màu phụ', set(numbers()) == {(NO_DATA, c['muted'])},
                         str(numbers())))
         a.toggle_theme()

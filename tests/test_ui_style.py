@@ -36,7 +36,8 @@ gdi32.GetBitmapBits.argtypes = (W.HANDLE, W.LONG, ctypes.c_void_p)
 class ButtonFills(unittest.TestCase):
     def test_hover_and_press_look_different_and_stay_readable(self):
         for name, c in ui_style.PALETTES.items():
-            words = {'': (c['fg'], 4.5), 'Accent.': (c['gold_fg'], 4.5), 'Danger.': (c['accent_fg'], 4.5), 'IconOn.': (c['accent'], 3)}
+            words = {'': (c['fg'], 4.5), 'Accent.': (c['gold_fg'], 4.5), 'Danger.': (c['accent_fg'], 4.5),
+                     'Ghost.': (c['fg'], 4.5), 'DangerGhost.': (c['bad'], 4.5), 'IconOn.': (c['accent'], 3)}
             for kind, fills in ui_style.Skin.button_fills(c).items():
                 with self.subTest(theme=name, kind=kind or 'plain'):
                     self.assertEqual(len(set(fills)), 3)
@@ -337,6 +338,60 @@ class UiStyleTest(unittest.TestCase):
         for widget in (est._icon, est._approx, est._value):
             self.assertTrue(widget.instate(['disabled']))
         ui_style.Tip(est, '= 80')
+
+    def test_tooltip_follows_active_theme(self):
+        for theme in ('light', 'dark'):
+            self.open(theme)
+            tip = ui_style.Tip(self.card, 'Tooltip text')
+            tip._show()
+            try:
+                label = tip.win.winfo_children()[0]
+                with self.subTest(theme=theme):
+                    self.assertEqual(label.cget('bg'), ui_style.PALETTES[theme]['tip_bg'])
+                    self.assertEqual(label.cget('fg'), ui_style.PALETTES[theme]['tip_fg'])
+            finally:
+                tip._hide()
+            self.assertIsNone(tip.win)
+
+    def test_treeview_focus_does_not_draw_clam_border(self):
+        for theme in THEMES:
+            root = self.open(theme)
+            style, c = self.skin.style, self.colors
+            style.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
+                            bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'])
+            tv = ttk.Treeview(self.card, columns=('a',), show='headings', height=3)
+            tv.pack(fill='both', expand=True)
+            tv.focus_force()
+            root.update()
+            img = pixels(tv)
+            h, w = img.shape[:2]
+            edges = ['#%02x%02x%02x' % tuple(img[y, x])
+                     for y, x in ((0, w // 2), (h // 2, 0), (h // 2, w - 1), (h - 1, w // 2))]
+            with self.subTest(theme=theme):
+                self.assertEqual(edges, [c['panel']] * 4)
+
+    def test_ghost_log_buttons_style_and_disabled_state(self):
+        for theme in THEMES:
+            root = self.open(theme)
+            style, c = self.skin.style, self.colors
+            self.assertEqual(style.lookup('PaneLine.TFrame', 'background'), c['card_line'])
+            frame = ttk.Frame(self.card, style='Log.TFrame')
+            frame.pack(padx=4, pady=4)
+            ghost = ttk.Button(frame, text='Report', style='Ghost.Log.TButton')
+            danger = ttk.Button(frame, text='Delete', style='DangerGhost.Log.TButton')
+            ghost.pack(side='left', padx=2)
+            danger.pack(side='left', padx=2)
+            root.update()
+            for btn in (ghost, danger):
+                img = pixels(btn)
+                h, w = img.shape[:2]
+                edges = ['#%02x%02x%02x' % tuple(img[y, x])
+                         for y, x in ((0, w // 2), (h // 2, 0), (h // 2, w - 1), (h - 1, w // 2))]
+                with self.subTest(theme=theme, style=str(btn.cget('style'))):
+                    self.assertEqual(edges, [c['panel']] * 4)
+            self.assertEqual(style.lookup('DangerGhost.Log.TButton', 'foreground', ('!disabled',)), c['bad'])
+            self.assertEqual(style.lookup('DangerGhost.Log.TButton', 'foreground', ('disabled',)), c['disabled'])
+            self.assertEqual(style.lookup('Ghost.Log.TButton', 'foreground', ('disabled',)), c['disabled'])
 
 
 if __name__ == '__main__':

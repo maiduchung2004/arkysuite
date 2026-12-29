@@ -102,6 +102,20 @@ class ThemeTest(unittest.TestCase):
                     bad.append(f'{name}: {what} {fg} trên {bg} = {r:.2f} < {need}')
         self.assertEqual(bad, [])
 
+    def test_card_line_matches_android(self):
+        self.assertEqual(theme.PALETTES['light']['card_line'], theme.BASE['light']['border'])
+        self.assertEqual(theme.PALETTES['dark']['card_line'],
+                         mix(theme.BASE['dark']['card'], theme.BASE['dark']['border'], theme.CARD_LINE))
+        for name in ('light', 'dark'):
+            self.assertEqual(theme.HUB_PALETTES[name]['card_line'], theme.PALETTES[name]['card_line'])
+
+    def test_tooltip_follows_theme(self):
+        self.assertEqual(theme.PALETTES['light']['tip_bg'], theme.BASE['light']['card'])
+        self.assertEqual(theme.PALETTES['light']['tip_fg'], theme.BASE['light']['fg'])
+        self.assertEqual(theme.PALETTES['dark']['tip_bg'],
+                         mix(theme.BASE['dark']['card'], theme.BASE['dark']['primary'], theme.HOVER['dark']))
+        self.assertEqual(theme.PALETTES['dark']['tip_fg'], theme.BASE['dark']['fg'])
+
     def test_pc_corners_are_no_larger_than_android(self):
         android = android_corners()
         self.assertEqual(theme.CORNERS, {'check': 2, 'control': 4, 'card': 8, 'action': 8})

@@ -537,7 +537,7 @@ class LogAndHistoryTests(unittest.TestCase):
                     if isinstance(node, ast.Call) and ast.unparse(node.func) == 'ttk.Button'
                     for arg in node.keywords if arg.arg == 'command'
                     and ast.unparse(arg.value) in ('self.copy_log', 'self.clear_log')]
-        self.assertEqual(commands, ['self.copy_log', 'self.clear_log'])
+        self.assertEqual(commands, ['self.clear_log', 'self.copy_log'])
 
     def test_empty_log_keeps_clipboard_and_feedback_untouched(self):
         ui = load_controller('copy_log', 'clear_copied_feedback', open=Mock(side_effect=AssertionError('No log file reads here')))

@@ -412,18 +412,19 @@ class App:
 
         log_tab = self.skin.pane(self.tabs)
         self.tabs.add(log_tab, text=self.t('Log'))
-        log_bottom = ttk.Frame(log_tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
+        log_bottom = ttk.Frame(log_tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 8, INSET - PANE_PAD, 4)))
         log_bottom.pack(side='bottom', fill='x')
+        ttk.Frame(log_tab, style='PaneLine.TFrame', height=1).pack(side='bottom', fill='x')
         self.log_copied_label = ttk.Label(log_bottom, text='', style='Log.Muted.TLabel')
         self.log_copied_label.pack(side='left')
         log_actions = ttk.Frame(log_bottom, style='Log.TFrame')
         log_actions.pack(side='right')
+        self.clear_log_btn = ttk.Button(log_actions, text=self.t('Clear'), command=self.clear_log,
+                                        style='Ghost.Log.TButton')
+        self.clear_log_btn.pack(side='left', padx=(0, px(8)))
         self.copy_log_btn = ttk.Button(log_actions, text=self.t('Copy log'), command=self.copy_log,
                                        style='Log.TButton')
         self.copy_log_btn.pack(side='left')
-        self.clear_log_btn = ttk.Button(log_actions, text=self.t('Clear'), command=self.clear_log,
-                                        style='Log.TButton')
-        self.clear_log_btn.pack(side='left', padx=(px(BTN_GAP), 0))
         self.labels.extend(((self.copy_log_btn, 'Copy log'), (self.clear_log_btn, 'Clear')))
         self.log_box = tk.Text(log_tab, height=12, width=48, state='disabled', font=self.skin.font(FONT_BODY),
                                relief='flat', borderwidth=0, highlightthickness=0, wrap='word',
@@ -436,13 +437,14 @@ class App:
 
         hist_tab = self.skin.pane(self.tabs)
         self.tabs.add(hist_tab, text=self.t('History'))
-        hist_bottom = ttk.Frame(hist_tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
+        hist_bottom = ttk.Frame(hist_tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 8, INSET - PANE_PAD, 4)))
         hist_bottom.pack(side='bottom', fill='x')
+        ttk.Frame(hist_tab, style='PaneLine.TFrame', height=1).pack(side='bottom', fill='x')
         hist_actions = ttk.Frame(hist_bottom, style='Log.TFrame')
         hist_actions.pack(side='right')
         self.hist_report_btn = ttk.Button(hist_actions, text=self.t('Report'), command=self.report_selected_history,
-                                          style='Log.TButton')
-        self.hist_report_btn.pack(side='left', padx=(0, px(LINK_GAP)))
+                                          style='Ghost.Log.TButton')
+        self.hist_report_btn.pack(side='left', padx=(0, px(8)))
         self.labels.append((self.hist_report_btn, 'Report'))
         self.hist_report_tip = Tip(self.hist_report_btn, '')
         self.open_logs_btn = ttk.Button(hist_actions, text=self.t('Open logs'), command=self.open_logs,
@@ -466,7 +468,7 @@ class App:
         self.history_scroll = ttk.Scrollbar(hist_tab, orient='vertical', command=self.history.yview)
         self.history.configure(yscrollcommand=self.history_scroll.set)
         self.history_scroll.pack(side='right', fill='y')
-        self.history.pack(side='left', fill='both', expand=True)
+        self.history.pack(side='left', fill='both', expand=True, padx=(px(INSET - PANE_PAD), 0))
         self.history.bind('<<TreeviewSelect>>', lambda _event: self.show_history_reason())
         self.history_popup = None
         self.history.bind('<Button-3>', self.history_menu)
@@ -674,7 +676,7 @@ class App:
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=px(20))
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
-        s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['border'],
+        s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['card_line'],
                     lightcolor=c['panel'], darkcolor=c['panel'], relief='flat', font=font(FONT_BODY))
         s.map('Treeview.Heading', background=[('active', c['hover'])])
         s.configure('Empty.TLabel', background=c['panel'], foreground=c['muted'])
@@ -1181,7 +1183,7 @@ class App:
             self.history_totals.configure(text='')
             self.history_reason.configure(text='')
             self.show_history_reason()
-            self.history_empty.place(relx=0.5, rely=0.5, anchor='center')
+            self.history_empty.place(in_=self.history, relx=.5, rely=.5, anchor='center')
 
     def show_history_reason(self):
         selected = self.history.selection()

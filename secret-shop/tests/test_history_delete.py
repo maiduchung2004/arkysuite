@@ -193,15 +193,15 @@ def ui_tests(results):
         pump(a.root, 0.3)
         tree = a.history
         rows = tree.get_children()
-        results.append(('mở tab: 3 lần chạy, nút Xoá khoá (chưa chọn dòng), Xoá tất cả mở, nút Xoá có hình thùng rác',
+        results.append(('mở tab: 3 lần chạy, nút Xoá khoá (chưa chọn dòng), Xoá tất cả mở, nút Xoá không có hình',
                         len(rows) == 3 and a.hist_delete_btn.instate(['disabled'])
                         and not a.hist_delete_all_btn.instate(['disabled'])
-                        and 'skin_btn_trash' in str(a.hist_delete_btn.cget('image')), str(len(rows))))
+                        and not str(a.hist_delete_btn.cget('image')), str(len(rows))))
         results.append(('nút Xoá đang tắt -> chú thích nói vì sao ("Select one or more runs first…")',
                         a.hist_tips[0].text == a_t('tip_hist_pick_first')
                         and a.hist_tips[1].text == a_t('tip_hist_delete_all'), a.hist_tips[0].text))
         actions = a.hist_delete_btn.master
-        order = [str(b.cget('text')) for b in actions.pack_slaves()]
+        order = [str(b.cget('text')) for b in actions.pack_slaves() if isinstance(b, ttk.Button)]
         results.append(('hàng dưới bảng: Report, Delete, Delete all, Open data folder cùng một khung bên phải dòng lý do',
                         actions is a.hist_delete_all_btn.master and actions.master is a.history_reason.master
                         and actions.pack_info().get('side') == 'right'

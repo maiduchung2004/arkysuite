@@ -33,30 +33,30 @@ def _mix(a, b, t):
 
 
 def _roles(theme):
-    """card_line in the dark theme has the same value on PC, Android and iOS.
-    opp must stay readable on card, bg and panel. Tooltips and banned cards (banned*) are dark in both themes,
-    so they use BASE['dark'] on purpose."""
+    """card_line matches Android and iOS in both themes (softened in dark, full border in light).
+    opp must stay readable on card, bg and panel. Banned cards (banned*) are dark in both themes,
+    so they use BASE['dark'] on purpose; tooltips follow the active theme."""
     b, dark = BASE[theme], theme == 'dark'
     away = '#ffffff' if dark else '#000000'
-    tip = BASE['dark']
+    dark_base = BASE['dark']
     return {'bg': b['bg'], 'panel': b['card'], 'card': b['card'],
             'hover': _mix(b['card'], b['primary'], HOVER[theme]), 'fg': b['fg'], 'muted': b['muted'],
             'hint': _mix(b['muted'], b['card'], HINT[theme]), 'disabled': _mix(b['muted'], b['card'], DISABLED),
             'border': b['border'],
-            'card_line': _mix(b['card'], b['border'], CARD_LINE),
+            'card_line': _mix(b['card'], b['border'], CARD_LINE) if dark else b['border'],
             'accent': b['primary'], 'accent_fg': b['on_primary'], 'accent_hover': _mix(b['primary'], away, PRIMARY_HOVER[theme]),
             'ok': b['ok'], 'bad': b['err'], 'warn': b['warn'],
             'gold': b['accent'], 'gold_fg': b['on_accent'], 'gold_hover': _mix(b['accent'], away, ACCENT_HOVER[theme]),
-            'tip_bg': _mix(tip['card'], tip['primary'], HOVER['dark']), 'tip_fg': tip['fg'],
+            'tip_bg': _mix(b['card'], b['primary'], HOVER['dark']) if dark else b['card'], 'tip_fg': b['fg'],
             'slot': None if dark else _mix(b['card'], b['primary'], SLOT),
             'opp': _mix(OPPONENT, away, OPPONENT_SHIFT[theme]),
-            'banned': tip['err'], 'banned_fg': _mix(tip['fg'], tip['muted'], BANNED_FG), 'banned_bg': tip['bar']}
+            'banned': dark_base['err'], 'banned_fg': _mix(dark_base['fg'], dark_base['muted'], BANNED_FG), 'banned_bg': dark_base['bar']}
 
 
 PALETTES = {theme: _roles(theme) for theme in BASE}
 
-_HUB_KEYS = ('bg', 'fg', 'muted', 'hint', 'border', 'accent', 'accent_fg', 'ok', 'bad', 'warn', 'gold', 'gold_fg',
-             'gold_hover', 'panel')
+_HUB_KEYS = ('bg', 'fg', 'muted', 'hint', 'border', 'card_line', 'accent', 'accent_fg', 'ok', 'bad', 'warn',
+             'gold', 'gold_fg', 'gold_hover', 'panel')
 HUB_PALETTES = {theme: {**{k: PALETTES[theme][k] for k in _HUB_KEYS}, 'menu': BASE[theme]['bar'],
                         'hover': _mix(BASE[theme]['bar'], BASE[theme]['primary'], MENU_HOVER[theme])}
                 for theme in BASE}

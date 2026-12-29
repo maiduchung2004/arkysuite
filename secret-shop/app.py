@@ -380,17 +380,18 @@ class App:
         self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
         tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
+        log_bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 8, INSET - PANE_PAD, 4)))
         log_bottom.pack(side='bottom', fill='x')
+        ttk.Frame(tab, style='PaneLine.TFrame', height=1).pack(side='bottom', fill='x')
         self._copied_job = None
         self.log_copied_label = ttk.Label(log_bottom, text='', style='Log.Muted.TLabel')
         self.log_copied_label.pack(side='left')
         log_actions = ttk.Frame(log_bottom, style='Log.TFrame')
         log_actions.pack(side='right')
+        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Ghost.Log.TButton'), 'btn_clear_log')
+        self.clear_log_btn.pack(side='left', padx=(0, px(8)))
         self.copy_log_btn = self._tr(ttk.Button(log_actions, command=self.copy_log, style='Log.TButton'), 'btn_copy_log')
         self.copy_log_btn.pack(side='left')
-        self.clear_log_btn = self._tr(ttk.Button(log_actions, command=self.clear_log, style='Log.TButton'), 'btn_clear_log')
-        self.clear_log_btn.pack(side='left', padx=(px(BTN_GAP), 0))
         self.log_box = tk.Text(tab, height=8, width=60, state='disabled', font=self.skin.font(FONT_BODY),
                                relief='flat', borderwidth=0, highlightthickness=0, wrap='word',
                                padx=px(INSET - PANE_PAD), pady=px(1), spacing1=1)
@@ -405,25 +406,26 @@ class App:
         self.log_box.pack(side='left', fill='both', expand=True)
         tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 4, 1, 1)))
+        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 8, INSET - PANE_PAD, 4)))
         bottom.pack(side='bottom', fill='x')
+        ttk.Frame(tab, style='PaneLine.TFrame', height=1).pack(side='bottom', fill='x')
         actions = ttk.Frame(bottom, style='Log.TFrame')
         actions.pack(side='right')
-        im = self.skin.images
-        self.hist_report_btn = self._tr(ttk.Button(actions, command=self.report_selected_history, style='Log.TButton'),
+        self.hist_report_btn = self._tr(ttk.Button(actions, command=self.report_selected_history, style='Ghost.Log.TButton'),
                                         'btn_hist_report')
-        self.hist_report_btn.pack(side='left', padx=(0, px(LINK_GAP)))
+        self.hist_report_btn.pack(side='left', padx=(0, px(BAR_GAP)))
         self.hist_report_tip = Tip(self.hist_report_btn, '')
-        self.hist_delete_btn = self._tr(ttk.Button(actions, command=self.delete_selected_history, compound='left',
-                                                   style='Log.TButton',
-                                                   image=(im['btn_trash'], 'disabled', im['btn_trash_dis'])),
+        self.hist_delete_btn = self._tr(ttk.Button(actions, command=self.delete_selected_history,
+                                                   style='DangerGhost.Log.TButton'),
                                         'btn_hist_delete')
         self.hist_delete_btn.pack(side='left')
-        self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history, style='Log.TButton'), 'btn_hist_delete_all')
-        self.hist_delete_all_btn.pack(side='left', padx=(px(BAR_GAP), 0))
+        ttk.Frame(actions, style='PaneLine.TFrame', width=1, height=px(14)).pack(side='left', padx=px(8))
+        self.hist_delete_all_btn = self._tr(ttk.Button(actions, command=self.delete_all_history,
+                                                       style='DangerGhost.Log.TButton'), 'btn_hist_delete_all')
+        self.hist_delete_all_btn.pack(side='left')
         self.hist_tips = (Tip(self.hist_delete_btn, ''), Tip(self.hist_delete_all_btn, ''))
         self._tr(ttk.Button(actions, command=self.open_data_folder, style='Log.TButton'), 'btn_open_data').pack(
-            side='left', padx=(px(LINK_GAP), 0))
+            side='left', padx=(px(10), 0))
         self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=300, justify='left')
         self.history_reason.pack(side='left')
         self.undo_btn = self._tr(ttk.Button(bottom, command=self.undo_history_delete, style='Log.TButton'), 'btn_undo')
@@ -451,7 +453,7 @@ class App:
         self.history_scroll = scroll = ttk.Scrollbar(tab, orient='vertical', command=self.history.yview)
         self.history.config(yscrollcommand=scroll.set)
         scroll.pack(side='right', fill='y')
-        self.history.pack(side='left', fill='both', expand=True)
+        self.history.pack(side='left', fill='both', expand=True, padx=(px(INSET - PANE_PAD), 0))
         self.history_empty = self._tr(ttk.Label(tab, style='Empty.TLabel'), 'hist_empty')
         self.history.bind('<<TreeviewSelect>>', lambda e: self.on_history_select())
         self.history.bind('<Delete>', lambda e: self.delete_selected_history())
@@ -716,7 +718,6 @@ class App:
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'])
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('TSeparator', background=c['border'])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
                     thickness=6)
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
@@ -725,7 +726,7 @@ class App:
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=self.skin.px(20))
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
-        s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['border'],
+        s.configure('Treeview.Heading', background=c['panel'], foreground=c['muted'], bordercolor=c['card_line'],
                     lightcolor=c['panel'], darkcolor=c['panel'], relief='flat', font=font(FONT_BODY))
         s.map('Treeview.Heading', background=[('active', c['hover'])])
         s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
@@ -1737,7 +1738,7 @@ class App:
         self.history_reason.config(text=text)
         if self.history_undo and not selected and not self.bot:
             if not self.undo_btn.winfo_manager():
-                self.undo_btn.pack(side='left', padx=(8, 0), after=self.history_reason)
+                self.undo_btn.pack(side='left', padx=(self.skin.px(8), 0), after=self.history_reason)
         elif self.undo_btn.winfo_manager():
             self.undo_btn.pack_forget()
         self.update_history_buttons()

@@ -114,6 +114,7 @@ def apply_base_styles(style, c, font=FONT):
     s.map('.', foreground=[('disabled', c['disabled'])])
     for name in ('.', 'TButton', 'TEntry', 'TCombobox', 'TNotebook.Tab'):
         s.map(name, background=[])
+    s.map('Treeview', bordercolor=[])
     s.configure('TLabel', background=c['bg'], foreground=c['fg'])
     s.configure('Card.TFrame', background=c['bg'])
     s.configure('Pane.TFrame', background=c['bg'])
@@ -131,6 +132,7 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('NoData.CardValue.TLabel', foreground=c['muted'])
     s.configure('Log.TFrame', background=c['panel'])
     s.configure('Log.Muted.TLabel', background=c['panel'], foreground=c['muted'])
+    s.configure('PaneLine.TFrame', background=c['card_line'])
     for key in Skin.PILLS:
         s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
                     font=fnt((font + ' Semibold', -12)))
@@ -144,6 +146,10 @@ def apply_base_styles(style, c, font=FONT):
     for name in ('Card.TButton', 'Card.Picture.TButton'):
         s.configure(name, background=c['card'])
     s.configure('Log.TButton', background=c['panel'])
+    s.configure('Ghost.Log.TButton', background=c['panel'], foreground=c['fg'], padding=BUTTON_PAD)
+    s.map('Ghost.Log.TButton', foreground=[('disabled', c['disabled'])])
+    s.configure('DangerGhost.Log.TButton', background=c['panel'], foreground=c['bad'], padding=BUTTON_PAD)
+    s.map('DangerGhost.Log.TButton', foreground=[('disabled', c['disabled'])])
     s.configure('Icon.TButton', padding=ICON_PAD)
     s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Button.padding', {
         'sticky': 'nswe', 'children': [('Info.focus', {'sticky': 'nswe', 'children': [
@@ -718,12 +724,6 @@ def _bar_mask(kind, size):
     elif kind == 'moon':
         cv2.circle(m, p(0.46, 0.54), int(0.37 * S), 255, -1, cv2.LINE_AA)
         cv2.circle(m, p(0.66, 0.36), int(0.31 * S), 0, -1, cv2.LINE_AA)
-    elif kind == 'trash':
-        stroke([(0.14, 0.25), (0.86, 0.25)])
-        stroke([(0.37, 0.25), (0.40, 0.12), (0.60, 0.12), (0.63, 0.25)], max(1, int(round(0.09 * S))))
-        stroke([(0.24, 0.35), (0.30, 0.89), (0.70, 0.89), (0.76, 0.35)])
-        for top, bottom in (((0.43, 0.45), (0.44, 0.77)), ((0.57, 0.45), (0.56, 0.77))):
-            stroke([top, bottom], max(1, int(round(0.08 * S))))
     elif kind == 'filter':
         stroke([(0.13, 0.21), (0.87, 0.21), (0.58, 0.54), (0.58, 0.79), (0.42, 0.87), (0.42, 0.54), (0.13, 0.21)],
                max(1, int(round(0.085 * S))))
@@ -806,6 +806,8 @@ class Skin:
         return {'': (c['panel'], c['hover'], c['border']),
                 'Accent.': (c['gold'], c['gold_hover'], mix(c['gold_hover'], c['gold_fg'], PRESSED)),
                 'Danger.': (c['bad'], mix(c['bad'], c['fg'], 0.15), mix(c['bad'], c['fg'], 0.25)),
+                'Ghost.': (c['panel'], c['hover'], c['border']),
+                'DangerGhost.': (c['panel'], mix(c['panel'], c['bad'], 0.10), mix(c['panel'], c['bad'], 0.18)),
                 'IconOn.': tuple(mix(c['bg'], c['accent'], tint) for tint in (ICON_TINT, ICON_TINT_HOVER, ICON_TINT_PRESSED))}
 
     def button_radii(self):
@@ -845,10 +847,10 @@ class Skin:
         return self._put_data(name, png_data(rgba))
 
     def apply(self, c):
+        Tip.colors = c
         if c == self.colors:
             return
         self.colors, px = c, self.px
-        Tip.colors = c
         self._styles(c)
         palette = tuple(sorted(c.items()))
         if palette in self._drawn:
@@ -883,6 +885,10 @@ class Skin:
             self._put(f'Icon.btn{state}', button(r, fill, edge))
         for state, fill, border in zip(('', '_hover', '_pressed'), fills['IconOn.'], (None, c['accent'], c['accent'])):
             self._put(f'IconOn.btn{state}', button(r, fill, border))
+        r = radii['']
+        for prefix in ('Ghost.', 'DangerGhost.'):
+            for state, fill in zip(('_hover', '_pressed'), fills[prefix][1:]):
+                self._put(f'{prefix}btn{state}', button(r, fill))
         lr = px(CORNERS['check'])
         self._put('label_ring', ring(lr, c['accent']))
         fpad = max(1, px(INFO_PAD - 1))
@@ -948,8 +954,6 @@ class Skin:
             for suffix, color in tones.items():
                 self._put(f'icon_{kind}{suffix}', bar_icon(kind, px(BAR_ICON), color))
         self._put('icon_github', bar_icon('github', px(BAR_ICON), c['fg']))
-        for name, color in (('', mix(c['fg'], c['muted'], 0.3)), ('_dis', c['disabled'])):
-            self._put(f'btn_trash{name}', np.pad(bar_icon('trash', px(14), color), ((0, 0), (0, px(5)), (0, 0))))
         self._put('arrow_right', arrow_icon(px(12), c['muted'], False))
         self._put('arrow_down', arrow_icon(px(12), c['muted'], True))
         tb = px(6)
@@ -1047,6 +1051,12 @@ class Skin:
                          ('pressed', im['IconOn.btn_pressed']), ('active', im['IconOn.btn_hover']), border=radii['Icon.'],
                          padding=px(2), width=0, height=0, sticky='nsew')
         s.layout('On.Icon.TButton', [('IconOn.button', {'sticky': 'nsew', 'children': label()})])
+        for prefix in ('Ghost.', 'DangerGhost.'):
+            s.element_create(f'{prefix}button', 'image', im['none'], ('disabled', im['none']),
+                             ('pressed', im[f'{prefix}btn_pressed']), ('active', im[f'{prefix}btn_hover']),
+                             border=radii[''], padding=px(2), width=0, height=0, sticky='nsew')
+            s.layout(f'{prefix}Log.TButton', [(f'{prefix}button', {
+                'sticky': 'nsew', 'children': label('Pill.focus')})])
         s.element_create('Seg.track', 'image', im['seg_track'], border=fr, padding=px(2), width=0, height=0,
                          sticky='nsew')
         s.layout('SegTrack.TFrame', [('Seg.track', {'sticky': 'nsew'})])

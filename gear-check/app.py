@@ -1853,7 +1853,7 @@ class App:
             for btn in (getattr(self, 'clear_btn', None), getattr(self, 'bulk_clear_btn', None)):
                 if btn is not None:
                     btn.configure(image=(clr_img, 'active', clr_hover))
-        s.configure('TSeparator', background=mix(c['card'], c['border'], 0.6))
+        s.configure('TSeparator', background=c['card_line'])
         self.root.configure(bg=c['bg'])
         for box in self.boxes:
             color_dropdown(box, c)

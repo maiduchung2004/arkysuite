@@ -80,11 +80,11 @@ class Glow:
         if not animations_enabled():
             return
         c, px, style = self.skin.colors, self.skin.px, self.skin.style
-        look = c['card'], c['border'], c[kind]
+        look = c['card'], c['card_line'], c[kind]
         if self.drawn.get(kind) == look:
             return
         self.drawn[kind] = look
-        r, plain = px(CORNERS['card']), mix(c['card'], c['border'], 0.55)
+        r, plain = px(CORNERS['card']), c['card_line']
         size, edge = 2 * r + px(8), r + px(2)
         for level in range(1, self.LEVELS + 1):
             k, name = level / self.LEVELS, f'{kind}{level}.Glow'
