@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -210,6 +211,8 @@ internal class ReportDialog(
     private var loadSeq = 0
     private val runBtn = Ui.fieldButton(a, runLabel(activeRunId)) { openRunMenu() }.apply {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        maxLines = 1
+        ellipsize = TextUtils.TruncateAt.END
     }
     private var data = loadData(selectedRunId)
     private val pictures = MaterialCheckBox(a).apply {
@@ -464,7 +467,7 @@ internal class ReportDialog(
         val started = RunLogs.shortTime(id)
         if (row == null) return "$started · ${a.getString(R.string.status_running)}"
         val mins = row["minutes"]?.toDoubleOrNull()
-        val dur = if (mins != null) Strings.duration(a, (mins * 60_000).toLong()) else "-"
+        val dur = if (mins != null) Strings.shortDuration(a, (mins * 60_000).toLong()) else "-"
         val rs = StopReason.entries.firstOrNull { it.key == (row["stop_reason"] ?: "") }
         val status = when (RunResult.of(rs)) {
             RunResult.DONE -> a.getString(R.string.status_done)
@@ -477,7 +480,7 @@ internal class ReportDialog(
     private fun openRunMenu() {
         val names = runChoices.map { runLabel(it.first) }
         val chosen = runChoices.indexOfFirst { it.first == activeRunId }.coerceAtLeast(0)
-        MenuPopup.choose(runBtn, names, chosen) { idx -> selectRun(runChoices[idx].first) }
+        MenuPopup.choose(runBtn, names, chosen, matchWidth = true, textSp = 14f) { idx -> selectRun(runChoices[idx].first) }
     }
 
     private fun selectRun(runId: String) {

@@ -1538,7 +1538,7 @@ class ReportWindow:
         row = tk.Frame(box, bg=c['panel'], cursor='hand2')
         row.pack(fill='x', padx=px(8) + 1, pady=px(5) + 1)
         val = tk.Label(row, text=self.run_label_for(self.active_run), bg=c['panel'], fg=c['fg'],
-                       font=(FONT, 10), anchor='w', justify='left', cursor='hand2', takefocus=1,
+                       font=(FONT, 9), anchor='w', justify='left', cursor='hand2', takefocus=1,
                        highlightthickness=0, bd=0)
         val.pack(side='left', fill='x', expand=True)
         arrow = tk.Canvas(row, width=px(14), height=px(12), bg=c['panel'], highlightthickness=0, bd=0, cursor='hand2')
@@ -1568,9 +1568,10 @@ class ReportWindow:
             menu.add_command(label=f'{mark}{label}', command=lambda r=rid: self.select_run(r))
         x = self.run_box.winfo_rootx()
         y = self.run_box.winfo_rooty() + self.run_box.winfo_height() + self.px(2)
+        w = self.run_box.winfo_width()
         self._draw_chevron(True)
         try:
-            menu.tk_popup(x, y)
+            menu.tk_popup(x, y, width=w if w > 1 else None)
         finally:
             try:
                 menu.grab_release()

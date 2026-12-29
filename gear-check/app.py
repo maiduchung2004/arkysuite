@@ -527,7 +527,7 @@ class _IconPicker:
         c = self.app.palette()
         px = self.app.skin.px
         bg = c['panel']
-        border = c['border']
+        border = mix(c['card'], c['muted'], 0.75) if ('card' in c and 'muted' in c) else c['border']
         fg = c['fg']
         muted = c['muted']
         hover = c['hover']
@@ -539,7 +539,7 @@ class _IconPicker:
         pop = tk.Toplevel(owner)
         pop.overrideredirect(True)
         pop.attributes('-topmost', True)
-        pop.configure(bg=border)
+        pop.configure(bg=bg)
         pop.sub_win = [None]
         pop.timer = None
         pop.bind('<Escape>', lambda _e: self.close_popup())
@@ -588,7 +588,7 @@ class _IconPicker:
         rest = [v for v in self.values if v != self.unset_value]
         if self.columns == 2:
             grid_f = tk.Frame(box, bg=bg, bd=0)
-            grid_f.pack(fill='both', expand=True, padx=0, pady=px(2))
+            grid_f.pack(fill='both', expand=True, padx=0, pady=px(4))
             grid_f.columnconfigure(0, weight=1, uniform='setcol', minsize=px(142))
             grid_f.columnconfigure(1, weight=1, uniform='setcol', minsize=px(142))
             r_idx = 0
@@ -602,7 +602,7 @@ class _IconPicker:
                 make_row(grid_f, val, row=r_idx + rr, col=cc)
         else:
             grid_f = tk.Frame(box, bg=bg, bd=0)
-            grid_f.pack(fill='both', expand=True, padx=0, pady=px(2))
+            grid_f.pack(fill='both', expand=True, padx=0, pady=px(4))
             min_w = max(self.button.winfo_width() - 2, px(152))
             grid_f.columnconfigure(0, weight=1, minsize=min_w)
             r_idx = 0
@@ -614,6 +614,9 @@ class _IconPicker:
                 make_row(grid_f, val, row=r_idx + i, col=0)
 
         pop.update_idletasks()
+        if flat_menu.round_popup(pop.winfo_id(), border, small=True):
+            box.configure(highlightthickness=0)
+            pop.update_idletasks()
         pw, ph = pop.winfo_reqwidth(), pop.winfo_reqheight()
         bx = self.button.winfo_rootx()
         by = self.button.winfo_rooty() + self.button.winfo_height() + px(2)
@@ -621,13 +624,9 @@ class _IconPicker:
         px_pos = flat_menu.clamp(bx, pw, left, right)
         py_pos = by if by + ph <= bottom - px(4) else max(top + px(4), self.button.winfo_rooty() - ph - px(2))
         pop.geometry(f'{pw}x{ph}+{px_pos}+{py_pos}')
-        flat_menu.round_popup(pop.winfo_id(), border)
         self.popup = pop
-        flat_menu._ACTIVE = pop
-        flat_menu._ACTIVE_OWNER = self
         pop.bind('<Destroy>', lambda e: setattr(self, 'popup', None) if e.widget is pop else None)
-        pop.focus_set()
-        flat_menu._watch(pop, owner, pop.sub_win)
+        flat_menu.attach_popup(pop, owner, owner_key=self)
 
 
 def _broom_icon(root, size, color):

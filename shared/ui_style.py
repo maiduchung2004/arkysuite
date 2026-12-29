@@ -11,6 +11,7 @@ from tkinter import ttk
 import cv2
 import numpy as np
 
+import flat_menu
 import support
 from flat_menu import round_popup
 from numfmt import NO_DATA
@@ -120,6 +121,8 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('TNotebook', background=c['bg'], tabmargins=0)
     s.configure('CardInner.TFrame', background=c['card'])
     s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
+    s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
+                lightcolor=c['panel'], darkcolor=c['panel'])
     load_fonts()
     heading = FONT_HEADING if FONT_HEADING[0] in tkfont.families(s.master) else FONT_STRONG
     s.configure('Section.TLabel', background=c['card'], foreground=c['accent'], font=fnt(heading), borderwidth=0,
@@ -186,15 +189,243 @@ def show_value(label, text):
     label.configure(text=text, style='NoData.CardValue.TLabel' if text == NO_DATA else 'CardValue.TLabel')
 
 
+def _open_dropdown(box):
+    flat_menu._close_active()
+    postcmd = box.cget('postcommand')
+    if postcmd:
+        box.tk.call(postcmd)
+    values = list(box['values'] or ())
+    if not values:
+        return
+    c = box._dropdown_colors
+    bg, fg = c['panel'], c['fg']
+    sel_bg, sel_fg = c['accent'], c['accent_fg']
+    border = mix(c['card'], c['muted'], 0.75) if ('card' in c and 'muted' in c) else c['border']
+    scale = box.winfo_fpixels('1i') / 96.0
+    px = lambda n: max(1, round(n * scale))
+    style_name = str(box.cget('style') or 'TCombobox')
+    s = ttk.Style(box)
+    item_font = str(box.cget('font') or '') or s.lookup(style_name, 'font') or s.lookup('TCombobox', 'font') or FONT_BODY
+    owner = box.winfo_toplevel()
+    pop = tk.Toplevel(owner)
+    pop.overrideredirect(True)
+    pop.attributes('-topmost', True)
+    pop.configure(bg=bg)
+    pop.sub_win = [None]
+    pop.timer = None
+    frame = tk.Frame(pop, bg=bg, bd=0, highlightthickness=1, highlightbackground=border, highlightcolor=border)
+    frame.pack(fill='both', expand=True)
+    cap = px(4)
+    max_rows = max(1, int(box.cget('height') or 10))
+    scrollable = len(values) > max_rows
+    tk.Frame(frame, height=cap, bg=bg, bd=0).pack(fill='x')
+    canvas = None
+    sb = None
+    if scrollable:
+        body = tk.Frame(frame, bg=bg, bd=0)
+        body.pack(fill='both', expand=True)
+        canvas = tk.Canvas(body, bg=bg, bd=0, highlightthickness=0)
+        sb_w = max(6, px(8))
+        sb = tk.Canvas(body, width=sb_w, height=1, bg=bg, bd=0, highlightthickness=0)
+        thumb_col = mix(bg, c['muted'], 0.55) if 'muted' in c else c['border']
+        thumb_hot = mix(bg, c['muted'], 0.85) if 'muted' in c else c['fg']
+        sb_state = {'first': 0.0, 'last': 1.0, 'hot': False, 'drag': None}
+
+        def sb_geom():
+            h = sb.winfo_height()
+            if h <= 2 or sb_state['last'] - sb_state['first'] >= 0.999:
+                return None
+            bar_w = max(3, px(4))
+            min_len = max(px(18), bar_w * 2)
+            span = max(min_len, (sb_state['last'] - sb_state['first']) * h)
+            y0 = max(0.0, min(h - span, sb_state['first'] * h))
+            return h, bar_w, y0, span
+
+        def draw_sb():
+            sb.delete('all')
+            g = sb_geom()
+            if g is None:
+                return
+            _, bar_w, y0, span = g
+            w = sb.winfo_width() or sb_w
+            r = bar_w / 2.0
+            sb.create_line(w / 2.0, y0 + r, w / 2.0, y0 + span - r, width=bar_w, capstyle='round',
+                           fill=thumb_hot if sb_state['hot'] else thumb_col)
+
+        def set_sb(first, last):
+            sb_state['first'], sb_state['last'] = float(first), float(last)
+            draw_sb()
+
+        def sb_press(e):
+            g = sb_geom()
+            if g is None:
+                return 'break'
+            h, _, y0, span = g
+            if y0 <= e.y <= y0 + span:
+                sb_state['drag'] = (e.y, sb_state['first'])
+            else:
+                frac = sb_state['last'] - sb_state['first']
+                canvas.yview_moveto(max(0.0, min(1.0 - frac, (e.y / h) - frac / 2.0)))
+            return 'break'
+
+        def sb_drag(e):
+            if sb_state['drag'] is None:
+                return 'break'
+            start_y, start_first = sb_state['drag']
+            h = max(1, sb.winfo_height())
+            frac = sb_state['last'] - sb_state['first']
+            canvas.yview_moveto(max(0.0, min(1.0 - frac, start_first + (e.y - start_y) / h)))
+            return 'break'
+
+        canvas.configure(yscrollcommand=set_sb)
+        sb.bind('<Configure>', lambda _e: draw_sb())
+        sb.bind('<Enter>', lambda _e: (sb_state.__setitem__('hot', True), draw_sb()))
+        sb.bind('<Leave>', lambda _e: (sb_state.__setitem__('hot', False), draw_sb()))
+        sb.bind('<Button-1>', sb_press)
+        sb.bind('<B1-Motion>', sb_drag)
+        sb.bind('<ButtonRelease-1>', lambda _e: sb_state.__setitem__('drag', None))
+        sb.pack(side='right', fill='y', padx=(0, px(1)))
+        canvas.pack(side='left', fill='both', expand=True)
+        list_frame = tk.Frame(canvas, bg=bg, bd=0)
+        win_id = canvas.create_window((0, 0), window=list_frame, anchor='nw')
+        canvas.bind('<Configure>', lambda e: canvas.itemconfigure(win_id, width=e.width))
+    else:
+        list_frame = tk.Frame(frame, bg=bg, bd=0)
+        list_frame.pack(fill='both', expand=True)
+    tk.Frame(frame, height=cap, bg=bg, bd=0).pack(fill='x')
+
+    rows = []
+    cur = box.current()
+    active = [cur if 0 <= cur < len(values) else 0]
+
+    def set_active(idx):
+        if not rows:
+            return
+        idx = max(0, min(len(rows) - 1, idx))
+        old = active[0]
+        if 0 <= old < len(rows):
+            rows[old].configure(bg=bg, fg=fg)
+        active[0] = idx
+        rows[idx].configure(bg=sel_bg, fg=sel_fg)
+        if canvas is not None:
+            total = len(rows)
+            top_frac, bot_frac = canvas.yview()
+            lo, hi = idx / total, (idx + 1) / total
+            if lo < top_frac:
+                canvas.yview_moveto(lo)
+            elif hi > bot_frac:
+                canvas.yview_moveto(max(0.0, hi - (bot_frac - top_frac)))
+
+    def close_and_focus():
+        flat_menu._close_active()
+        try:
+            box.focus_set()
+        except tk.TclError:
+            pass
+
+    def pick(idx):
+        flat_menu._close_active()
+        box.current(idx)
+        box.selection_clear()
+        try:
+            box.focus_set()
+        except tk.TclError:
+            pass
+        box.event_generate('<<ComboboxSelected>>')
+
+    def on_wheel(e):
+        if canvas is not None and e.delta:
+            canvas.yview_scroll(-1 if e.delta > 0 else 1, 'units')
+        return 'break'
+
+    pad_x, pad_y = px(8), px(3)
+    for i, val in enumerate(values):
+        lbl = tk.Label(list_frame, text=val, anchor='w', bg=bg, fg=fg, font=item_font, bd=0,
+                       padx=pad_x, pady=pad_y, cursor='hand2')
+        lbl.pack(fill='x', padx=0, pady=0)
+        lbl.bind('<Enter>', lambda _e, idx=i: set_active(idx))
+        lbl.bind('<Button-1>', lambda _e, idx=i: (pick(idx), 'break')[1])
+        if scrollable:
+            lbl.bind('<MouseWheel>', on_wheel)
+        rows.append(lbl)
+
+    pop.bind('<Escape>', lambda _e: (close_and_focus(), 'break')[1])
+    pop.bind('<Up>', lambda _e: (set_active(active[0] - 1), 'break')[1])
+    pop.bind('<Down>', lambda _e: (set_active(active[0] + 1), 'break')[1])
+    pop.bind('<Return>', lambda _e: (pick(active[0]), 'break')[1])
+    pop.bind('<space>', lambda _e: (pick(active[0]), 'break')[1])
+    if scrollable:
+        pop.bind('<MouseWheel>', on_wheel)
+        canvas.bind('<MouseWheel>', on_wheel)
+        sb.bind('<MouseWheel>', on_wheel)
+
+    def on_focus_out(_e):
+        pop.after(60, check_focus)
+
+    def check_focus():
+        if not flat_menu.is_active_owner(box):
+            return
+        try:
+            foc = pop.focus_get()
+        except tk.TclError:
+            foc = None
+        if foc is None or foc.winfo_toplevel() is not pop:
+            flat_menu._close_active()
+
+    pop.bind('<FocusOut>', on_focus_out)
+
+    pop.update_idletasks()
+    popup_w = max(box.winfo_width(), px(40))
+    row_h = rows[0].winfo_reqheight()
+    if scrollable:
+        canvas.configure(height=row_h * max_rows, scrollregion=(0, 0, popup_w, row_h * len(rows)))
+        pop.update_idletasks()
+    popup_h = pop.winfo_reqheight()
+    if round_popup(pop.winfo_id(), border, small=True):
+        frame.configure(highlightthickness=0)
+        pop.update_idletasks()
+        popup_h = pop.winfo_reqheight()
+    bx = box.winfo_rootx()
+    by_below = box.winfo_rooty() + box.winfo_height() + px(2)
+    left, top, right, bottom = flat_menu.work_area(bx, by_below, box)
+    py = by_below if by_below + popup_h <= bottom - 4 else max(top + 4, box.winfo_rooty() - popup_h - px(2))
+    pop.geometry(f'{popup_w}x{popup_h}+{flat_menu.clamp(bx, popup_w, left, right)}+{flat_menu.clamp(py, popup_h, top, bottom)}')
+    flat_menu.attach_popup(pop, owner, owner_key=box)
+    set_active(active[0])
+
+
 def color_dropdown(box, c):
-    """The dropdown is Tk's own Listbox, which ignores ttk.Style."""
-    popdown = box.tk.call('ttk::combobox::PopdownWindow', box)
-    box.tk.call(f'{popdown}.f.l', 'configure', '-background', c['panel'], '-foreground', c['fg'],
-                '-selectbackground', c['accent'], '-selectforeground', c['accent_fg'])
-    box.popdown_edge = c['border']
-    if not box.tk.call('bind', popdown, '<Map>'):
-        shown = box.register(lambda: round_popup(int(box.tk.call('winfo', 'id', popdown), 16), box.popdown_edge))
-        box.tk.call('bind', popdown, '<Map>', shown)
+    """Replace ttk's raw PopdownWindow with a custom popup matching field corners, border and full-width rows."""
+    box._dropdown_colors = dict(c)
+    if flat_menu.is_active_owner(box):
+        flat_menu._close_active()
+    if getattr(box, '_custom_dropdown', False):
+        return
+    box._custom_dropdown = True
+
+    def on_click(_e):
+        if 'disabled' in box.state():
+            return 'break'
+        if 'readonly' in box.state():
+            if flat_menu.is_active_owner(box):
+                flat_menu._close_active()
+            else:
+                box.focus_set()
+                _open_dropdown(box)
+            return 'break'
+        return None
+
+    def on_key(_e):
+        if 'disabled' in box.state():
+            return 'break'
+        if 'readonly' in box.state():
+            _open_dropdown(box)
+            return 'break'
+        return None
+
+    box.bind('<Button-1>', on_click)
+    for key in ('<Down>', '<Up>', '<space>', '<Return>', '<F4>'):
+        box.bind(key, on_key)
 
 
 def flash_taskbar(hwnd, count=0):

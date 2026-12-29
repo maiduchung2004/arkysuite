@@ -232,6 +232,20 @@ class PictureTest(RunCase):
         items, default_id = run_records.run_choices(runs, lang='vi', limit=2, include_id=chosen)
         self.assertEqual(default_id, '20261223_180000')
         self.assertEqual([rid for rid, _ in items], ['20261223_190000', '20261223_180000', chosen])
+        self.assertEqual(run_records.short_duration(3900, 'vi'), '1h 5p')
+        self.assertEqual(run_records.short_duration(870, 'vi'), '14p 30s')
+        self.assertEqual(run_records.short_duration(45, 'vi'), '45s')
+        self.assertEqual(run_records.short_duration(3900, 'en'), '1h 5m')
+        self.assertEqual(run_records.short_duration(870, 'en'), '14m 30s')
+        self.assertEqual(run_records.short_duration(45, 'en'), '45s')
+        self.assertIn('23/12 19:00 · 1p 0s · ', items[0][1])
+        no_secs = self.runs(
+            ('2026-12-24 10:00:00', None, 'Stopped', False),
+            ('2026-12-24 09:00:00', 14.5, 'Finished', False),
+        )
+        en_items, _ = run_records.run_choices(no_secs, lang='en')
+        self.assertEqual(en_items[0][1], '24/12 10:00 · Stopped')
+        self.assertEqual(en_items[1][1], '24/12 09:00 · 14m 30s · Finished')
         self.assertEqual(run_records.find_run_id(runs, '2026-12-22 16:00:00'), chosen)
         self.assertEqual(run_records.find_run_id(runs, '2026-12-22 16:00'), chosen)
         self.assertEqual(run_records.find_run_id(runs, f'run_{chosen}'), chosen)

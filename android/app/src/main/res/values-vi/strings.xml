@@ -67,6 +67,9 @@
     <string name="dur_hm">%1$s giờ %2$s phút</string>
     <string name="dur_ms">%1$s phút %2$s giây</string>
     <string name="dur_s">%1$s giây</string>
+    <string name="dur_short_hm">%1$sh %2$sp</string>
+    <string name="dur_short_ms">%1$sp %2$ss</string>
+    <string name="dur_short_s">%1$ss</string>
     <string name="title_no_limit">Không có giới hạn Skystone</string>
     <string name="msg_no_limit">Chưa đặt giới hạn số lần refresh. Tool có thể tiếp tục tiêu Skystone cho đến khi dừng. Tiếp tục?</string>
     <string name="hist_error">Lỗi</string>

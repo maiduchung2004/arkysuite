@@ -58,6 +58,18 @@ def _close_active():
             pass
 
 
+def attach_popup(pop, owner, owner_key=None):
+    global _ACTIVE, _ACTIVE_OWNER
+    _ACTIVE = pop
+    _ACTIVE_OWNER = owner_key
+    pop.focus_set()
+    _watch(pop, owner, pop.sub_win)
+
+
+def is_active_owner(owner_key):
+    return owner_key is not None and _ACTIVE is not None and _ACTIVE_OWNER == owner_key
+
+
 def _buttons_down():
     return any(ctypes.windll.user32.GetAsyncKeyState(key) & 0x8000 for key in MOUSE_KEYS)
 
@@ -172,7 +184,7 @@ class FlatMenu(tk.Menu):
             return val == opts.get('value')
         return False
 
-    def tk_popup(self, x, y, entry='', above=False, owner_key=None):
+    def tk_popup(self, x, y, entry='', above=False, owner_key=None, width=None):
         if tk.Menu.tk_popup is not _ORIG_TK_POPUP:
             return tk.Menu.tk_popup(self, x, y)
         global _ACTIVE, _ACTIVE_OWNER
@@ -180,13 +192,13 @@ class FlatMenu(tk.Menu):
             _close_active()
             return
         _close_active()
-        pop = self._build_popup(x, y, parent_win=None, above=above)
+        pop = self._build_popup(x, y, parent_win=None, above=above, width=width)
         _ACTIVE = pop
         _ACTIVE_OWNER = owner_key
         pop.focus_set()
         _watch(pop, self.master.winfo_toplevel(), pop.sub_win)
 
-    def _build_popup(self, x, y, parent_win, area=None, above=False):
+    def _build_popup(self, x, y, parent_win, area=None, above=False, width=None):
         from rounded import rounded_image
         owner = self.master.winfo_toplevel()
         bg = str(self.cget('bg') or '#1e1b4b')
@@ -337,11 +349,20 @@ class FlatMenu(tk.Menu):
                 w.bind('<Button-1>', on_click)
 
         pop.update_idletasks()
-        if round_popup(pop.winfo_id(), border):
-            box.configure(highlightbackground=bg, highlightcolor=bg)
+        if round_popup(pop.winfo_id(), border, small=bool(width)):
+            if width:
+                box.configure(highlightthickness=0)
+                pop.update_idletasks()
+            else:
+                box.configure(highlightbackground=bg, highlightcolor=bg)
         left, top, right, bottom = area or work_area(x, y, pop)
-        py = y - pop.winfo_reqheight() if above else y
-        pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(py, pop.winfo_reqheight(), top, bottom)}')
+        popup_h = pop.winfo_reqheight()
+        py = y - popup_h if above else y
+        if width and width > 0:
+            popup_w = int(width)
+            pop.geometry(f'{popup_w}x{popup_h}+{clamp(x, popup_w, left, right)}+{clamp(py, popup_h, top, bottom)}')
+        else:
+            pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(py, popup_h, top, bottom)}')
 
         if parent_win is None:
             def on_focus_out(_e):

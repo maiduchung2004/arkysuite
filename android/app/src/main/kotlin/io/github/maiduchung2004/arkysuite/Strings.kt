@@ -91,4 +91,13 @@ object Strings {
             else -> ctx.getString(R.string.dur_s, s.toString())
         }
     }
+
+    fun shortDuration(ctx: Context, ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        return when {
+            s >= 3600 -> ctx.getString(R.string.dur_short_hm, (s / 3600).toString(), ((s % 3600) / 60).toString())
+            s >= 60 -> ctx.getString(R.string.dur_short_ms, (s / 60).toString(), (s % 60).toString())
+            else -> ctx.getString(R.string.dur_short_s, s.toString())
+        }
+    }
 }

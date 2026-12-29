@@ -1806,6 +1806,69 @@ class FlatMenuCloseTest(unittest.TestCase):
         self.assertTrue(self.closed())
 
 
+class CustomDropdownTest(unittest.TestCase):
+    def setUp(self):
+        from tkinter import ttk
+        import flat_menu
+        import ui_style
+        from theme import PALETTES
+        self.flat_menu, self.ui_style, self.palettes = flat_menu, ui_style, PALETTES
+        self.root = tk.Tk()
+        self.root.geometry('320x200+100+100')
+        self.addCleanup(self.root.destroy)
+        self.addCleanup(flat_menu._close_active)
+        self.box = ttk.Combobox(self.root, state='readonly', values=['Automatic', 'BlueStacks · emulator-5554'], width=26)
+        self.box.current(0)
+        self.box.pack(padx=12, pady=12)
+        self.root.update()
+        self.selected = []
+        self.box.bind('<<ComboboxSelected>>', lambda _e: self.selected.append(self.box.current()))
+        ui_style.color_dropdown(self.box, PALETTES['dark'])
+
+    def test_popup_matches_box_width_and_selects_item(self):
+        with mock.patch.object(self.flat_menu, '_watch'):
+            self.ui_style._open_dropdown(self.box)
+            pop = self.flat_menu._ACTIVE
+            pop.update()
+            self.assertIsNotNone(pop)
+            self.assertTrue(pop.geometry().startswith(f'{self.box.winfo_width()}x'), pop.geometry())
+            pop.focus_force()
+            pop.event_generate('<Down>')
+            pop.update()
+            pop.event_generate('<Return>')
+            self.root.update()
+        self.assertEqual(self.box.current(), 1)
+        self.assertEqual(self.selected, [1])
+        self.assertIsNone(self.flat_menu._ACTIVE)
+
+    def test_escape_closes_without_changing_value(self):
+        with mock.patch.object(self.flat_menu, '_watch'):
+            self.ui_style._open_dropdown(self.box)
+            pop = self.flat_menu._ACTIVE
+            pop.event_generate('<Down>')
+            pop.event_generate('<Escape>')
+            self.root.update()
+        self.assertEqual(self.box.current(), 0)
+        self.assertEqual(self.selected, [])
+        self.assertIsNone(self.flat_menu._ACTIVE)
+
+    def test_scrollable_list_adds_canvas_and_caps_height(self):
+        self.box.configure(values=[f'Item {i}' for i in range(15)], height=6)
+        self.box.current(0)
+        with mock.patch.object(self.flat_menu, '_watch'):
+            self.ui_style._open_dropdown(self.box)
+            pop = self.flat_menu._ACTIVE
+            pop.update_idletasks()
+            frame = pop.winfo_children()[0]
+            body = frame.winfo_children()[1]
+            children = body.winfo_children()
+            classes = [w.winfo_class() for w in children]
+            self.assertEqual(classes.count('Canvas'), 2)
+            sb = next(w for w in children if w.winfo_class() == 'Canvas' and int(w.cget('width') or 0) <= 12)
+            self.assertEqual(sb.cget('bg'), self.palettes['dark']['panel'])
+            self.assertLess(pop.winfo_reqheight(), 15 * 24)
+
+
 class FrozenTest(unittest.TestCase):
     def test_only_known_scripts(self):
         with mock.patch.object(hub.runpy, '_run_module_code') as run:

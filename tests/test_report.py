@@ -923,7 +923,25 @@ class WindowTest(TkCase):
             rw.data = b'zip'
             rw.update_controls()
             self.assertFalse(rw.run_enabled)
+            rw.run_enabled = True
+            rw.win.update_idletasks()
+            expected_w = rw.run_box.winfo_width()
+            with mock.patch('flat_menu.FlatMenu.tk_popup') as pop_mock:
+                rw.open_run_menu()
+                pop_mock.assert_called_once()
+                self.assertEqual(pop_mock.call_args.kwargs.get('width'), expected_w if expected_w > 1 else None)
             rw.close()
+
+    def test_flat_menu_exact_width(self):
+        from flat_menu import FlatMenu
+        menu = FlatMenu(self.root, tearoff=0, bd=0, bg='#1e1b4b', fg='#ffffff', border='#444466')
+        menu.add_command(label='27/12 00:15 · 14m 30s · Finished with a very long status line')
+        pop = menu._build_popup(10, 10, parent_win=None, width=260)
+        try:
+            pop.update_idletasks()
+            self.assertTrue(pop.geometry().startswith('260x'), pop.geometry())
+        finally:
+            pop.destroy()
 
     def test_fits_the_work_area_of_its_monitor(self):
         left, top, right, bottom = report.ReportWindow.work_area(self.root)

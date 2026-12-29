@@ -143,6 +143,15 @@ def _short_reason(text, limit=42):
     return text if len(text) <= limit else text[:limit - 1].rstrip() + '…'
 
 
+def short_duration(seconds, lang='en'):
+    secs = max(0, int(round(seconds)))
+    if secs >= 3600:
+        return f'{secs // 3600}h {(secs % 3600) // 60}{"p" if lang == "vi" else "m"}'
+    if secs >= 60:
+        return f'{secs // 60}{"p" if lang == "vi" else "m"} {secs % 60}s'
+    return f'{secs}s'
+
+
 def run_choices(runs, lang='en', limit=20, include_id=None):
     """Returns ([(run_id, label), ...], default_id) newest first. Appends include_id if it is older than limit."""
     default_id = reported(runs).id if runs else None
@@ -158,7 +167,11 @@ def run_choices(runs, lang='en', limit=20, include_id=None):
     items = []
     for run in chosen:
         reason = names.get(run.reason, run.reason) or names['no result recorded']
-        items.append((run.id, f'{run.started:%Y-%m-%d %H:%M} · {_short_reason(reason)}'))
+        if run.seconds is not None:
+            label = f'{run.started:%d/%m %H:%M} · {short_duration(run.seconds, lang)} · {_short_reason(reason, 28)}'
+        else:
+            label = f'{run.started:%d/%m %H:%M} · {_short_reason(reason, 34)}'
+        items.append((run.id, label))
     return items, default_id
 
 

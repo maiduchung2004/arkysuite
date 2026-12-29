@@ -3,6 +3,7 @@ package io.github.maiduchung2004.arkysuite
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Rect
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -48,12 +49,25 @@ object MenuPopup {
         }
     }
 
-    fun choose(field: MaterialButton, names: List<String>, chosen: Int, onPick: (Int) -> Unit) {
+    fun choose(
+        field: MaterialButton,
+        names: List<String>,
+        chosen: Int,
+        matchWidth: Boolean = false,
+        textSp: Float = 16f,
+        onPick: (Int) -> Unit,
+    ) {
         val ctx = field.context
         field.setIconResource(Ui.chevron(open = true))
-        open(field, leastWidth = field.width, onClose = { field.setIconResource(Ui.chevron(open = false)) }) { column, close ->
+        open(
+            field,
+            leastWidth = field.width,
+            exactWidth = if (matchWidth) field.width else 0,
+            backgroundRes = R.drawable.bg_dropdown,
+            onClose = { field.setIconResource(Ui.chevron(open = false)) },
+        ) { column, close ->
             names.forEachIndexed { i, name ->
-                column.addView(choiceView(ctx, name, i == chosen) { close(); onPick(i) }, Ui.matchWrap())
+                column.addView(choiceView(ctx, name, i == chosen, textSp, singleLine = matchWidth) { close(); onPick(i) }, Ui.matchWrap())
             }
         }
     }
@@ -91,18 +105,35 @@ object MenuPopup {
         return popup
     }
 
-    private fun open(anchor: View, leastWidth: Int = 0, onClose: () -> Unit = {}, fill: (LinearLayout, () -> Unit) -> Unit) {
+    private fun open(
+        anchor: View,
+        leastWidth: Int = 0,
+        exactWidth: Int = 0,
+        backgroundRes: Int = R.drawable.bg_menu,
+        onClose: () -> Unit = {},
+        fill: (LinearLayout, () -> Unit) -> Unit,
+    ) {
         val ctx = anchor.context
         val column = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val popup = PopupWindow(ScrollView(ctx).apply { addView(column) }).apply {
+        val scroll = ScrollView(ctx).apply {
+            addView(column)
+            scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
+            scrollBarSize = Ui.dp(ctx, 4f)
+            isScrollbarFadingEnabled = true
+        }
+        val popup = PopupWindow(scroll).apply {
             isFocusable = true
             elevation = Ui.dp(ctx, 3f).toFloat()
-            setBackgroundDrawable(AppCompatResources.getDrawable(ctx, R.drawable.bg_menu))
+            setBackgroundDrawable(AppCompatResources.getDrawable(ctx, backgroundRes))
         }
         fill(column, popup::dismiss)
         val room = anchor.rootView.width - 2 * Ui.dp(ctx, EDGE_DP)
         column.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
-        popup.width = maxOf(column.measuredWidth, leastWidth).coerceAtMost(room)
+        popup.width = if (exactWidth > 0) {
+            exactWidth.coerceAtMost(room)
+        } else {
+            maxOf(column.measuredWidth, leastWidth).coerceAtMost(room)
+        }
         column.measure(View.MeasureSpec.makeMeasureSpec(popup.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED)
         val gap = Ui.dp(ctx, BELOW_ANCHOR_DP)
         val chrome = popup.background?.let { bg -> Rect().also(bg::getPadding) }
@@ -117,7 +148,7 @@ object MenuPopup {
             anchor.removeOnAttachStateChangeListener(closeWithAnchor)
             onClose()
         }
-        popup.showAsDropDown(anchor, 0, gap, Gravity.END)
+        popup.showAsDropDown(anchor, 0, gap, if (exactWidth > 0) Gravity.START else Gravity.END)
     }
 
     private fun line(ctx: Context): View = View(ctx).apply {
@@ -145,24 +176,39 @@ object MenuPopup {
         speakAs(this, if (row.checked != null) CheckBox::class.java else Button::class.java, row.checked)
     }
 
-    private fun choiceView(ctx: Context, name: String, chosen: Boolean, onClick: () -> Unit): View = Ui.row(ctx).apply {
+    private fun choiceView(
+        ctx: Context,
+        name: String,
+        chosen: Boolean,
+        textSp: Float = 16f,
+        singleLine: Boolean = false,
+        onClick: () -> Unit,
+    ): View = Ui.row(ctx).apply {
         minimumHeight = Ui.dp(ctx, ROW_DP)
         val side = Ui.dp(ctx, CHOICE_SIDE_DP)
         Ui.ripple(this)
         setPadding(side, 0, side, 0)
-        addView(rowText(ctx, name), textLp())
+        addView(rowText(ctx, name, textSp, singleLine), textLp(singleLine))
         addView(mark(ctx, chosen).apply { visibility = if (chosen) View.VISIBLE else View.INVISIBLE }, markLp(ctx))
         setOnClickListener { onClick() }
         speakAs(this, RadioButton::class.java, chosen)
     }
 
-    private fun rowText(ctx: Context, words: String) = TextView(ctx).apply {
+    private fun rowText(ctx: Context, words: String, textSp: Float = 16f, singleLine: Boolean = false) = TextView(ctx).apply {
         text = words
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
         setTextColor(Ui.color(ctx, R.color.arky_fg))
+        if (singleLine) {
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
     }
 
-    private fun textLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+    private fun textLp(singleLine: Boolean = false) = LinearLayout.LayoutParams(
+        if (singleLine) 0 else ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        1f,
+    )
 
     private fun markLp(ctx: Context) = LinearLayout.LayoutParams(Ui.dp(ctx, 32f), Ui.dp(ctx, 32f)).apply {
         marginStart = Ui.dp(ctx, MARK_GAP_DP)

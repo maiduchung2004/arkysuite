@@ -68,6 +68,9 @@
     <string name="dur_hm">%1$sh %2$sm</string>
     <string name="dur_ms">%1$sm %2$ss</string>
     <string name="dur_s">%1$ss</string>
+    <string name="dur_short_hm">%1$sh %2$sm</string>
+    <string name="dur_short_ms">%1$sm %2$ss</string>
+    <string name="dur_short_s">%1$ss</string>
     <string name="title_no_limit">No Skystone limit</string>
     <string name="msg_no_limit">No refresh limit is set. The tool may continue to spend Skystone until the run ends. Continue?</string>
     <string name="hist_error">Error</string>

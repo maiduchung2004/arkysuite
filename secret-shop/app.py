@@ -736,7 +736,9 @@ class App:
                             selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
             self.log_box.tag_configure(tag, foreground=c[key])
-        color_dropdown(self.lang_box, c)
+        for box in (self.lang_box, self.device_box):
+            if box is not None:
+                color_dropdown(box, c)
         self.render_bar()
         self.show_window_status()
         self.render_status()
