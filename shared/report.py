@@ -353,12 +353,57 @@ def clean_nickname(value):
     return s[:MAX_NICKNAME]
 
 
+def clean_email(value):
+    s = re.sub(r'[\x00-\x1f\x7f]+', '', str(value or ''))
+    return s.strip()[:MAX_CONTACT]
+
+
 def _settings_path():
     local = os.environ.get('LOCALAPPDATA') or ''
     return os.path.join(local, 'Arkysuite', 'settings.json') if local else ''
 
 
+def _profile_path():
+    local = os.environ.get('LOCALAPPDATA') or ''
+    return os.path.join(local, 'Arkysuite', 'profile.json') if local else ''
+
+
+def _load_profile():
+    path = _profile_path()
+    if not path:
+        return None
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_profile_field(key, value):
+    path = _profile_path()
+    if not path:
+        return
+    data = _load_profile()
+    if data is None:
+        data = {}
+    if value:
+        data[key] = value
+    else:
+        data.pop(key, None)
+    try:
+        write_json(path, data)
+    except OSError:
+        pass
+
+
 def load_nickname():
+    prof = _load_profile()
+    if prof is not None:
+        raw = prof.get('nickname', '')
+        return clean_nickname(raw) if isinstance(raw, str) else ''
     path = _settings_path()
     if not path:
         return ''
@@ -371,22 +416,19 @@ def load_nickname():
 
 
 def save_nickname(value):
-    path = _settings_path()
-    nick = clean_nickname(value)
-    if not path or not nick:
-        return
-    try:
-        with open(path, encoding='utf-8') as f:
-            data = json.load(f)
-        if not isinstance(data, dict):
-            data = {}
-    except (OSError, ValueError):
-        data = {}
-    data['nickname'] = nick
-    try:
-        write_json(path, data)
-    except OSError:
-        pass
+    _save_profile_field('nickname', clean_nickname(value))
+
+
+def load_email():
+    prof = _load_profile()
+    if prof is None:
+        return ''
+    raw = prof.get('email', '')
+    return clean_email(raw) if isinstance(raw, str) else ''
+
+
+def save_email(value):
+    _save_profile_field('email', clean_email(value))
 
 
 def latest_known():
@@ -1520,7 +1562,10 @@ class ReportWindow:
         left_col.grid(row=0, column=0, sticky='ew', padx=(0, px(6)))
         right_col = tk.Frame(pair, bg=c['bg'])
         right_col.grid(row=0, column=1, sticky='ew', padx=(px(6), 0))
-        self.field(left_col, 'contact', text('contact', self.lang), MAX_CONTACT)
+        contact = self.field(left_col, 'contact', text('contact', self.lang), MAX_CONTACT)
+        saved_email = load_email()
+        if saved_email:
+            contact.var.set(saved_email)
         nick = self.field(right_col, 'nickname', text('nickname', self.lang), MAX_NICKNAME)
         saved_nick = load_nickname()
         if saved_nick:
@@ -1979,11 +2024,12 @@ class ReportWindow:
                 error.__cause__ = e
                 self.show_failure(error)
                 return
+        contact = clean_email(self.value('contact'))
         nick = clean_nickname(self.value('nickname'))
-        if nick:
-            save_nickname(nick)
+        save_email(contact)
+        save_nickname(nick)
         job = {'kind': self.kind, 'ctx': self.snapshot(), 'summary': self.value('summary'),
-               'text': self.value('what' if bug else 'idea'), 'contact': self.value('contact'), 'nickname': nick,
+               'text': self.value('what' if bug else 'idea'), 'contact': contact, 'nickname': nick,
                'details': self.details, 'attach': attach, 'shots': shots, 'lang': self.lang,
                'full': _full(self.ctx, self.details) if attach else None}
         self.state = state = {'accepted': self.accepted, 'data': self.data}

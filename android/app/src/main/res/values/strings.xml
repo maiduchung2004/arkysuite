@@ -247,7 +247,8 @@
     <string name="donate_waiting">Waiting for transfer…</string>
     <string name="donate_paid">Received %1$s! Thank you for supporting Arkysuite.</string>
     <string name="donate_offline_fallback">Could not create a dynamic QR right now. You can scan the static QR above.</string>
-    <string name="donate_custom_hint">Enter whole VND amount (1,000 – 500,000,000)</string>
+    <string name="donate_custom_hint">Enter amount</string>
+    <string name="donate_currency_unit">VND</string>
     <string name="donate_invalid_amount">Enter a whole amount between 1,000 and 500,000,000 VND.</string>
     <string name="donate_generating">Generating QR…</string>
     <string name="note_only_developer_reads_details">Only the developer reads it; it is not public. The version and device info are sent with it, no need to write them.</string>

@@ -240,7 +240,8 @@
     <string name="donate_waiting">Đang chờ nhận chuyển khoản…</string>
     <string name="donate_paid">Đã nhận %1$s! Cảm ơn bạn đã ủng hộ Arkysuite.</string>
     <string name="donate_offline_fallback">Chưa tạo được mã QR động lúc này. Bạn có thể quét mã QR tĩnh ở trên.</string>
-    <string name="donate_custom_hint">Nhập số tiền nguyên từ 1.000 đến 500.000.000</string>
+    <string name="donate_custom_hint">Nhập số tiền</string>
+    <string name="donate_currency_unit">VNĐ</string>
     <string name="donate_invalid_amount">Nhập số tiền nguyên từ 1.000 đến 500.000.000 VND.</string>
     <string name="donate_generating">Đang tạo mã QR…</string>
     <string name="note_only_developer_reads_details">Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi.</string>

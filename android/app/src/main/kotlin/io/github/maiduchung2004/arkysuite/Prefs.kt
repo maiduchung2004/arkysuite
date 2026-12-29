@@ -484,11 +484,19 @@ object Prefs {
     }
 
     private const val NICKNAME = "nickname"
+    private const val EMAIL = "email"
 
     fun nickname(ctx: Context): String = sp(ctx).getString(NICKNAME, "") ?: ""
 
     fun setNickname(ctx: Context, value: String) {
         val clean = io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.cleanNickname(value)
-        if (clean.isNotEmpty()) sp(ctx).edit { putString(NICKNAME, clean) }
+        sp(ctx).edit { if (clean.isEmpty()) remove(NICKNAME) else putString(NICKNAME, clean) }
+    }
+
+    fun email(ctx: Context): String = sp(ctx).getString(EMAIL, "") ?: ""
+
+    fun setEmail(ctx: Context, value: String) {
+        val clean = io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.cleanEmail(value)
+        sp(ctx).edit { if (clean.isEmpty()) remove(EMAIL) else putString(EMAIL, clean) }
     }
 }

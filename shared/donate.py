@@ -4,10 +4,12 @@ Standard library and tkinter only: the hub has no cv2 / numpy / PIL.
 Only released builds (sys.frozen) or ARKYSUITE_FEEDBACK_URL call the server; source runs keep the static QR image.
 """
 import json
+import math
 import os
 import random
 import re
 import threading
+import time
 import tkinter as tk
 import urllib.error
 import urllib.request
@@ -17,27 +19,18 @@ import support
 
 HTTP_TIMEOUT = 15
 POLL_MS = 5000
-POLL_MAX = 120
+WAIT_SECS = 300
+POLL_MAX = WAIT_SECS * 1000 // POLL_MS
 QR_EMOTE_COUNT = 6
 QR_EMOTE_MS = 100
 CODE_RE = re.compile(r'^[0-9A-HJKMNP-TV-Z]{6}$')
-
-
-def _animations_enabled():
-    if os.name == 'nt':
-        try:
-            import ctypes
-            val = ctypes.c_int(1)
-            if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(val), 0):
-                return bool(val.value)
-        except Exception:
-            pass
-    return True
 
 TEXTS = {
     'title': {'en': 'Support Arkysuite', 'vi': 'Ủng hộ Arkysuite'},
     'nickname': {'en': 'Nickname on leaderboard (optional)', 'vi': 'Biệt danh trên BXH (không bắt buộc)'},
     'custom': {'en': 'Custom', 'vi': 'Tuỳ chọn'},
+    'custom_ph': {'en': 'Enter amount', 'vi': 'Nhập số tiền'},
+    'unit': {'en': 'VND', 'vi': 'VNĐ'},
     'custom_hint': {'en': 'Enter whole VND amount (1,000 – 500,000,000)', 'vi': 'Nhập số tiền nguyên từ 1.000 đến 500.000.000'},
     'make_qr': {'en': 'Generate QR', 'vi': 'Tạo mã QR'},
     'making': {'en': 'Generating QR…', 'vi': 'Đang tạo mã QR…'},
@@ -58,6 +51,20 @@ def text(key, lang, **kw):
 
 def _fmt_vnd(n):
     return f'{int(round(n)):,}'.replace(',', '.') + 'đ'
+
+
+def fmt_countdown(secs):
+    s = max(0, int(secs))
+    return f'{s // 60:02d}:{s % 60:02d}'
+
+
+def _waiting_text(lang, secs):
+    return f"{text('waiting', lang)} ({fmt_countdown(secs)})"
+
+
+def format_vnd_input(raw):
+    digits = ''.join(ch for ch in str(raw or '') if '0' <= ch <= '9').lstrip('0')[:9]
+    return f'{int(digits):,}' if digits else ''
 
 
 # --- Pure-Python ISO 18004 QR encoder (Byte mode, ECC Level H, Versions 1..14) ---
@@ -399,6 +406,8 @@ class DonateWindow:
         self.win.bind('<Escape>', lambda e: self.close())
         self.closed = False
         self.poll_job = None
+        self.countdown_job = None
+        self.wait_deadline = 0.0
         self.copy_job = None
         self.emote_job = None
         self._emote_frames = []
@@ -456,13 +465,19 @@ class DonateWindow:
 
         self.custom_box = RoundBox(self.win, colors['bg'], colors['panel'], colors['border'], self.px, CONTROL_RADIUS)
         self.custom_var = tk.StringVar(self.win, '')
+        self._fmt_custom_lock = False
+        self.custom_unit = tk.Label(self.custom_box, text=text('unit', lang), bg=colors['panel'], fg=colors['hint'],
+                                    font=(report.FONT, 9), bd=0, padx=0, pady=0, cursor='xterm')
+        self.custom_unit.pack(side='right', padx=(0, self.px(8) + 1))
         self.custom_entry = tk.Entry(self.custom_box, textvariable=self.custom_var, font=(report.FONT, 10),
                                      bg=colors['panel'], fg=colors['fg'], relief='flat', bd=0,
                                      highlightthickness=0, insertbackground=colors['fg'])
-        self.custom_entry.pack(fill='x', padx=self.px(8) + 1, pady=self.px(5) + 1)
+        self.custom_entry.pack(side='left', fill='x', expand=True, padx=(self.px(8) + 1, self.px(4)), pady=self.px(5) + 1)
+        self.custom_unit.bind('<Button-1>', lambda e: self.custom_entry.focus_set())
         self.custom_entry.bind('<FocusIn>', lambda e: self.custom_box.set_edge(colors['accent']), add='+')
         self.custom_entry.bind('<FocusOut>', lambda e: self.custom_box.set_edge(colors['border']), add='+')
-        self.custom_hint = self._attach_hint(self.custom_box, self.custom_entry, self.custom_var, text('custom_hint', lang))
+        self.custom_var.trace_add('write', self._on_custom_write)
+        self.custom_hint = self._attach_hint(self.custom_box, self.custom_entry, self.custom_var, text('custom_ph', lang))
         self._paint_chips()
 
         self.action_row = tk.Frame(self.win, bg=colors['bg'])
@@ -543,6 +558,33 @@ class DonateWindow:
         else:
             self.custom_box.pack_forget()
 
+    def _on_custom_write(self, *_args):
+        if self._fmt_custom_lock:
+            return
+        raw = self.custom_var.get()
+        formatted = format_vnd_input(raw)
+        if formatted == raw:
+            return
+        self._fmt_custom_lock = True
+        try:
+            try:
+                pos = self.custom_entry.index(tk.INSERT)
+            except tk.TclError:
+                pos = len(raw)
+            digits_before = sum(1 for ch in raw[:pos] if '0' <= ch <= '9')
+            self.custom_var.set(formatted)
+            nxt, seen = 0, 0
+            while nxt < len(formatted) and seen < digits_before:
+                if '0' <= formatted[nxt] <= '9':
+                    seen += 1
+                nxt += 1
+            try:
+                self.custom_entry.icursor(nxt)
+            except tk.TclError:
+                pass
+        finally:
+            self._fmt_custom_lock = False
+
     def _amount(self):
         if self.picked_amount != 0:
             return self.picked_amount
@@ -554,8 +596,7 @@ class DonateWindow:
 
     def generate(self):
         nick = report.clean_nickname(self.nick_var.get())
-        if nick:
-            report.save_nickname(nick)
+        report.save_nickname(nick)
         amt = self._amount()
         if amt is None:
             self.status_lbl.configure(text=text('custom_hint', self.lang), fg=self.c['bad'])
@@ -564,6 +605,8 @@ class DonateWindow:
         if not base:
             self.status_lbl.configure(text=text('offline', self.lang), fg=self.c['muted'])
             return
+        self._cancel_poll()
+        self._cancel_countdown()
         self.gen_btn.configure(state='disabled')
         self.status_lbl.configure(text=text('making', self.lang), fg=self.c['muted'])
         result = {}
@@ -605,10 +648,32 @@ class DonateWindow:
         self.action_row.columnconfigure(1, weight=1, uniform='act')
         self.memo_btn.grid(row=0, column=0, sticky='nsew', padx=(0, self.px(8)))
         self.gen_btn.grid(row=0, column=1, sticky='ew')
-        self.status_lbl.configure(text=text('waiting', self.lang), fg=self.c['muted'])
         self._cancel_poll()
+        self._cancel_countdown()
+        self.wait_deadline = time.monotonic() + WAIT_SECS
+        self.status_lbl.configure(text=_waiting_text(self.lang, WAIT_SECS), fg=self.c['muted'])
         self.poll_count = 0
+        self.countdown_job = self.win.after(1000, self._tick_countdown)
         self.poll_job = self.win.after(POLL_MS, self._poll, base, data['code'])
+
+    def _tick_countdown(self):
+        self.countdown_job = None
+        if self.closed or self.wait_deadline <= 0:
+            return
+        rem = max(0, math.ceil(self.wait_deadline - time.monotonic()))
+        self.status_lbl.configure(text=_waiting_text(self.lang, rem), fg=self.c['muted'])
+        if rem > 0:
+            self.countdown_job = self.win.after(1000, self._tick_countdown)
+        else:
+            self._cancel_poll()
+
+    def _cancel_countdown(self):
+        if self.countdown_job is not None:
+            try:
+                self.win.after_cancel(self.countdown_job)
+            except tk.TclError:
+                pass
+            self.countdown_job = None
 
     def _poll(self, base, code):
         self.poll_job = None
@@ -635,6 +700,7 @@ class DonateWindow:
             return
         d = result.get('data')
         if d and d.get('status') == 'paid':
+            self._cancel_countdown()
             self.status_lbl.configure(text=text('paid', self.lang, amt=_fmt_vnd(d.get('amount_vnd', 0))),
                                       fg=self.c.get('ok', self.c['accent']))
             return
@@ -679,7 +745,7 @@ class DonateWindow:
         self._emote_idx = 0
         self.emote_lbl.configure(image=frames[0])
         self.emote_box.place(relx=0.5, rely=0.5, anchor='center')
-        if len(frames) > 1 and _animations_enabled():
+        if len(frames) > 1:
             self.emote_job = self.win.after(QR_EMOTE_MS, self._tick_emote)
 
     def _tick_emote(self):
@@ -714,6 +780,7 @@ class DonateWindow:
             return
         self.closed = True
         self._cancel_poll()
+        self._cancel_countdown()
         self._stop_emote()
         if self.copy_job is not None:
             try:

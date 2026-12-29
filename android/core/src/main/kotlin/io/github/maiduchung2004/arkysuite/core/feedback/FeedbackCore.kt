@@ -79,6 +79,9 @@ object FeedbackCore {
     fun cleanNickname(s: String): String =
         cut(s.replace(Regex("[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]+"), "").replace(Regex("\\s+"), " ").trim(), NICKNAME_MAX)
 
+    fun cleanEmail(s: String): String =
+        cut(s.replace(Regex("[\\u0000-\\u001f\\u007f]+"), "").trim(), CONTACT_MAX)
+
     fun withoutFolders(s: String): String = s.replace(FOLDERS, "")
 
     fun fileErrorText(e: Throwable): String =

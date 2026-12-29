@@ -1,6 +1,5 @@
 package io.github.maiduchung2004.arkysuite
 
-import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,8 +16,12 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.Editable
 import android.text.InputFilter
 import android.text.InputType
+import android.text.TextWatcher
+import android.text.method.DigitsKeyListener
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -45,11 +48,28 @@ internal class DonateDialog(private val a: Activity) {
     private var pickedAmount = 50_000
     private var closed = false
     private var pollCount = 0
+    private var waitDeadlineMs = 0L
     private var activeIntent: DonateCore.DonateIntent? = null
     private var pollRunnable: Runnable? = null
+    private var countdownRunnable: Runnable? = null
     private var copyResetRunnable: Runnable? = null
     private var activeEmote: Any? = null
     private var lastEmote = 0
+
+    private fun fmtCountdown(secs: Int): String {
+        val s = secs.coerceAtLeast(0)
+        return String.format(Locale.US, "%02d:%02d", s / 60, s % 60)
+    }
+
+    private fun waitingText(secs: Int): String =
+        "${a.getString(R.string.donate_waiting)} (${fmtCountdown(secs)})"
+
+    private fun stopTimers() {
+        pollRunnable?.let(mainThread::removeCallbacks)
+        pollRunnable = null
+        countdownRunnable?.let(mainThread::removeCallbacks)
+        countdownRunnable = null
+    }
 
     private fun stopEmote() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -67,16 +87,21 @@ internal class DonateDialog(private val a: Activity) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val drawable = ImageDecoder.decodeDrawable(ImageDecoder.createSource(a.assets, path))
                 view.setImageDrawable(drawable)
+                lastEmote = pick
+                badge.visibility = View.VISIBLE
                 if (drawable is AnimatedImageDrawable) {
                     activeEmote = drawable
-                    if (ValueAnimator.areAnimatorsEnabled()) drawable.start()
+                    drawable.start()
+                    view.post {
+                        if (!closed && activeEmote === drawable) drawable.start()
+                    }
                 }
             } else {
                 val bmp = a.assets.open(path).use { BitmapFactory.decodeStream(it) } ?: return
                 view.setImageBitmap(bmp)
+                lastEmote = pick
+                badge.visibility = View.VISIBLE
             }
-            lastEmote = pick
-            badge.visibility = View.VISIBLE
         } catch (_: Exception) {
             badge.visibility = View.GONE
         }
@@ -168,6 +193,9 @@ internal class DonateDialog(private val a: Activity) {
         }
         col.addView(nickField, Ui.matchWrap(Ui.dp(a, 10f)))
 
+        val customWrap = FrameLayout(a).apply {
+            visibility = View.GONE
+        }
         val customField = EditText(a).apply {
             hint = a.getString(R.string.donate_custom_hint)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -176,11 +204,45 @@ internal class DonateDialog(private val a: Activity) {
             background = Ui.FieldBox(a, Ui.FIELD_INSET_DP)
             val hp = Ui.dp(a, 12f)
             val vp = Ui.dp(a, 8f + Ui.FIELD_INSET_DP)
-            setPadding(hp, vp, hp, vp)
+            setPaddingRelative(hp, vp, Ui.dp(a, 52f), vp)
             inputType = InputType.TYPE_CLASS_NUMBER
+            keyListener = DigitsKeyListener.getInstance("0123456789,")
             maxLines = 1
-            visibility = View.GONE
         }
+        var formattingCustom = false
+        customField.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                if (formattingCustom || s == null) return
+                val raw = s.toString()
+                val sel = customField.selectionStart.coerceIn(0, raw.length)
+                val digitsBefore = raw.substring(0, sel).count { it in '0'..'9' }
+                val digits = raw.filter { it in '0'..'9' }.trimStart('0').take(9)
+                val formatted = if (digits.isEmpty()) "" else digits.reversed().chunked(3).joinToString(",").reversed()
+                if (formatted == raw) return
+                formattingCustom = true
+                customField.setText(formatted)
+                var pos = 0
+                var seen = 0
+                while (pos < formatted.length && seen < digitsBefore) {
+                    if (formatted[pos] in '0'..'9') seen++
+                    pos++
+                }
+                customField.setSelection(pos.coerceIn(0, formatted.length))
+                formattingCustom = false
+            }
+        })
+        val customUnit = TextView(a).apply {
+            text = a.getString(R.string.donate_currency_unit)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            setTextColor(Ui.hintColor(a))
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPaddingRelative(0, 0, Ui.dp(a, 12f), 0)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        customWrap.addView(customField, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        customWrap.addView(customUnit, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
 
         val chipRow = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -224,7 +286,7 @@ internal class DonateDialog(private val a: Activity) {
         for ((amt, btn) in chips) {
             btn.setOnClickListener {
                 pickedAmount = amt
-                customField.visibility = if (amt == 0) View.VISIBLE else View.GONE
+                customWrap.visibility = if (amt == 0) View.VISIBLE else View.GONE
                 paintChips()
             }
             val lp = if (amt == 0) {
@@ -236,7 +298,7 @@ internal class DonateDialog(private val a: Activity) {
         }
         paintChips()
         col.addView(chipRow, Ui.matchWrap(Ui.dp(a, 4f)))
-        col.addView(customField, Ui.matchWrap(Ui.dp(a, 4f)))
+        col.addView(customWrap, Ui.matchWrap(Ui.dp(a, 4f)))
 
         val actionRow = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -286,21 +348,28 @@ internal class DonateDialog(private val a: Activity) {
         }
         val genBtn = Ui.button(a, a.getString(R.string.btn_generate_qr)) {
             val nick = FeedbackCore.cleanNickname(nickField.text.toString())
-            if (nick.isNotEmpty()) Prefs.setNickname(a, nick)
+            Prefs.setNickname(a, nick)
             val amt = if (pickedAmount == 0) {
-                customField.text.toString().trim().toIntOrNull()
+                customField.text.toString().replace(",", "").replace(".", "").trim().toIntOrNull()
                     ?.takeIf(DonateCore::validAmount)
             } else pickedAmount
             if (amt == null) {
                 statusTxt.text = a.getString(R.string.donate_invalid_amount)
+                statusTxt.setTextColor(Ui.color(a, R.color.err_red))
+                statusTxt.typeface = Typeface.DEFAULT
                 return@button
             }
             val base = FeedbackCore.base(BuildConfig.DEBUG)
             if (base == null) {
                 statusTxt.text = a.getString(R.string.donate_offline_fallback)
+                statusTxt.setTextColor(Ui.color(a, R.color.arky_muted))
+                statusTxt.typeface = Typeface.DEFAULT
                 return@button
             }
+            stopTimers()
             statusTxt.text = a.getString(R.string.donate_generating)
+            statusTxt.setTextColor(Ui.color(a, R.color.arky_muted))
+            statusTxt.typeface = Typeface.DEFAULT
             executor.execute {
                 val client = DonateClient(base, "Arkysuite-Android/${BuildConfig.VERSION_NAME}")
                 val intent = client.createIntent(nick, amt)
@@ -309,6 +378,8 @@ internal class DonateDialog(private val a: Activity) {
                     val payload = intent?.qrPayload
                     if (intent == null || payload == null) {
                         statusTxt.text = a.getString(R.string.donate_offline_fallback)
+                        statusTxt.setTextColor(Ui.color(a, R.color.arky_muted))
+                        statusTxt.typeface = Typeface.DEFAULT
                         return@post
                     }
                     activeIntent = intent
@@ -322,7 +393,10 @@ internal class DonateDialog(private val a: Activity) {
                     }
                     memoBtn.text = intent.transferNote
                     memoBtn.visibility = View.VISIBLE
-                    statusTxt.text = a.getString(R.string.donate_waiting)
+                    waitDeadlineMs = SystemClock.elapsedRealtime() + WAIT_SECS * 1000L
+                    statusTxt.text = waitingText(WAIT_SECS)
+                    statusTxt.setTextColor(Ui.color(a, R.color.arky_muted))
+                    statusTxt.typeface = Typeface.DEFAULT
                     startPolling(client, intent.code, statusTxt)
                 }
             }
@@ -356,8 +430,7 @@ internal class DonateDialog(private val a: Activity) {
         d.setOnDismissListener {
             closed = true
             stopEmote()
-            pollRunnable?.let(mainThread::removeCallbacks)
-            pollRunnable = null
+            stopTimers()
             copyResetRunnable?.let(mainThread::removeCallbacks)
             copyResetRunnable = null
         }
@@ -365,18 +438,36 @@ internal class DonateDialog(private val a: Activity) {
     }
 
     private fun startPolling(client: DonateClient, code: String, statusTxt: TextView) {
-        pollRunnable?.let(mainThread::removeCallbacks)
+        stopTimers()
         pollCount = 0
+        val countdown = object : Runnable {
+            override fun run() {
+                if (closed) return
+                val remMs = waitDeadlineMs - SystemClock.elapsedRealtime()
+                val remSecs = ((remMs + 999L) / 1000L).toInt().coerceAtLeast(0)
+                statusTxt.text = waitingText(remSecs)
+                if (remSecs > 0) {
+                    mainThread.postDelayed(this, 1000L)
+                } else {
+                    stopTimers()
+                }
+            }
+        }
+        countdownRunnable = countdown
+        mainThread.postDelayed(countdown, 1000L)
         val tick = object : Runnable {
             override fun run() {
-                if (closed || ++pollCount > 120) return
+                if (closed || ++pollCount > POLL_MAX || SystemClock.elapsedRealtime() >= waitDeadlineMs) return
                 executor.execute {
                     val st = client.pollIntent(code)
                     mainThread.post {
                         if (closed) return@post
                         if (st?.status == "paid") {
+                            stopTimers()
                             statusTxt.text = a.getString(R.string.donate_paid, fmtVnd(st.amountVnd))
-                        } else {
+                            statusTxt.setTextColor(Ui.color(a, R.color.ok_green))
+                            statusTxt.typeface = Ui.medium
+                        } else if (SystemClock.elapsedRealtime() < waitDeadlineMs) {
                             mainThread.postDelayed(this, 5000L)
                         }
                     }
@@ -389,6 +480,8 @@ internal class DonateDialog(private val a: Activity) {
 
     private companion object {
         const val QR_EMOTE_COUNT = 6
+        const val WAIT_SECS = 300
+        const val POLL_MAX = WAIT_SECS / 5
         val executor = Executors.newSingleThreadExecutor { r -> Thread(r, "arkysuite-donate").apply { isDaemon = true } }
     }
 }

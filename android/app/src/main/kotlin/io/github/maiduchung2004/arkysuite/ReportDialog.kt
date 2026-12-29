@@ -403,9 +403,10 @@ internal class ReportDialog(
             what.setText(st.what)
             idea.setText(st.idea)
             contact.setText(st.contact)
-            nickname.setText(st.nickname.ifEmpty { Prefs.nickname(a) })
+            nickname.setText(st.nickname)
             applyKind(st.kind)
         } ?: run {
+            contact.setText(Prefs.email(a))
             nickname.setText(Prefs.nickname(a))
             applyKind(kind)
         }
@@ -635,13 +636,15 @@ internal class ReportDialog(
         val bug = kind == Kind.BUG
         val withFile = bug && attach.isChecked
         val withPictures = withFile && pictures.isChecked
+        val cleanEmail = FeedbackCore.cleanEmail(contact.text.toString())
         val nick = FeedbackCore.cleanNickname(nickname.text.toString())
-        if (nick.isNotEmpty()) Prefs.setNickname(a, nick)
+        Prefs.setEmail(a, cleanEmail)
+        Prefs.setNickname(a, nick)
         val report = FeedbackCore.Report(
             kind = kind,
             summary = if (bug) summary.text.toString() else "",
             text = if (bug) what.text.toString() else ideaText,
-            contact = contact.text.toString(),
+            contact = cleanEmail,
             tool = FeedbackCore.toolName(Prefs.tool(a).key),
             version = BuildConfig.VERSION_NAME,
             details = "",

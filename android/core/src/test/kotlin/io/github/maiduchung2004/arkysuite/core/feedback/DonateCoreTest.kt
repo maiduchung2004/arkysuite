@@ -12,6 +12,8 @@ class DonateCoreTest {
     fun nicknameCleanupAndLimits() {
         assertEquals("Đại ca E7", FeedbackCore.cleanNickname("  Đại   ca\t\nE7  "))
         assertEquals(40, FeedbackCore.cleanNickname("a".repeat(60)).length)
+        assertEquals("me@example.com", FeedbackCore.cleanEmail("  me@example.com\t\n "))
+        assertEquals("", FeedbackCore.cleanEmail("   "))
         assertTrue(DonateCore.validAmount(50_000))
         assertTrue(!DonateCore.validAmount(500))
     }

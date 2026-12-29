@@ -59,11 +59,29 @@ class DonateTests(unittest.TestCase):
     def test_clean_and_persist_nickname(self):
         self.assertEqual(report.clean_nickname('  Đại   ca\t\nE7  '), 'Đại ca E7')
         self.assertEqual(len(report.clean_nickname('x' * 60)), 40)
+        self.assertEqual(donate.format_vnd_input('10000'), '10,000')
+        self.assertEqual(donate.format_vnd_input('1500000'), '1,500,000')
+        self.assertEqual(donate.format_vnd_input('00abc'), '')
+        self.assertEqual(donate.fmt_countdown(300), '05:00')
+        self.assertEqual(donate.fmt_countdown(5), '00:05')
+        self.assertEqual(donate.fmt_countdown(0), '00:00')
         with tempfile.TemporaryDirectory() as tmp:
             with mock.patch.dict(os.environ, {'LOCALAPPDATA': tmp}):
                 self.assertEqual(report.load_nickname(), '')
+                self.assertEqual(report.load_email(), '')
+                # Legacy settings.json fallback before profile.json exists
+                os.makedirs(os.path.join(tmp, 'Arkysuite'), exist_ok=True)
+                with open(os.path.join(tmp, 'Arkysuite', 'settings.json'), 'w', encoding='utf-8') as f:
+                    json.dump({'nickname': 'LegacyNick'}, f)
+                self.assertEqual(report.load_nickname(), 'LegacyNick')
                 report.save_nickname('  Tester  ')
                 self.assertEqual(report.load_nickname(), 'Tester')
+                report.save_nickname('   ')
+                self.assertEqual(report.load_nickname(), '')
+                report.save_email('  me@example.com \n ')
+                self.assertEqual(report.load_email(), 'me@example.com')
+                report.save_email('')
+                self.assertEqual(report.load_email(), '')
 
     def test_qr_matrix_dimensions_and_finders(self):
         payload = '00020101021238570010A00000072701270006970422011316901414888880208QRIBFTTA53037045405500005802VN62150811ARKY 7K2P9Q6304B7E1'
@@ -119,6 +137,10 @@ class DonateTests(unittest.TestCase):
 
                             dw.pick_amount(0)
                             self.assertEqual(dw.custom_box.winfo_manager(), 'pack')
+                            self.assertEqual(dw.custom_unit.cget('text'), 'VND' if lang == 'en' else 'VNĐ')
+                            dw.custom_var.set('10000')
+                            self.assertEqual(dw.custom_var.get(), '10,000')
+                            self.assertEqual(dw._amount(), 10000)
                             dw.pick_amount(100000)
                             self.assertEqual(dw.custom_box.winfo_manager(), '')
 
@@ -131,8 +153,16 @@ class DonateTests(unittest.TestCase):
                                 root.update()
                                 time.sleep(0.02)
                             self.assertIsNotNone(dw.intent)
+                            self.assertRegex(dw.status_lbl.cget('text'), r'\(0[45]:[0-5]\d\)$')
+                            self.assertIsNotNone(dw.countdown_job)
                             self.assertEqual(len(dw._emote_frames), 10)
                             self.assertEqual(dw.emote_box.winfo_manager(), 'place')
+                            self.assertIsNotNone(dw.emote_job)
+                            anim_deadline = time.monotonic() + 0.5
+                            while dw._emote_idx == 0 and time.monotonic() < anim_deadline:
+                                root.update()
+                                time.sleep(0.02)
+                            self.assertGreater(dw._emote_idx, 0)
                             self.assertEqual(dw.bank_lbl.winfo_manager(), 'pack')
                             self.assertIn('1690141488888', dw.bank_lbl.cget('text'))
                             self.assertEqual(dw.memo_btn.winfo_manager(), 'grid')
@@ -147,6 +177,18 @@ class DonateTests(unittest.TestCase):
                                 root.update()
                                 time.sleep(0.02)
                             self.assertEqual(dw.status_lbl.cget('fg'), colors['ok'])
+                            self.assertIsNone(dw.countdown_job)
+                            want_paid = ('Received 50.000đ! Thank you for supporting Arkysuite.'
+                                         if lang == 'en' else 'Đã nhận 50.000đ! Cảm ơn bạn đã ủng hộ Arkysuite.')
+                            self.assertEqual(dw.status_lbl.cget('text'), want_paid)
+                            self.assertEqual(report.load_nickname(), 'TestNick')
+                            dw.nick_var.set('')
+                            dw.generate()
+                            deadline = time.monotonic() + 5
+                            while dw.gen_btn.cget('state') != 'normal' and time.monotonic() < deadline:
+                                root.update()
+                                time.sleep(0.02)
+                            self.assertEqual(report.load_nickname(), '')
                         finally:
                             dw.close()
         finally:
