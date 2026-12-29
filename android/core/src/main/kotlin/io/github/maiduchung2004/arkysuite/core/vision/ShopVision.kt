@@ -14,6 +14,7 @@ interface ShopVision {
     fun findItem(img: Img, item: Item): List<ItemHit>
     fun buyAvailable(img: Img, buyY: Int): Boolean
     fun listPosition(img: Img): ListPos
+    fun coinYs(img: Img): List<Int> = emptyList()
     fun rowIcons(img: Img): Map<Int, Img>
     fun iconsChanged(old: Map<Int, Img>, new: Map<Int, Img>): Boolean
     fun rowStates(img: Img): Map<Int, Boolean>

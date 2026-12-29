@@ -95,6 +95,8 @@ class ShopBot(
         private var cover: Cover? = null
         private var since = 0L
         private var signature: ShortArray? = null
+        private var messageSince: Long? = null
+        private var messageFirstImg: Img? = null
         var lostSince: Long? = null
             private set
         var wasLost = false
@@ -113,6 +115,24 @@ class ShopBot(
 
         fun forgetCover() {
             cover = null
+            clearMessage()
+        }
+
+        fun clearMessage() {
+            messageSince = null
+            messageFirstImg = null
+        }
+
+        fun confirmMessage(img: Img): Boolean {
+            if (lostSince != null) return true
+            val t = now()
+            val first = messageSince
+            if (first == null) {
+                messageSince = t
+                messageFirstImg = img
+                return false
+            }
+            return img !== messageFirstImg && t - first >= CONNECTION_CONFIRM_MS
         }
 
         fun lostWith(message: Loss) {
@@ -147,6 +167,8 @@ class ShopBot(
             return isOver
         }
     }
+
+    private data class StableResult(val img: Img, val fresh: Int, val cached: Int)
 
     private enum class NumberError(val tag: String) { UNREAD("number_unread"), DIFFERS("number_differs") }
 
@@ -367,11 +389,12 @@ class ShopBot(
         val covered = vision.isShopCovered(img)
         looked(covered)
         val isMessage = covered && vision.isConnectionError(img)
-        if (isMessage) {
+        val confirmed = if (isMessage) away.confirmMessage(img) else { away.clearMessage(); false }
+        if (confirmed) {
             trace.screen("connection")
             answerConnectionMessage(away, img)
         }
-        return !away.isOver(away.coverOf(img, covered), isMessage)
+        return !away.isOver(away.coverOf(img, covered), confirmed)
     }
 
     private fun toDevice(bx: Double, by: Double): Pair<Float, Float> {
@@ -430,8 +453,6 @@ class ShopBot(
     }
 
     private fun wheel(notches: Int, durationMs: Long) {
-        sleep(plan.delayMs())
-        ready(vision::isShop)
         val lx = plan.listPoint.first.toDouble()
         val x = plan.scrollJitter(lx)
         val y0 = plan.scrollJitter(plan.listPoint.second.toDouble()).coerceIn(0.0, (vision.layout.baseH - 1).toDouble())
@@ -441,38 +462,53 @@ class ShopBot(
     }
 
     private fun drag(by0: Int, by1: Int) {
-        sleep(plan.delayMs())
-        ready(vision::isShop)
         val lx = plan.listPoint.first.toDouble()
         val (y0, y1) = TapPlan.shiftDragY(by0.toDouble(), by1.toDouble(), plan.scrollShift(), (vision.layout.baseH - 1).toDouble())
         swipe(plan.scrollJitter(lx), y0, y1, TapPlan.SWIPE_RETRY_MS)
     }
 
-    private fun waitStable(timeout: Long = LIST_WAIT, interval: Long = STABLE_POLL_MS): Img {
+    private fun waitStable(timeout: Long = LIST_WAIT, interval: Long = STABLE_POLL_MS, want: ListPos? = null): StableResult {
+        val started = now()
+        val deadline = started + timeout
+        var prevImg: Img? = null
+        var prevAt = started
         var prev: ShortArray? = null
         var calm = 0
+        var fresh = 0
+        var cached = 0
         var img = grab()
-        val deadline = now() + timeout
         while (now() < deadline) {
             if (haltNow()) throw StopRequested()
-            val small = vision.motionSignature(img)
-            if (prev != null && vision.motionDiff(small, prev) < ShopLayout.STILL_DIFF) {
-                calm++
-                if (calm >= 2) return img
+            val t = now()
+            val same = img === prevImg
+            val still: Boolean
+            if (same) {
+                cached++
+                still = t - prevAt >= STATIC_FRAME_MS
             } else {
-                calm = 0
+                fresh++
+                prevImg = img
+                prevAt = t
+                val small = vision.motionSignature(img)
+                calm = if (prev != null && vision.motionDiff(small, prev) < ShopLayout.STILL_DIFF) calm + 1 else 0
+                prev = small
+                still = calm >= 2
             }
-            prev = small
+            if (want != null && !same && !vision.isShop(img)) return StableResult(img, fresh, cached)
+            if (still && (want == null || vision.listPosition(img) == want || t - started >= SCROLL_BOUNCE_WAIT)) {
+                return StableResult(img, fresh, cached)
+            }
             nap(interval)
             img = grab()
         }
         trace { "the list still moves after $timeout ms" }
-        return img
+        return StableResult(img, fresh, cached)
     }
 
     private fun waitSettled(point: Pair<Int, Int>, timeout: Long = SETTLE_WAIT, interval: Long = SETTLE_POLL_MS,
                             firstFrame: Img? = null, notBefore: Long = 0): Img? {
         var prev: Img? = null
+        var prevAt = now()
         var first = firstFrame
         var calm = 0
         val deadline = now() + timeout
@@ -480,13 +516,16 @@ class ShopBot(
             val at = now()
             val cur = first ?: grab()
             first = null
-            if (prev != null && vision.settleDiff(prev, cur, point) < ShopLayout.SETTLE_CALM) {
-                calm++
-                if (calm >= 2 && at >= notBefore) return cur
+            val still: Boolean
+            if (cur === prev) {
+                still = at - prevAt >= STATIC_FRAME_MS
             } else {
-                calm = 0
+                calm = if (prev != null && vision.settleDiff(prev, cur, point) < ShopLayout.SETTLE_CALM) calm + 1 else 0
+                prev = cur
+                prevAt = at
+                still = calm >= 2
             }
-            prev = cur
+            if (still && at >= notBefore) return cur
             nap(interval)
         }
         trace { "the button at $point still moves after $timeout ms" }
@@ -883,15 +922,33 @@ class ShopBot(
         val notches = if (toTop) MAX_NOTCHES else -MAX_NOTCHES
         var img = start ?: run {
             listEnd = null
-            waitStable()
+            waitStable().img
         }
         var swiped = false
+        var settled: StableResult? = null
         var settleMs = 0L
         for (attempt in 0 until SCROLL_TRIES) {
             if (haltNow()) throw StopRequested()
             val seen = vision.listPosition(img)
-            if (swiped) trace { "list at the ${seen.name.lowercase()} $settleMs ms after the swipe to the ${want.name.lowercase()}" }
+            if (swiped) {
+                val s = settled
+                trace {
+                    val base = "list at the ${seen.name.lowercase()} $settleMs ms after the swipe to the ${want.name.lowercase()}"
+                    if (seen == want) base
+                    else "$base (fresh=${s?.fresh ?: 0}, cached=${s?.cached ?: 0}, coins=[${vision.coinYs(img).joinToString(",")}])"
+                }
+            }
             if (seen == want && (swiped || listEnd == want)) {
+                if (onArrive != null) img = onArrive(img)
+                if (vision.listPosition(img) == want) return img
+                listEnd = null
+                swiped = false
+                continue
+            }
+            sleep(plan.delayMs())
+            val beforeSwipe = ready(vision::isShop)
+            if (swiped && vision.listPosition(beforeSwipe) == want) {
+                img = beforeSwipe
                 if (onArrive != null) img = onArrive(img)
                 if (vision.listPosition(img) == want) return img
                 listEnd = null
@@ -904,7 +961,9 @@ class ShopBot(
             listEnd = want
             swiped = true
             val settleStart = now()
-            img = waitStable()
+            val res = waitStable(want = want)
+            settled = res
+            img = res.img
             settleMs = now() - settleStart
         }
         val path = save(img, "scroll_${want.name.lowercase()}_failed")
@@ -1236,10 +1295,13 @@ class ShopBot(
         const val UNKNOWN_WAIT = 60_000L
         const val CONNECTION_WAIT = 60_000L
         const val CONNECTION_TAP_EVERY = 5_000L
+        const val CONNECTION_CONFIRM_MS = 150L
         const val SERVER_TIMEOUT = COVERED_WAIT
         const val CONFIRM_AFTER_SEEN = 300L
         const val OPEN_SHOP_WAIT = 10_000L
         const val LIST_WAIT = 4_000L
+        const val STATIC_FRAME_MS = 300L
+        const val SCROLL_BOUNCE_WAIT = 1_250L
         const val READ_WAIT = 4_000L
         const val READ_WAIT_AGAIN = 1_000L
         const val NUMBER_ERROR = "number-error"

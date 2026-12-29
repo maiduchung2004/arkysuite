@@ -289,6 +289,10 @@ def reconnect_cases():
         r = Run(moved, ignored={'Buy': 99}, on_tap=after_first('Buy', [(0.5, screen), (10.0, 'shop')]))
         out.append((f'Buy: "{screen}" rồi có lại nhưng dòng cũ đã dời chỗ -> không bấm lại, {"quét lại" if screen == "lost" else "dừng"}',
                     r.outcome.startswith(outcome) and len(r.game.times('Buy')) == 1, str(r)))
+
+    r = Run(refresh, 'old', on_tap=after_first('Refresh', [(0.0, 'lost'), (0.08, 'popup_refresh')]))
+    out.append(('Refresh: nháy connection dưới 150ms khi popup mở -> bỏ qua, không bấm connection',
+                r.outcome == 'ok' and r.game.times('message') == [] and counted(r, 'Refresh'), str(r)))
     return out
 
 

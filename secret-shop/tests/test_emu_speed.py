@@ -445,6 +445,58 @@ def slow_capture_settle():
     return ok, f'wait_stable={stable_grabs} grabs, wait_settled={settle_grabs} grabs in {elapsed:.2f}s'
 
 
+def adb_scroll_bounce_wait():
+    class FakeClock:
+        def __init__(self):
+            self.t = 100.0
+        def time(self):
+            return self.t
+
+    def run_case(bounce_after):
+        clk = FakeClock()
+        win = FakeAdbWindow(delay=0.0)
+        win.pos = 'top'
+        win.frames['middle'] = win.frames['top']
+        swipes = []
+        bounce_at = [None]
+
+        orig_capture = win.capture
+        def fake_capture():
+            if bounce_at[0] is not None and clk.t >= bounce_at[0]:
+                win.pos = 'bottom'
+            return orig_capture()
+        win.capture = fake_capture
+
+        def fake_wheel(x, y, notches):
+            swipes.append(notches)
+            win.pos = 'middle'
+            bounce_at[0] = clk.t + bounce_after if bounce_after is not None else None
+        def fake_drag(x, y0, y1):
+            swipes.append(('drag', y0, y1))
+            win.pos = 'middle'
+            bounce_at[0] = clk.t + bounce_after if bounce_after is not None else None
+        win.wheel, win.drag = fake_wheel, fake_drag
+
+        bot = make_bot(win)
+        bot.sleep = lambda secs: setattr(clk, 't', clk.t + secs)
+        bot.nap = lambda secs: setattr(clk, 't', clk.t + secs)
+        bot.vision.list_position = lambda im: win.pos
+        from unittest.mock import patch
+        with patch.object(shop.time, 'time', clk.time):
+            try:
+                bot.scroll_list(False, img=win.frames['top'])
+                err = None
+            except shop.BotError as e:
+                err = str(e)
+        return len(swipes), err
+
+    ok_swipes, ok_err = run_case(0.6)
+    fail_swipes, fail_err = run_case(None)
+    ok = (ok_swipes == 1 and ok_err is None
+          and fail_swipes == shop.SCROLL_TRIES and fail_err is not None)
+    return ok, f'bounce=0.6s: {ok_swipes} swipes err={ok_err} | stuck: {fail_swipes} swipes err={fail_err}'
+
+
 def main():
     return report([
         check('giả lập: chưa phải chờ chuột -> bấm luôn, không chụp (Steam vẫn chụp); đã chờ chuột -> chụp, kiểm tra '
@@ -472,6 +524,7 @@ def main():
         check('món đã mua trong vòng: bỏ chờ SOLD_RECHECK khi thấy xám ở nửa kia', bought_in_round_skips_recheck),
         check('quét thử trên giả lập: vuốt lên một lần, xuống một lần, đủ ảnh hai nửa', scan_once_swipes),
         check('giả lập chụp chậm: wait_stable và wait_settled kết thúc theo thời gian đứng yên thực tế', slow_capture_settle),
+        check('giả lập: chờ bật hồi đàn hồi tới SCROLL_BOUNCE_WAIT (1.25s) mới vuốt lại', adb_scroll_bounce_wait),
     ])
 
 

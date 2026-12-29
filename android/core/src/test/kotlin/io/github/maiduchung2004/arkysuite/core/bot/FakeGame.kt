@@ -83,6 +83,8 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     val logs = mutableListOf<LogEvent>()
     var grabs = 0
     var frameNull = false
+    var reuseFrameUntil: Long = 0L
+    private var lastGrabbedImg: Img? = null
     var onRowIcons: (Img) -> Unit = {}
 
     val geometry = Geometry(ShopLayout.PC_W, ShopLayout.PC_H, 1.0, IntRect(0, 0, ShopLayout.PC_W, ShopLayout.PC_H), FrameMode.FULL_16_9)
@@ -123,6 +125,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
             runDue()
             if (moving) version++
             if (frameNull) return null
+            if (clock.t < reuseFrameUntil) lastGrabbedImg?.let { return it }
             val img = Img(1, 1, 1, ByteArray(1))
             val b = popup as? Popup.Buy
             val score = if (b != null) popupScores.removeFirstOrNull()
@@ -135,6 +138,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
             }
             snaps[img] = Snap(pos, vis, visible().associate { (i, y) -> (y - 51) to rows[i].icon }, popup, shownGold,
                 shownStone, connErr, covered, notShop, score, b?.let { popupItemOverride ?: it.item }, version, topBarCovered)
+            lastGrabbedImg = img
             return img
         }
 
@@ -277,6 +281,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun buyAvailable(img: Img, buyY: Int): Boolean =
             snap(img).rows.firstOrNull { abs(it.first - buyY) <= 8 }?.let { !it.third } ?: false
         override fun listPosition(img: Img): ListPos = snap(img).pos
+        override fun coinYs(img: Img): List<Int> = snap(img).rows.map { it.first - 51 }.sorted()
         override fun rowIcons(img: Img): Map<Int, Img> {
             onRowIcons(img)
             return snap(img).icons.mapValues { Img(1, 1, 1, byteArrayOf(it.value.toByte())) }

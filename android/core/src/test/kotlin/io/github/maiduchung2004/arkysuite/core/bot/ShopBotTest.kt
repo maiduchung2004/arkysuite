@@ -869,4 +869,149 @@ class ShopBotTest {
         assertEquals(m, 0, g.tapperCalls)
         assertEquals(null, bot.stats.status)
     }
+
+    @Test fun cachedDuplicateFramesDoNotSettleScrollEarly() {
+        val g = FakeGame(listOf(null, null, null, null, null, MYSTIC))
+        var downSwipes = 0
+        g.onDrag = { toTop ->
+            if (!toTop && ++downSwipes == 1) {
+                g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.MIDDLE
+                g.reuseFrameUntil = g.clock.t + 150L
+                g.after(250L) { g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.BOTTOM }
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, reason)
+        assertEquals(m, 1, g.taps.takeWhile { it.name != "refresh" }.count { it.name == "swipe_bottom" })
+        assertEquals(m, 1, bot.stats.bought[MYSTIC])
+    }
+
+    @Test fun staticCachedFramesExitWaitStableAtStaticFrameLimit() {
+        val g = FakeGame(listOf(null, null, null, null, null, null))
+        var start = 0L
+        g.onDrag = { toTop ->
+            if (toTop) {
+                start = g.clock.t
+                g.reuseFrameUntil = Long.MAX_VALUE
+            } else {
+                g.reuseFrameUntil = 0L
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, reason)
+        val line = traces(g).first { it.startsWith("list at the top ") }
+        val ms = line.removePrefix("list at the top ").substringBefore(" ms").toLong()
+        assertTrue("$m $line start=$start", ms >= ShopBot.STATIC_FRAME_MS && ms < 1_000L)
+    }
+
+    @Test fun slowElasticBounceBackSucceedsWithoutRetrySwipe() {
+        val g = FakeGame(listOf(null, null, null, null, null, MYSTIC))
+        var downSwipes = 0
+        g.onDrag = { toTop ->
+            if (!toTop && ++downSwipes == 1) {
+                g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.MIDDLE
+                g.after(850L) { g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.BOTTOM }
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, reason)
+        assertEquals(m, 1, g.taps.takeWhile { it.name != "refresh" }.count { it.name == "swipe_bottom" })
+        assertEquals(m, 1, bot.stats.bought[MYSTIC])
+    }
+
+    @Test fun stuckMiddleScrollRetriesAndLogsDiagnostics() {
+        val g = FakeGame(listOf(null, null, null, null, null, null))
+        g.onDrag = { toTop ->
+            if (!toTop) g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.MIDDLE
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.SCROLL_BOTTOM, reason)
+        assertEquals(m, ShopBot.SCROLL_TRIES, g.count("swipe_bottom"))
+        val diagLine = traces(g).first { it.startsWith("list at the middle ") && it.contains("after the swipe to the bottom") }
+        assertTrue(diagLine, diagLine.contains("fresh=") && diagLine.contains("cached=") && diagLine.contains("coins=["))
+    }
+
+    @Test fun coveredShopExitsBounceWaitEarly() {
+        val g = FakeGame(listOf(null, null, null, null, null, null))
+        var coverSetAt = 0L
+        g.onDrag = { toTop ->
+            if (!toTop) {
+                g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.MIDDLE
+                g.after(150L) {
+                    coverSetAt = g.clock.t
+                    g.covered = true
+                }
+                g.after(400L) {
+                    g.covered = false
+                    g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.BOTTOM
+                }
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, reason)
+        assertTrue("$m coverSetAt=$coverSetAt", coverSetAt > 0)
+        val firstLine = traces(g).first { it.startsWith("list at the ") && it.contains("after the swipe to the bottom") }
+        val ms = firstLine.substringAfter("list at the ").substringAfter(" ").substringBefore(" ms").toLong()
+        assertTrue("$m $firstLine", ms < ShopBot.SCROLL_BOUNCE_WAIT)
+    }
+
+    @Test fun retryPreCheckSkipsSwipeWhenListAlreadyAtTarget() {
+        val g = FakeGame(listOf(null, null, null, null, null, MYSTIC))
+        var downSwipes = 0
+        g.onDrag = { toTop ->
+            if (!toTop && ++downSwipes == 1) {
+                g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.MIDDLE
+                g.after(ShopBot.SCROLL_BOUNCE_WAIT + 50L) {
+                    g.pos = io.github.maiduchung2004.arkysuite.core.vision.ListPos.BOTTOM
+                }
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, reason)
+        assertEquals(m, 1, g.taps.takeWhile { it.name != "refresh" }.count { it.name == "swipe_bottom" })
+        assertEquals(m, 1, bot.stats.bought[MYSTIC])
+    }
+
+    @Test fun waitSettledDoesNotPassEarlyOnCachedDuplicateFrames() {
+        val g = FakeGame(listOf(null, null, null, null, null, null))
+        var popupAt = 0L
+        var confirmAt = 0L
+        g.onTap = { rec ->
+            if (rec.name == "refresh") {
+                popupAt = g.clock.t
+                g.reuseFrameUntil = g.clock.t + 1_000L
+            } else if (rec.name == "refresh_confirm") {
+                confirmAt = g.clock.t
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, reason)
+        assertTrue("$m popupAt=$popupAt confirmAt=$confirmAt", confirmAt - popupAt >= ShopBot.STATIC_FRAME_MS)
+    }
+
+    @Test fun transientConnectionFlashDuringRefreshFadeInIsIgnored() {
+        val g = FakeGame(listOf(null, null, null, null, null, null))
+        g.onTap = { rec ->
+            if (rec.name == "refresh") {
+                g.connErr = true
+                g.after(80L) {
+                    g.connErr = false
+                    g.popup = FakeGame.Popup.Refresh
+                }
+            }
+        }
+        val (bot, reason) = runBot(g, Limits(maxRefreshes = 1))
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, reason)
+        assertEquals(m, 0, g.count("connection"))
+        assertTrue(m, traces(g).none { it.startsWith("screen connection") })
+        assertTrue(m, traces(g).none { it.contains("CONNECTION_TAP held back") })
+    }
 }

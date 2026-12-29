@@ -124,6 +124,8 @@ class RealShopVision(
         return ListPos.MIDDLE
     }
 
+    override fun coinYs(img: Img): List<Int> = coins(img).map { it.y }.sorted()
+
     override fun rowIcons(img: Img): Map<Int, Img> {
         val out = LinkedHashMap<Int, Img>()
         for (m in coins(img)) {

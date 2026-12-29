@@ -70,11 +70,13 @@ STILL_WAIT = 30.0
 UNKNOWN_WAIT = 60.0
 CONNECTION_WAIT = 60.0
 CONNECTION_TAP_EVERY = 5.0
+CONNECTION_CONFIRM_WAIT = 0.15
 SERVER_TIMEOUT = COVERED_WAIT
 CONFIRM_AFTER_SEEN = 0.3
 OPEN_SHOP_WAIT = 10.0
 SETTLE_WAIT = 1.5
 LIST_WAIT = 4.0
+SCROLL_BOUNCE_WAIT = 1.25
 READ_WAIT = 4.0
 READ_WAIT_AGAIN = 1.0
 BANNER_WAIT = 8.0
@@ -471,10 +473,20 @@ class Away:
         self.kind = None
         self.since = None
         self.last = None
+        self.message_since = None
         lost_since, self.lost_since = self.lost_since, None
         if lost_since is not None:
             self.started += time.time() - max(self.started, lost_since)
         return lost_since is not None
+
+    def confirm_message(self):
+        if self.lost_since is not None:
+            return True
+        now = time.time()
+        if self.message_since is None:
+            self.message_since = now
+            return False
+        return now - self.message_since >= CONNECTION_CONFIRM_WAIT
 
     def is_over(self, kind):
         now = time.time()
@@ -915,17 +927,19 @@ class ShopBot(RunLog):
         self.trace(f'tap {button} ({bx:.0f}, {by:.0f}){nth} picture={age * 1000:.0f} ms: sent')
         return True
 
-    def wheel(self, bx, by, notches):
-        self._sleep_delay()
-        self.ready(self.vision.is_shop)
+    def wheel(self, bx, by, notches, ready=True):
+        if ready:
+            self._sleep_delay()
+            self.ready(self.vision.is_shop)
         if self.tap_offset:
             dx, dy = tap_random.scroll_shift(True)
             bx, by = bx + dx, max(0.0, min(BASE_H - 1.0, by + dy))
         self.win.wheel(bx, by, notches)
 
-    def drag(self, bx, by0, by1):
-        self._sleep_delay()
-        self.ready(self.vision.is_shop)
+    def drag(self, bx, by0, by1, ready=True):
+        if ready:
+            self._sleep_delay()
+            self.ready(self.vision.is_shop)
         if self.tap_offset:
             dx, dy = tap_random.scroll_shift(True)
             bx = bx + dx
@@ -937,7 +951,7 @@ class ShopBot(RunLog):
         gray = cv2.cvtColor(img[y0:y1], cv2.COLOR_BGR2GRAY)
         return np.hstack([gray[:, x0:x1] for x0, x1 in MOTION_COLUMNS]).astype(np.int16)
 
-    def wait_stable(self, timeout=LIST_WAIT, interval=0.05):
+    def wait_stable(self, timeout=LIST_WAIT, interval=0.05, want=None):
         prev = None
         prev_at = time.time()
         still_since = None
@@ -947,6 +961,8 @@ class ShopBot(RunLog):
         started = time.time()
         deadline = started + timeout
         while time.time() < deadline:
+            if want is not None and not self.vision.is_shop(img):
+                return img
             small = self._small(img)
             if prev is not None and np.abs(small - prev).mean() < STILL_DIFF:
                 if calm == 0:
@@ -954,9 +970,10 @@ class ShopBot(RunLog):
                 calm += 1
                 if calm >= 2 or (getattr(self, 'adb', False) and getattr(self, '_grab_secs', 0.0) >= interval
                                  and still_since is not None and at - still_since >= 2 * interval):
-                    if time.time() - started > LONG_WAIT:
-                        self.trace(f'list still after {time.time() - started:.1f} s')
-                    return img
+                    if want is None or self.vision.list_position(img) == want or time.time() - started >= SCROLL_BOUNCE_WAIT:
+                        if time.time() - started > LONG_WAIT:
+                            self.trace(f'list still after {time.time() - started:.1f} s')
+                        return img
             else:
                 calm = 0
                 still_since = None
@@ -1271,8 +1288,13 @@ class ShopBot(RunLog):
         covered = self.vision.is_shop_covered(img)
         self.looked(covered)
         lost = covered and self.vision.is_connection_error(img)
-        self.screen_is('connection_lost' if lost else 'covered' if covered else 'unknown')
         if lost:
+            confirmed = away.confirm_message()
+        else:
+            away.message_since = None
+            confirmed = False
+        self.screen_is('connection_lost' if confirmed else 'covered' if covered else 'unknown')
+        if confirmed:
             self.answer_connection_message(away, img)
         if covered:
             kind = 'covered'
@@ -1567,17 +1589,39 @@ class ShopBot(RunLog):
                 img = nxt
                 continue
             if self.adb or attempt:
-                self.trace(f'swipe to the {want} try {attempt + 1}/{SCROLL_TRIES} (list looked: {seen})')
+                extra = ''
+                if self.adb and swiped and seen != want:
+                    coins_fn = getattr(self.vision, '_coins', None)
+                    if coins_fn is not None:
+                        try:
+                            ys = sorted(int(c[1]) for c in coins_fn(img))
+                            extra = f' coins={ys}'
+                        except Exception:
+                            pass
+                self.trace(f'swipe to the {want} try {attempt + 1}/{SCROLL_TRIES} (list looked: {seen}{extra})')
+            ready_now = True
+            if self.adb and swiped:
+                self._sleep_delay()
+                fresh = self.ready(self.vision.is_shop)
+                if self.vision.list_position(fresh) == want:
+                    img = fresh
+                    if on_arrive:
+                        img = on_arrive(img)
+                    if self.stopping or self.vision.list_position(img) == want:
+                        return img
+                    self._list_end, swiped = None, False
+                    continue
+                ready_now = False
             before_scroll = img
             if attempt < 4:
-                self.wheel(*LIST_POINT, notches)
+                self.wheel(*LIST_POINT, notches, ready=ready_now)
             else:
-                self.drag(LIST_POINT[0], *((149, 477) if to_top else (477, 149)))
+                self.drag(LIST_POINT[0], *((149, 477) if to_top else (477, 149)), ready=ready_now)
             if self.adb:
                 self._list_end, swiped = want, True
             else:
                 self.sleep(SCROLL_SETTLE)
-            img = self.wait_stable()
+            img = self.wait_stable(want=want if self.adb else None)
             if is_picture_frozen(self.win, before_scroll, img)[0]:
                 if scroll_recovered:
                     raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
