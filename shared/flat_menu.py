@@ -1,5 +1,4 @@
 import ctypes
-import math
 import os
 import tkinter as tk
 from ctypes import wintypes
@@ -199,7 +198,6 @@ class FlatMenu(tk.Menu):
         _watch(pop, self.master.winfo_toplevel(), pop.sub_win)
 
     def _build_popup(self, x, y, parent_win, area=None, above=False, width=None):
-        from rounded import rounded_image
         owner = self.master.winfo_toplevel()
         bg = str(self.cget('bg') or '#1e1b4b')
         fg = str(self.cget('fg') or '#ffffff')
@@ -212,8 +210,12 @@ class FlatMenu(tk.Menu):
         pop = tk.Toplevel(parent_win or owner)
         pop.overrideredirect(True)
         pop.attributes('-topmost', True)
-        pop.configure(bg=border)
-        box = tk.Frame(pop, bg=bg, bd=0, highlightthickness=1, highlightbackground=border, highlightcolor=border)
+        pop.configure(bg=bg)
+        scale = pop.winfo_fpixels('1i') / 96.0
+        px = lambda n: max(1, round(n * scale))
+        cap = px(RADIUS['control'])
+        box = tk.Frame(pop, bg=bg, bd=0, padx=0, pady=cap, highlightthickness=1,
+                       highlightbackground=border, highlightcolor=border)
         box.pack(fill='both', expand=True)
 
         has_mark = any(k in ('checkbutton', 'radiobutton') for k, _ in self._items)
@@ -238,49 +240,43 @@ class FlatMenu(tk.Menu):
             _close_active()
 
         font = ('Segoe UI', 9)
-        radius = max(1, round(RADIUS['control'] * pop.winfo_fpixels('1i') / 96))
-        # The words have square backgrounds: closer to the row's edge than this they cover its round corners.
-        inset = max(2, math.ceil(radius * 0.293 - 0.5))
-        pad = max(0, 4 - inset)
         rows = []
         for idx, (kind, opts) in enumerate(self._items):
             if kind == 'separator':
-                tk.Frame(box, height=1, bg=sep_color).pack(fill='x', padx=8, pady=4)
+                tk.Frame(box, height=1, bg=sep_color).pack(fill='x', padx=0, pady=px(4))
                 continue
             disabled = opts.get('state') == 'disabled'
             text_fg = dis_fg if disabled else fg
             row = tk.Frame(box, bg=bg, cursor='' if disabled else 'hand2')
-            row.pack(fill='x', padx=3, pady=1)
-            back = tk.Label(row, bg=bg, bd=0)
-            back.place(relwidth=1, relheight=1)
-            widgets = [row, back]
+            row.pack(fill='x', padx=0, pady=0)
+            widgets = [row]
 
             if has_mark:
                 mark_txt = ('\u2713' if kind == 'checkbutton' else '\u2022') if self._item_active(kind, opts) else ''
                 mark = tk.Label(row, text=mark_txt, width=2, anchor='center', bg=bg, fg=text_fg, font=font, bd=0)
-                mark.pack(side='left', padx=(max(4, inset), 0), pady=inset)
+                mark.pack(side='left', padx=(px(6), 0), pady=px(4))
                 widgets.append(mark)
 
-            lbl = tk.Label(row, text=opts.get('label', ''), anchor='w', bg=bg, fg=text_fg, font=font, bd=0,
-                           padx=max(0, (6 if has_mark else 10) - inset), pady=pad)
-            lbl.pack(side='left', fill='x', expand=True, padx=inset, pady=inset)
+            lbl = tk.Label(row, text=opts.get('label', ''), anchor='w', bg=bg, fg=text_fg, font=font, bd=0)
+            lbl.pack(side='left', fill='x', expand=True,
+                     padx=(px(4) if has_mark else px(10), px(6) if has_sub else px(10)), pady=px(4))
             widgets.append(lbl)
 
             if has_sub:
                 arr = tk.Label(row, text='\u25b8' if kind == 'cascade' else '', width=2, anchor='center',
                                bg=bg, fg=text_fg, font=font, bd=0)
-                arr.pack(side='right', padx=(4, inset), pady=inset)
+                arr.pack(side='right', padx=(0, px(6)), pady=px(4))
                 widgets.append(arr)
 
             rows.append((row, widgets, disabled))
 
-            def paint(active, r=row, b=back, words=widgets[2:], dis=disabled):
+            def paint(active, r=row, words=widgets[1:], dis=disabled):
                 if dis:
                     return
-                b.face = rounded_image(pop, r.winfo_width(), r.winfo_height(), radius, bg, hover) if active else ''
-                b.configure(image=b.face)
+                col = hover if active else bg
+                r.configure(bg=col)
                 for w in words:
-                    w.configure(bg=hover if active else bg, fg=hover_fg if active else fg)
+                    w.configure(bg=col, fg=hover_fg if active else fg)
 
             def set_active(r=row, p=paint):
                 if active_row[0] is r:
@@ -296,13 +292,14 @@ class FlatMenu(tk.Menu):
                     return
                 close_sub()
                 if isinstance(sub, FlatMenu):
-                    sx = pop.winfo_rootx() + pop.winfo_width() - 1
-                    sy = r.winfo_rooty() - 1
+                    sx = pop.winfo_rootx() + pop.winfo_width() + px(2)
+                    sy = r.winfo_rooty() - cap
                     left, top, right, bottom = here = work_area(r.winfo_rootx(), r.winfo_rooty(), pop)
                     sw = sub._build_popup(sx, sy, parent_win=pop, area=here)
-                    if sx + sw.winfo_reqwidth() > right - EDGE:
-                        nx = max(left + EDGE, pop.winfo_rootx() - sw.winfo_reqwidth() + 1)
-                        sw.geometry(f'+{nx}+{clamp(sy, sw.winfo_reqheight(), top, bottom)}')
+                    sw_w, sw_h = sw.winfo_reqwidth(), sw.winfo_reqheight()
+                    if sx + sw_w > right - EDGE:
+                        nx = max(left + EDGE, pop.winfo_rootx() - sw_w - px(2))
+                        sw.geometry(f'{sw_w}x{sw_h}+{nx}+{clamp(sy, sw_h, top, bottom)}')
                     sub_win[0] = sw
                     sub_owner[0] = r
 
@@ -349,20 +346,14 @@ class FlatMenu(tk.Menu):
                 w.bind('<Button-1>', on_click)
 
         pop.update_idletasks()
-        if round_popup(pop.winfo_id(), border, small=bool(width)):
-            if width:
-                box.configure(highlightthickness=0)
-                pop.update_idletasks()
-            else:
-                box.configure(highlightbackground=bg, highlightcolor=bg)
+        if round_popup(pop.winfo_id(), border, small=True):
+            box.configure(highlightthickness=0)
+            pop.update_idletasks()
         left, top, right, bottom = area or work_area(x, y, pop)
+        popup_w = int(width) if (width and width > 0) else pop.winfo_reqwidth()
         popup_h = pop.winfo_reqheight()
         py = y - popup_h if above else y
-        if width and width > 0:
-            popup_w = int(width)
-            pop.geometry(f'{popup_w}x{popup_h}+{clamp(x, popup_w, left, right)}+{clamp(py, popup_h, top, bottom)}')
-        else:
-            pop.geometry(f'+{clamp(x, pop.winfo_reqwidth(), left, right)}+{clamp(py, popup_h, top, bottom)}')
+        pop.geometry(f'{popup_w}x{popup_h}+{clamp(x, popup_w, left, right)}+{clamp(py, popup_h, top, bottom)}')
 
         if parent_win is None:
             def on_focus_out(_e):

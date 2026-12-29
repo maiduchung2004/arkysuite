@@ -1845,7 +1845,10 @@ class CustomDropdownTest(unittest.TestCase):
         with mock.patch.object(self.flat_menu, '_watch'):
             self.ui_style._open_dropdown(self.box)
             pop = self.flat_menu._ACTIVE
+            pop.update()
+            pop.focus_force()
             pop.event_generate('<Down>')
+            pop.update()
             pop.event_generate('<Escape>')
             self.root.update()
         self.assertEqual(self.box.current(), 0)
