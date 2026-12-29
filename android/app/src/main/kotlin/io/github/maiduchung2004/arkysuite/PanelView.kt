@@ -360,14 +360,15 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactRef.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         compactRef.typeface = Typeface.DEFAULT_BOLD
         compactRef.maxLines = 1
-        compactRef.setPadding(0, 0, dp(6f), 0)
+        compactRef.isSingleLine = true
+        compactRef.setPadding(0, 0, dp(8f), 0)
         compactSky.setTextColor(color(R.color.panel_text))
         compactSky.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
         compactSky.typeface = Typeface.DEFAULT_BOLD
         compactSky.maxLines = 1
+        compactSky.isSingleLine = true
         topRow.addView(compactDot)
         topRow.addView(compactRef)
-        topRow.addView(View(ctx), LinearLayout.LayoutParams(dp(6f), 1, 1f))
         topRow.addView(smallIcon(GameIcon.SKYSTONE.res(ctx, COMPACT_ICON_DP)))
         topRow.addView(compactSky)
 
@@ -378,13 +379,19 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         compactBotRow = botRow
         compactCov.setTextColor(color(R.color.panel_text_dim))
         compactCov.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        compactCov.maxLines = 1
+        compactCov.isSingleLine = true
         compactCov.setPadding(0, 0, dp(7f), 0)
         compactMys.setTextColor(color(R.color.panel_text_dim))
         compactMys.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        compactMys.maxLines = 1
+        compactMys.isSingleLine = true
         compactMys.setPadding(0, 0, dp(7f), 0)
         compactFpIcon = smallIcon(GameIcon.FRIENDSHIP.res(ctx, COMPACT_ICON_DP))
         compactFp.setTextColor(color(R.color.panel_text_dim))
         compactFp.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f)
+        compactFp.maxLines = 1
+        compactFp.isSingleLine = true
         botRow.addView(smallIcon(GameIcon.COVENANT.res(ctx, COMPACT_ICON_DP)))
         botRow.addView(compactCov)
         botRow.addView(smallIcon(GameIcon.MYSTIC.res(ctx, COMPACT_ICON_DP)))
@@ -392,7 +399,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         botRow.addView(compactFpIcon)
         botRow.addView(compactFp)
 
-        compactTextCol.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        compactTextCol.addView(topRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         compactTextCol.addView(botRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         compactForge.orientation = LinearLayout.VERTICAL
@@ -553,20 +560,42 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         if (currentTool == Tool.IDLE_FORGE) { fitForgeCompact(maxW, maxH); return }
         if (currentTool == Tool.REPEAT_BATTLE) { fitPairCompact(maxW, maxH); return }
         if (currentTool == Tool.LABYRINTH) { fitLabyrinthCompact(maxW, maxH); return }
-        var sp = 11f
-        while (sp >= 8.5f) {
-            compactRef.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            compactSky.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            val sub = (sp - 0.5f).coerceAtLeast(8f)
-            compactCov.setTextSize(TypedValue.COMPLEX_UNIT_SP, sub)
-            compactMys.setTextSize(TypedValue.COMPLEX_UNIT_SP, sub)
-            compactFp.setTextSize(TypedValue.COMPLEX_UNIT_SP, sub)
-            compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
-            compactStop.minHeight = minOf(dp(30f), (maxH * 0.72f).toInt())
-            fitStopLabels()
-            val (cw, ch) = measureForm(Form.COMPACT)
-            if (cw <= maxW && ch <= maxH) return
-            sp -= 0.5f
+        setCompactStacked(true)
+        compact.setPadding(dp(8f), dp(4f), dp(8f), dp(5f))
+        val savedRef = compactRef.text
+        val savedSky = compactSky.text
+        val savedCov = compactCov.text
+        val savedMys = compactMys.text
+        val savedFp = compactFp.text
+        compactRef.text = WIDE_SHOP_REF
+        compactSky.text = NumFmt.number(9_999)
+        compactCov.text = WIDE_SHOP_ITEM
+        compactMys.text = WIDE_SHOP_ITEM
+        compactFp.text = WIDE_SHOP_FP
+        try {
+            var sp = 11f
+            while (sp >= 8f) {
+                compactRef.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                compactSky.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                val sub = (sp - 0.5f).coerceAtLeast(8f)
+                compactCov.setTextSize(TypedValue.COMPLEX_UNIT_SP, sub)
+                compactMys.setTextSize(TypedValue.COMPLEX_UNIT_SP, sub)
+                compactFp.setTextSize(TypedValue.COMPLEX_UNIT_SP, sub)
+                compactStop.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp)
+                compactStop.minHeight = 0
+                compactStop.setPadding(dp(10f), dp(3f), dp(10f), dp(3f))
+                fitStopLabels()
+                compactTextCol.minimumWidth = compactStop.minWidth
+                val (cw, ch) = measureForm(Form.COMPACT)
+                if (cw <= maxW && ch <= maxH) return
+                sp -= 0.5f
+            }
+        } finally {
+            compactRef.text = savedRef
+            compactSky.text = savedSky
+            compactCov.text = savedCov
+            compactMys.text = savedMys
+            compactFp.text = savedFp
         }
     }
 
@@ -714,6 +743,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         if (tool != Tool.IDLE_FORGE) forgeBox.visibility = GONE
         if (!hasPair) pairBox.visibility = GONE
         setPairWidth(ViewGroup.LayoutParams.WRAP_CONTENT)
+        compactTextCol.minimumWidth = 0
+        compact.setPadding(dp(8f), dp(5f), dp(6f), dp(5f))
         if (tool != Tool.IDLE_FORGE) {
             fitBubble(dp(48f))
             setCompactStacked(false)
@@ -832,5 +863,8 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         const val COMPACT_ICON_DP = 13f
         const val WIDE_BATTLES = "99"
         const val WIDE_MORALE = "-50"
+        const val WIDE_SHOP_REF = "9999/9999"
+        const val WIDE_SHOP_ITEM = "99"
+        const val WIDE_SHOP_FP = "999"
     }
 }
