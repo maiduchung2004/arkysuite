@@ -144,9 +144,15 @@ class MainActivity : AppCompatActivity() {
 
     private val autoFields = mutableListOf<AutoField>()
 
-    private val draftPages by lazy {
-        DraftPages(this, contentCol, { OverlayService.runningTool.let { it != null && it != Tool.DRAFT_HELPER } }, { startOverlay() })
-    }
+    private var draftPagesCache: DraftPages? = null
+    private val draftPages: DraftPages
+        get() = draftPagesCache ?: DraftPages(
+            this,
+            contentCol,
+            { OverlayService.runningTool.let { it != null && it != Tool.DRAFT_HELPER } },
+            { startOverlay() },
+        ).also { draftPagesCache = it }
+    private var appliedLocale = ""
 
     private var logView: TextView? = null
     private var logEmptyView: TextView? = null
@@ -212,6 +218,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        appliedLocale = resources.configuration.locales.toLanguageTags()
         captureConnection = savedInstanceState?.getLong("capture_connection") ?: 0L
         pendingStartRequest = savedInstanceState?.getLong(STATE_PENDING_START) ?: 0L
         if (pendingStartRequest != 0L) pendingStartAt = SystemClock.uptimeMillis()
@@ -326,7 +333,32 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val tags = newConfig.locales.toLanguageTags()
+        if (tags == appliedLocale) return
+        appliedLocale = tags
+        rebuildForLocale()
+    }
+
+    private fun rebuildForLocale() {
+        val scrollY = contentScroll.scrollY
+        flushSettings(showErrors = false)
+        noticeStrip.pause()
+        root.removeCallbacks(logRefresh)
+        logRefreshPosted = false
+        closeDrawerOnBack.isEnabled = false
+        buildShell()
+        setContentView(drawer)
+        ViewCompat.requestApplyInsets(drawer)
+        refreshTopBar()
+        noticeStrip.resume()
+        renderTab()
+        contentScroll.post { contentScroll.scrollTo(0, scrollY) }
+    }
+
     private fun buildShell() {
+        draftPagesCache = null
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Ui.color(this@MainActivity, R.color.arky_bg))

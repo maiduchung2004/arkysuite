@@ -23,7 +23,7 @@ internal fun MainActivity.showLanguageDialog() {
         .setTitle(R.string.menu_language)
         .setSingleChoiceItems(labels, idx) { d, which ->
             d.dismiss()
-            Prefs.setLanguage(this, codes[which])
+            if (codes[which] != cur) Prefs.setLanguage(this, codes[which])
         }
         .setNegativeButton(R.string.btn_cancel, null)
         .create()
