@@ -5,6 +5,7 @@ Only released builds (sys.frozen) or ARKYSUITE_FEEDBACK_URL call the server; sou
 """
 import json
 import os
+import random
 import re
 import threading
 import tkinter as tk
@@ -17,27 +18,36 @@ import support
 HTTP_TIMEOUT = 15
 POLL_MS = 5000
 POLL_MAX = 120
+QR_EMOTE_COUNT = 6
+QR_EMOTE_MS = 100
 CODE_RE = re.compile(r'^[0-9A-HJKMNP-TV-Z]{6}$')
+
+
+def _animations_enabled():
+    if os.name == 'nt':
+        try:
+            import ctypes
+            val = ctypes.c_int(1)
+            if ctypes.windll.user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(val), 0):
+                return bool(val.value)
+        except Exception:
+            pass
+    return True
 
 TEXTS = {
     'title': {'en': 'Support Arkysuite', 'vi': 'Ủng hộ Arkysuite'},
     'nickname': {'en': 'Nickname on leaderboard (optional)', 'vi': 'Biệt danh trên BXH (không bắt buộc)'},
-    'amount': {'en': 'Amount (VND)', 'vi': 'Số tiền (VND)'},
     'custom': {'en': 'Custom', 'vi': 'Tuỳ chọn'},
     'custom_hint': {'en': 'Enter whole VND amount (1,000 – 500,000,000)', 'vi': 'Nhập số tiền nguyên từ 1.000 đến 500.000.000'},
     'make_qr': {'en': 'Generate QR', 'vi': 'Tạo mã QR'},
     'making': {'en': 'Generating QR…', 'vi': 'Đang tạo mã QR…'},
-    'memo': {'en': 'Transfer memo: {note}', 'vi': 'Nội dung CK: {note}'},
     'copy_memo': {'en': 'Copy memo', 'vi': 'Chép nội dung'},
-    'copied': {'en': 'Copied', 'vi': 'Đã chép'},
-    'waiting': {'en': 'Waiting for transfer (auto-checks every 5s)…', 'vi': 'Đang chờ nhận chuyển khoản (tự kiểm tra 5s/lần)…'},
+    'waiting': {'en': 'Waiting for transfer…', 'vi': 'Đang chờ nhận chuyển khoản…'},
     'paid': {'en': 'Received {amt}! Thank you for supporting Arkysuite.', 'vi': 'Đã nhận {amt}! Cảm ơn bạn đã ủng hộ Arkysuite.'},
     'offline': {'en': 'Could not create a dynamic QR right now. You can scan the static QR above.',
                 'vi': 'Chưa tạo được mã QR động lúc này. Bạn có thể quét mã QR tĩnh ở trên.'},
-    'static_hint': {'en': 'Scan with a Vietnamese banking app or MoMo.\nEnter a nickname and press Generate QR to appear on the leaderboard automatically.',
-                    'vi': 'Quét bằng app ngân hàng hoặc MoMo.\nNhập biệt danh và bấm Tạo mã QR để tự động lên bảng xếp hạng.'},
-    'leaderboard': {'en': 'Leaderboard', 'vi': 'Bảng xếp hạng'},
-    'close': {'en': 'Close', 'vi': 'Đóng'},
+    'static_hint': {'en': 'Scan with a Vietnamese banking app or MoMo.',
+                    'vi': 'Quét bằng app ngân hàng hoặc MoMo.'},
 }
 
 
@@ -50,19 +60,23 @@ def _fmt_vnd(n):
     return f'{int(round(n)):,}'.replace(',', '.') + 'đ'
 
 
-# --- Pure-Python ISO 18004 QR encoder (Byte mode, ECC Level M, Versions 1..10) ---
-_QR_VERSIONS_M = (
+# --- Pure-Python ISO 18004 QR encoder (Byte mode, ECC Level H, Versions 1..14) ---
+_QR_VERSIONS_H = (
     None,
-    (16, 10, 1, 16, 0, 0, ()),
-    (28, 16, 1, 28, 0, 0, (6, 18)),
-    (44, 26, 1, 44, 0, 0, (6, 22)),
-    (64, 18, 2, 32, 0, 0, (6, 26)),
-    (86, 24, 2, 43, 0, 0, (6, 30)),
-    (108, 16, 4, 27, 0, 0, (6, 34)),
-    (124, 18, 4, 31, 0, 0, (6, 22, 38)),
-    (154, 22, 2, 38, 2, 39, (6, 24, 42)),
-    (182, 22, 3, 36, 2, 37, (6, 26, 46)),
-    (216, 26, 4, 43, 1, 44, (6, 28, 50)),
+    (9, 17, 1, 9, 0, 0, ()),
+    (16, 28, 1, 16, 0, 0, (6, 18)),
+    (26, 22, 2, 13, 0, 0, (6, 22)),
+    (36, 16, 4, 9, 0, 0, (6, 26)),
+    (46, 22, 2, 11, 2, 12, (6, 30)),
+    (60, 28, 4, 15, 0, 0, (6, 34)),
+    (66, 26, 4, 13, 1, 14, (6, 22, 38)),
+    (86, 26, 4, 14, 2, 15, (6, 24, 42)),
+    (100, 24, 4, 12, 4, 13, (6, 26, 46)),
+    (122, 28, 6, 15, 2, 16, (6, 28, 50)),
+    (140, 24, 3, 12, 8, 13, (6, 30, 54)),
+    (158, 28, 7, 14, 4, 15, (6, 32, 58)),
+    (180, 22, 12, 11, 4, 12, (6, 34, 62)),
+    (197, 24, 11, 12, 5, 13, (6, 26, 46, 66)),
 )
 _GF_EXP = [0] * 512
 _GF_LOG = [0] * 256
@@ -109,10 +123,10 @@ def _bch(val, bits, poly):
 
 def encode_qr_matrix(payload):
     raw = payload.encode('utf-8')
-    ver = next((v for v in range(1, len(_QR_VERSIONS_M)) if len(raw) + (3 if v >= 10 else 2) <= _QR_VERSIONS_M[v][0]), 0)
+    ver = next((v for v in range(1, len(_QR_VERSIONS_H)) if len(raw) + (3 if v >= 10 else 2) <= _QR_VERSIONS_H[v][0]), 0)
     if not ver:
         raise ValueError('QR payload too long')
-    tot, ec, g1b, g1d, g2b, g2d, align = _QR_VERSIONS_M[ver]
+    tot, ec, g1b, g1d, g2b, g2d, align = _QR_VERSIONS_H[ver]
     bits = []
 
     def push(val, length):
@@ -210,7 +224,7 @@ def encode_qr_matrix(payload):
         for idx, (r, c) in enumerate(pos):
             bit = data_bits[idx] if idx < len(data_bits) else 0
             g[r * size + c] = bit ^ 1 if mf(r, c) else bit
-        fmt = _bch(m & 7, 10, 0x537) ^ 0x5412
+        fmt = _bch(16 | (m & 7), 10, 0x537) ^ 0x5412
         for i in range(15):
             bit = (fmt >> i) & 1
             vr = i if i < 6 else (i + 1 if i < 8 else size - 15 + i)
@@ -294,11 +308,85 @@ def poll_intent(base, code):
     return body
 
 
+class _MemoCopyButton(tk.Canvas):
+    def __init__(self, parent, colors, px, height, command):
+        super().__init__(parent, width=1, height=height, bg=colors['bg'], bd=0, highlightthickness=0, cursor='hand2')
+        self.c, self.px, self._h, self._cmd = colors, px, height, command
+        self.text = ''
+        self._copied = False
+        self._hot = False
+        self._bg_img = None
+        self._last_key = None
+        self.bind('<Configure>', lambda e: self._draw())
+        self.bind('<Enter>', lambda e: self._set_hot(True))
+        self.bind('<Leave>', lambda e: self._set_hot(False))
+        self.bind('<ButtonRelease-1>', lambda e: self._cmd())
+
+    def set_text(self, value):
+        self.text = value
+        self._draw()
+
+    def set_copied(self, copied):
+        self._copied = copied
+        self._draw()
+
+    def _set_hot(self, hot):
+        self._hot = hot
+        self._draw()
+
+    def _draw(self):
+        from rounded import CONTROL_RADIUS, rounded_image
+        w = self.winfo_width()
+        h = self.winfo_height() or self._h
+        if w < 10 or h < 10:
+            return
+        c = self.c
+        ok_col = c.get('ok', c['accent'])
+        fill = c['hover'] if self._hot else c['panel']
+        edge = ok_col if self._copied else (c['accent'] if self._hot else c['border'])
+        key = (w, h, fill, edge)
+        if key != self._last_key:
+            self._bg_img = rounded_image(self, w, h, self.px(CONTROL_RADIUS), c['bg'], fill, edge)
+            self._last_key = key
+        self.delete('all')
+        self.create_image(0, 0, anchor='nw', image=self._bg_img)
+        icon_s = self.px(14)
+        gap = self.px(6)
+        from tkinter import font as tkfont
+        fnt = (f'{report.FONT} Semibold', 9)
+        fobj = tkfont.Font(root=self, font=fnt)
+        tw = fobj.measure(self.text) if self.text else 0
+        total_w = icon_s + (gap + tw if tw else 0)
+        x0 = max(self.px(8), (w - total_w) // 2)
+        iy = (h - icon_s) // 2
+        if self._copied:
+            self.create_line(x0 + icon_s * 0.12, iy + icon_s * 0.54,
+                             x0 + icon_s * 0.38, iy + icon_s * 0.80,
+                             x0 + icon_s * 0.90, iy + icon_s * 0.22,
+                             fill=ok_col, width=max(2, self.px(2)), capstyle='round', joinstyle='round')
+        else:
+            icol = c['fg'] if self._hot else c['muted']
+            sw = max(1, self.px(1.4))
+            self.create_line(x0 + icon_s * 0.28, iy + icon_s * 0.24,
+                             x0 + icon_s * 0.28, iy + icon_s * 0.10,
+                             x0 + icon_s * 0.88, iy + icon_s * 0.10,
+                             x0 + icon_s * 0.88, iy + icon_s * 0.72,
+                             x0 + icon_s * 0.72, iy + icon_s * 0.72,
+                             fill=icol, width=sw, capstyle='round', joinstyle='round')
+            self.create_rectangle(x0 + icon_s * 0.10, iy + icon_s * 0.28,
+                                  x0 + icon_s * 0.70, iy + icon_s * 0.90,
+                                  outline=icol, width=sw)
+        if self.text:
+            self.create_text(x0 + icon_s + gap, h // 2, anchor='w', text=self.text,
+                             fill=c['fg'], font=fnt)
+
+
 class DonateWindow:
-    AMOUNTS = (20000, 50000, 100000, 200000, 0)
+    AMOUNTS = (10000, 20000, 50000, 100000, 0)
 
     def __init__(self, widget, colors, lang):
         from rounded import CONTROL_RADIUS, RoundBox, RoundButton
+        from theme import CORNERS
         self.c, self.lang = colors, lang
         self.owner = widget.winfo_toplevel()
         self.scale = widget.winfo_fpixels('1i') / 96
@@ -311,30 +399,33 @@ class DonateWindow:
         self.win.bind('<Escape>', lambda e: self.close())
         self.closed = False
         self.poll_job = None
+        self.copy_job = None
+        self.emote_job = None
+        self._emote_frames = []
+        self._emote_idx = 0
+        self._last_emote = 0
         self.poll_count = 0
         self.intent = None
         self.picked_amount = 50000
 
         self.qr_label = tk.Label(self.win, bg=colors['bg'], bd=0)
-        self.qr_label.pack(pady=(0, self.px(8)))
+        self.qr_label.pack(pady=(0, self.px(6)))
+        self.emote_box = tk.Frame(self.qr_label, bg='#FFFFFF', bd=0, padx=self.px(3), pady=self.px(3))
+        self.emote_lbl = tk.Label(self.emote_box, bg='#FFFFFF', bd=0)
+        self.emote_lbl.pack()
         self._show_static_qr()
+
+        self.bank_lbl = tk.Label(self.win, text='', bg=colors['bg'], fg=colors['fg'],
+                                 font=(f'{report.FONT} Semibold', 9), justify='center')
 
         self.status_lbl = tk.Label(self.win, text=text('static_hint', lang), bg=colors['bg'], fg=colors['muted'],
                                    font=(report.FONT, 9), justify='center', wraplength=self.px(320))
         self.status_lbl.pack(pady=(0, self.px(8)))
 
-        self.memo_row = tk.Frame(self.win, bg=colors['bg'])
-        self.memo_lbl = tk.Label(self.memo_row, text='', bg=colors['bg'], fg=colors['fg'], font=('Consolas', 10, 'bold'))
-        self.memo_lbl.pack(side='left', padx=(0, self.px(8)))
-        self.copy_btn = RoundButton(self.memo_row, text('copy_memo', lang), (report.FONT, 9), self.copy_memo,
-                                    self.px, behind=colors['bg'], fill=colors['panel'], fore=colors['fg'],
-                                    edge=colors['border'], hot=colors['hover'], ring=colors['accent'])
-        self.copy_btn.pack(side='left')
+        self._copied = False
 
-        tk.Label(self.win, text=text('nickname', lang), bg=colors['bg'], fg=colors['fg'],
-                 font=(report.FONT, 9), anchor='w').pack(fill='x', pady=(self.px(4), self.px(2)))
         nick_box = RoundBox(self.win, colors['bg'], colors['panel'], colors['border'], self.px, CONTROL_RADIUS)
-        nick_box.pack(fill='x')
+        nick_box.pack(fill='x', pady=(self.px(2), 0))
         self.nick_var = tk.StringVar(self.win, report.load_nickname())
         self.nick_var.trace_add('write', lambda *a: len(self.nick_var.get()) > report.MAX_NICKNAME
                                 and self.nick_var.set(self.nick_var.get()[:report.MAX_NICKNAME]))
@@ -342,18 +433,25 @@ class DonateWindow:
                                    bg=colors['panel'], fg=colors['fg'], relief='flat', bd=0,
                                    highlightthickness=0, insertbackground=colors['fg'])
         self.nick_entry.pack(fill='x', padx=self.px(8) + 1, pady=self.px(5) + 1)
+        self.nick_entry.bind('<FocusIn>', lambda e: nick_box.set_edge(colors['accent']), add='+')
+        self.nick_entry.bind('<FocusOut>', lambda e: nick_box.set_edge(colors['border']), add='+')
+        self.nick_hint = self._attach_hint(nick_box, self.nick_entry, self.nick_var, text('nickname', lang))
 
-        tk.Label(self.win, text=text('amount', lang), bg=colors['bg'], fg=colors['fg'],
-                 font=(report.FONT, 9), anchor='w').pack(fill='x', pady=(self.px(8), self.px(2)))
-        chips = tk.Frame(self.win, bg=colors['bg'])
-        chips.pack(fill='x')
+        self.chips_frame = tk.Frame(self.win, bg=colors['bg'])
+        self.chips_frame.pack(fill='x', pady=(self.px(8), 0))
         self.chip_btns = {}
-        for amt in self.AMOUNTS:
-            lbl = _fmt_vnd(amt).replace('000đ', 'k') if amt else text('custom', lang)
-            b = RoundButton(chips, lbl, (report.FONT, 9), lambda a=amt: self.pick_amount(a), self.px,
-                            behind=colors['bg'], fill=colors['panel'], fore=colors['fg'],
+        for i, amt in enumerate(self.AMOUNTS):
+            lbl = f'{amt // 1000}k' if amt else text('custom', lang)
+            b = RoundButton(self.chips_frame, lbl, (report.FONT, 9), lambda a=amt: self.pick_amount(a), self.px,
+                            pad=(10, 5), radius=CONTROL_RADIUS,
+                            behind=colors['bg'], fill=colors['panel'], fore=colors['muted'],
                             edge=colors['border'], hot=colors['hover'], ring=colors['accent'])
-            b.pack(side='left', padx=(0, self.px(4)))
+            if amt != 0:
+                self.chips_frame.columnconfigure(i, weight=1, uniform='amt')
+                b.grid(row=0, column=i, sticky='ew', padx=(0, self.px(6)))
+            else:
+                self.chips_frame.columnconfigure(i, weight=0)
+                b.grid(row=0, column=i, sticky='ew')
             self.chip_btns[amt] = b
 
         self.custom_box = RoundBox(self.win, colors['bg'], colors['panel'], colors['border'], self.px, CONTROL_RADIUS)
@@ -362,21 +460,20 @@ class DonateWindow:
                                      bg=colors['panel'], fg=colors['fg'], relief='flat', bd=0,
                                      highlightthickness=0, insertbackground=colors['fg'])
         self.custom_entry.pack(fill='x', padx=self.px(8) + 1, pady=self.px(5) + 1)
+        self.custom_entry.bind('<FocusIn>', lambda e: self.custom_box.set_edge(colors['accent']), add='+')
+        self.custom_entry.bind('<FocusOut>', lambda e: self.custom_box.set_edge(colors['border']), add='+')
+        self.custom_hint = self._attach_hint(self.custom_box, self.custom_entry, self.custom_var, text('custom_hint', lang))
         self._paint_chips()
 
-        actions = tk.Frame(self.win, bg=colors['bg'])
-        actions.pack(fill='x', pady=(self.px(12), 0))
-        self.gen_btn = RoundButton(actions, text('make_qr', lang), (report.FONT, 10), self.generate, self.px,
+        self.action_row = tk.Frame(self.win, bg=colors['bg'])
+        self.action_row.pack(fill='x', pady=(self.px(10), 0))
+        self.gen_btn = RoundButton(self.action_row, text('make_qr', lang), (f'{report.FONT} Semibold', 10), self.generate,
+                                   self.px, pad=(16, 8), radius=CORNERS['action'],
                                    behind=colors['bg'], fill=colors['gold'], fore=colors['gold_fg'],
                                    hot=colors['gold_hover'], off=(colors['panel'], colors['border'], colors['muted']))
-        self.gen_btn.pack(side='left')
-        RoundButton(actions, text('leaderboard', lang), (report.FONT, 10),
-                    lambda: support.open_leaderboard(self.win, self.lang), self.px,
-                    behind=colors['bg'], fill=colors['panel'], fore=colors['fg'],
-                    edge=colors['border'], hot=colors['hover'], ring=colors['accent']).pack(side='left', padx=(self.px(6), 0))
-        RoundButton(actions, text('close', lang), (report.FONT, 10), self.close, self.px,
-                    behind=colors['bg'], fill=colors['panel'], fore=colors['fg'],
-                    edge=colors['border'], hot=colors['hover'], ring=colors['accent']).pack(side='right')
+        self.memo_btn = _MemoCopyButton(self.action_row, colors, self.px, self.gen_btn.winfo_reqheight(), self.copy_memo)
+        self.action_row.columnconfigure(0, weight=1)
+        self.gen_btn.grid(row=0, column=0, sticky='ew')
 
         report.title_bar(self.win, colors)
         self.win.update_idletasks()
@@ -393,24 +490,47 @@ class DonateWindow:
     def px(self, n):
         return max(1, int(round(n * self.scale)))
 
+    def _attach_hint(self, box, entry, var, hint_text):
+        tip = tk.Label(box, text=hint_text, bg=self.c['panel'], fg=self.c['hint'],
+                       font=(report.FONT, 10), bd=0, padx=0, pady=0, cursor='xterm')
+        tip.bind('<Button-1>', lambda e: entry.focus_set())
+
+        def sync(*_args):
+            if var.get():
+                tip.place_forget()
+            else:
+                tip.place(in_=entry, relx=0, rely=0.5, anchor='w', x=1)
+
+        var.trace_add('write', sync)
+        sync()
+        return tip
+
     def _show_static_qr(self):
-        if os.path.isfile(support.QR_FILE):
+        assets_dir = os.path.dirname(support.QR_FILE)
+        preferred = os.path.join(assets_dir, 'donate_qr_pc_hi.png' if self.scale > 1.15 else 'donate_qr_pc.png')
+        if os.path.isfile(preferred):
+            image = tk.PhotoImage(master=self.win, file=preferred)
+        elif os.path.isfile(support.QR_FILE):
             image = tk.PhotoImage(master=self.win, file=support.QR_FILE)
             while image.width() > 260:
                 image = image.subsample(2)
-            self.qr_label.image = image
-            self.qr_label.configure(image=image)
+        else:
+            return
+        self.qr_label.image = image
+        self.qr_label.configure(image=image)
 
     def _paint_chips(self):
         c = self.c
+        sel_fill = report.mix(c['panel'], c['accent'], 0.22)
+        sel_hot = report.mix(c['panel'], c['accent'], 0.30)
         for amt, btn in self.chip_btns.items():
             active = amt == self.picked_amount
             btn.recolor(
                 behind=c['bg'],
-                fill=c['accent'] if active else c['panel'],
-                fore=c['accent_fg'] if active else c['fg'],
+                fill=sel_fill if active else c['panel'],
+                fore=c['fg'] if active else c['muted'],
                 edge=c['accent'] if active else c['border'],
-                hot=c.get('accent_hover') if active else c['hover'],
+                hot=sel_hot if active else c['hover'],
                 ring=c['accent'],
             )
 
@@ -418,7 +538,7 @@ class DonateWindow:
         self.picked_amount = amt
         self._paint_chips()
         if amt == 0:
-            self.custom_box.pack(fill='x', pady=(self.px(6), 0), after=list(self.chip_btns.values())[0].master)
+            self.custom_box.pack(fill='x', pady=(self.px(6), 0), after=self.chips_frame)
             self.custom_entry.focus_set()
         else:
             self.custom_box.pack_forget()
@@ -470,11 +590,21 @@ class DonateWindow:
             self.status_lbl.configure(text=text('offline', self.lang), fg=self.c['muted'])
             return
         self.intent = data
-        img = qr_photo(self.win, data['qr_payload'], self.px(240))
+        img = qr_photo(self.win, data['qr_payload'], self.px(276))
         self.qr_label.image = img
         self.qr_label.configure(image=img)
-        self.memo_lbl.configure(text=text('memo', self.lang, note=data['transfer_note']))
-        self.memo_row.pack(pady=(0, self.px(6)), after=self.status_lbl)
+        self._show_qr_emote()
+        bank = data.get('bank') if isinstance(data.get('bank'), dict) else {}
+        bank_parts = [p for p in (str(bank.get('name') or '').strip(), str(bank.get('account') or '').strip()) if p]
+        if bank_parts:
+            self.bank_lbl.configure(text=' · '.join(bank_parts))
+            self.bank_lbl.pack(pady=(0, self.px(2)), after=self.qr_label)
+        self.memo_btn.set_text(data['transfer_note'])
+        self.memo_btn.set_copied(False)
+        self.action_row.columnconfigure(0, weight=1, uniform='act')
+        self.action_row.columnconfigure(1, weight=1, uniform='act')
+        self.memo_btn.grid(row=0, column=0, sticky='nsew', padx=(0, self.px(8)))
+        self.gen_btn.grid(row=0, column=1, sticky='ew')
         self.status_lbl.configure(text=text('waiting', self.lang), fg=self.c['muted'])
         self._cancel_poll()
         self.poll_count = 0
@@ -513,7 +643,63 @@ class DonateWindow:
     def copy_memo(self):
         if self.intent:
             report.copy_text(self.win, self.intent['transfer_note'])
-            self.copy_btn.configure(text=text('copied', self.lang))
+            self._copied = True
+            self.memo_btn.set_copied(True)
+            if self.copy_job is not None:
+                try:
+                    self.win.after_cancel(self.copy_job)
+                except tk.TclError:
+                    pass
+            self.copy_job = self.win.after(1500, self._reset_copy_btn)
+
+    def _reset_copy_btn(self):
+        self.copy_job = None
+        if not self.closed:
+            self._copied = False
+            self.memo_btn.set_copied(False)
+
+    def _show_qr_emote(self):
+        self._stop_emote()
+        folder = os.path.join(os.path.dirname(support.QR_FILE), 'qr_emotes')
+        choices = [i for i in range(1, QR_EMOTE_COUNT + 1) if i != self._last_emote] or list(range(1, QR_EMOTE_COUNT + 1))
+        pick = random.choice(choices)
+        path = os.path.join(folder, f'emote_{pick}.gif')
+        if not os.path.isfile(path):
+            return
+        frames = []
+        for idx in range(60):
+            try:
+                frames.append(tk.PhotoImage(master=self.win, file=path, format=f'gif -index {idx}'))
+            except tk.TclError:
+                break
+        if not frames:
+            return
+        self._last_emote = pick
+        self._emote_frames = frames
+        self._emote_idx = 0
+        self.emote_lbl.configure(image=frames[0])
+        self.emote_box.place(relx=0.5, rely=0.5, anchor='center')
+        if len(frames) > 1 and _animations_enabled():
+            self.emote_job = self.win.after(QR_EMOTE_MS, self._tick_emote)
+
+    def _tick_emote(self):
+        self.emote_job = None
+        if self.closed or not self._emote_frames:
+            return
+        self._emote_idx = (self._emote_idx + 1) % len(self._emote_frames)
+        self.emote_lbl.configure(image=self._emote_frames[self._emote_idx])
+        self.emote_job = self.win.after(QR_EMOTE_MS, self._tick_emote)
+
+    def _stop_emote(self):
+        if self.emote_job is not None:
+            try:
+                self.win.after_cancel(self.emote_job)
+            except tk.TclError:
+                pass
+            self.emote_job = None
+        self.emote_box.place_forget()
+        self._emote_frames = []
+        self._emote_idx = 0
 
     def _cancel_poll(self):
         if self.poll_job is not None:
@@ -528,6 +714,13 @@ class DonateWindow:
             return
         self.closed = True
         self._cancel_poll()
+        self._stop_emote()
+        if self.copy_job is not None:
+            try:
+                self.win.after_cancel(self.copy_job)
+            except tk.TclError:
+                pass
+            self.copy_job = None
         try:
             self.win.destroy()
         except tk.TclError:

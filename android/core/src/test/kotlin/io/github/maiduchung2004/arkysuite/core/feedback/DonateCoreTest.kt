@@ -20,7 +20,8 @@ class DonateCoreTest {
     fun qrMatrixValidDimensionsAndFinders() {
         val payload = "00020101021238570010A00000072701270006970422011316901414888880208QRIBFTTA53037045405500005802VN62150811ARKY 7K2P9Q6304B7E1"
         val mat = DonateCore.encodeQrMatrix(payload)
-        assertTrue(mat.version in 1..10)
+        assertTrue(mat.version in 1..14)
+        assertEquals(61, mat.size)
         assertEquals(mat.version * 4 + 17, mat.size)
         assertEquals(mat.size * mat.size, mat.modules.size)
         assertTrue(mat.modules[0])

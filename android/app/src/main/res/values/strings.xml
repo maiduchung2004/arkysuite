@@ -215,7 +215,7 @@
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>
     <string name="menu_support">Support Arkysuite</string>
-    <string name="support_qr_hint">Scan with a Vietnamese banking app or MoMo.\nThank you for supporting Arkysuite!</string>
+    <string name="support_qr_hint">Scan with a Vietnamese banking app or MoMo.</string>
     <string name="btn_close">Close</string>
     <string name="update_checking">Checking for updates…</string>
     <string name="update_available">Version %1$s is out!</string>
@@ -244,8 +244,7 @@
     <string name="btn_leaderboard">Leaderboard</string>
     <string name="btn_copy_memo">Copy memo</string>
     <string name="donate_amount_custom">Custom</string>
-    <string name="donate_memo_label">Memo: %1$s</string>
-    <string name="donate_waiting">Waiting for transfer (auto-checks every 5s)…</string>
+    <string name="donate_waiting">Waiting for transfer…</string>
     <string name="donate_paid">Received %1$s! Thank you for supporting Arkysuite.</string>
     <string name="donate_offline_fallback">Could not create a dynamic QR right now. You can scan the static QR above.</string>
     <string name="donate_custom_hint">Enter whole VND amount (1,000 – 500,000,000)</string>

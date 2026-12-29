@@ -93,12 +93,12 @@ class RoundButton(tk.Label):
     The radius never passes half the shorter side: a small window must not cut its corners.
     `chars`: minimum width. `look`: behind, fill, fore, edge, hot, ring, off = (fill, edge, text)."""
 
-    def __init__(self, parent, text, font, command, px, chars=0, **look):
+    def __init__(self, parent, text, font, command, px, chars=0, pad=BUTTON_PAD, radius=CONTROL_RADIUS, **look):
         super().__init__(parent, text=text, font=font, bd=0, highlightthickness=0, padx=0, pady=0, compound='center')
         self._command, self._off = command, False
         self._letters, self._ring = tkfont.Font(root=parent, font=font), (px(2), px(1))
-        self._pad, self._chars, self._look = tuple(map(px, BUTTON_PAD)), chars, look
-        self._corner = px(CONTROL_RADIUS)
+        self._pad, self._chars, self._look = tuple(map(px, pad)), chars, look
+        self._corner = px(radius)
         self._area, self._faces, self._hot, self._focused, self._pressed = None, {}, False, False, False
         for event, change in (('<Enter>', {'_hot': True}), ('<Leave>', {'_hot': False}),
                               ('<FocusIn>', {'_focused': True}), ('<FocusOut>', {'_focused': False})):

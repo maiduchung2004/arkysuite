@@ -79,7 +79,7 @@ object DonateCore {
     fun intentBody(nickname: String, amountVnd: Int, platform: String = "android"): String =
         "{\"nickname\":\"${esc(FeedbackCore.cleanNickname(nickname))}\",\"amount_vnd\":$amountVnd,\"platform\":\"$platform\"}"
 
-    // --- Pure Kotlin ISO 18004 QR encoder (Byte mode, ECC Level M, Versions 1..10) ---
+    // --- Pure Kotlin ISO 18004 QR encoder (Byte mode, ECC Level H, Versions 1..14) ---
     private class VerSpec(
         val totalData: Int,
         val ecPerBlock: Int,
@@ -90,18 +90,22 @@ object DonateCore {
         val align: IntArray,
     )
 
-    private val QR_VERSIONS_M = arrayOf(
+    private val QR_VERSIONS_H = arrayOf(
         null,
-        VerSpec(16, 10, 1, 16, 0, 0, intArrayOf()),
-        VerSpec(28, 16, 1, 28, 0, 0, intArrayOf(6, 18)),
-        VerSpec(44, 26, 1, 44, 0, 0, intArrayOf(6, 22)),
-        VerSpec(64, 18, 2, 32, 0, 0, intArrayOf(6, 26)),
-        VerSpec(86, 24, 2, 43, 0, 0, intArrayOf(6, 30)),
-        VerSpec(108, 16, 4, 27, 0, 0, intArrayOf(6, 34)),
-        VerSpec(124, 18, 4, 31, 0, 0, intArrayOf(6, 22, 38)),
-        VerSpec(154, 22, 2, 38, 2, 39, intArrayOf(6, 24, 42)),
-        VerSpec(182, 22, 3, 36, 2, 37, intArrayOf(6, 26, 46)),
-        VerSpec(216, 26, 4, 43, 1, 44, intArrayOf(6, 28, 50)),
+        VerSpec(9, 17, 1, 9, 0, 0, intArrayOf()),
+        VerSpec(16, 28, 1, 16, 0, 0, intArrayOf(6, 18)),
+        VerSpec(26, 22, 2, 13, 0, 0, intArrayOf(6, 22)),
+        VerSpec(36, 16, 4, 9, 0, 0, intArrayOf(6, 26)),
+        VerSpec(46, 22, 2, 11, 2, 12, intArrayOf(6, 30)),
+        VerSpec(60, 28, 4, 15, 0, 0, intArrayOf(6, 34)),
+        VerSpec(66, 26, 4, 13, 1, 14, intArrayOf(6, 22, 38)),
+        VerSpec(86, 26, 4, 14, 2, 15, intArrayOf(6, 24, 42)),
+        VerSpec(100, 24, 4, 12, 4, 13, intArrayOf(6, 26, 46)),
+        VerSpec(122, 28, 6, 15, 2, 16, intArrayOf(6, 28, 50)),
+        VerSpec(140, 24, 3, 12, 8, 13, intArrayOf(6, 30, 54)),
+        VerSpec(158, 28, 7, 14, 4, 15, intArrayOf(6, 32, 58)),
+        VerSpec(180, 22, 12, 11, 4, 12, intArrayOf(6, 34, 62)),
+        VerSpec(197, 24, 11, 12, 5, 13, intArrayOf(6, 26, 46, 66)),
     )
 
     private val GF_EXP = IntArray(512)
@@ -152,15 +156,15 @@ object DonateCore {
     fun encodeQrMatrix(text: String): QrMatrix {
         val raw = text.toByteArray(Charsets.UTF_8)
         var ver = 0
-        for (v in 1 until QR_VERSIONS_M.size) {
-            val spec = QR_VERSIONS_M[v]!!
+        for (v in 1 until QR_VERSIONS_H.size) {
+            val spec = QR_VERSIONS_H[v]!!
             if (raw.size + (if (v >= 10) 3 else 2) <= spec.totalData) {
                 ver = v
                 break
             }
         }
         require(ver > 0) { "QR payload too long" }
-        val spec = QR_VERSIONS_M[ver]!!
+        val spec = QR_VERSIONS_H[ver]!!
         val bits = ArrayList<Int>(spec.totalData * 8)
         fun push(value: Int, len: Int) {
             for (i in len - 1 downTo 0) bits.add((value shr i) and 1)
@@ -277,7 +281,7 @@ object DonateCore {
                 val bit = if (i < dataBits.size) dataBits[i] else 0
                 g[r * size + c] = if (maskHit(m, r, c)) bit xor 1 else bit
             }
-            val fmt = bch(m and 7, 10, 0x537) xor 0x5412
+            val fmt = bch(16 or (m and 7), 10, 0x537) xor 0x5412
             for (i in 0 until 15) {
                 val bit = (fmt shr i) and 1
                 val vr = if (i < 6) i else if (i < 8) i + 1 else size - 15 + i

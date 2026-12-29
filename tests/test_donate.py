@@ -69,7 +69,7 @@ class DonateTests(unittest.TestCase):
         payload = '00020101021238570010A00000072701270006970422011316901414888880208QRIBFTTA53037045405500005802VN62150811ARKY 7K2P9Q6304B7E1'
         size, modules = donate.encode_qr_matrix(payload)
         self.assertEqual(len(modules), size * size)
-        self.assertTrue(size >= 21)
+        self.assertEqual(size, 61)
         self.assertTrue(modules[0])
         self.assertTrue(modules[6])
         self.assertTrue(modules[6 * size])
@@ -122,15 +122,23 @@ class DonateTests(unittest.TestCase):
                             dw.pick_amount(100000)
                             self.assertEqual(dw.custom_box.winfo_manager(), '')
 
+                            self.assertEqual(dw.nick_hint.winfo_manager(), 'place')
                             dw.nick_var.set('TestNick')
+                            self.assertEqual(dw.nick_hint.winfo_manager(), '')
                             dw.generate()
                             deadline = time.monotonic() + 5
                             while dw.intent is None and time.monotonic() < deadline:
                                 root.update()
                                 time.sleep(0.02)
                             self.assertIsNotNone(dw.intent)
-                            self.assertEqual(dw.memo_row.winfo_manager(), 'pack')
-                            self.assertIn('ARKY 7K2P9Q', dw.memo_lbl.cget('text'))
+                            self.assertEqual(len(dw._emote_frames), 10)
+                            self.assertEqual(dw.emote_box.winfo_manager(), 'place')
+                            self.assertEqual(dw.bank_lbl.winfo_manager(), 'pack')
+                            self.assertIn('1690141488888', dw.bank_lbl.cget('text'))
+                            self.assertEqual(dw.memo_btn.winfo_manager(), 'grid')
+                            self.assertIn('ARKY 7K2P9Q', dw.memo_btn.text)
+                            dw.copy_memo()
+                            self.assertTrue(dw._copied)
 
                             dw._cancel_poll()
                             dw._poll(f'http://127.0.0.1:{port}', '7K2P9Q')

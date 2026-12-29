@@ -208,7 +208,7 @@
     <string name="menu_download_page">Mở trang tải về</string>
     <string name="menu_language">Ngôn ngữ</string>
     <string name="menu_support">Ủng hộ Arkysuite</string>
-    <string name="support_qr_hint">Quét bằng app ngân hàng hoặc MoMo.\nCảm ơn bạn đã ủng hộ Arkysuite!</string>
+    <string name="support_qr_hint">Quét bằng app ngân hàng hoặc MoMo.</string>
     <string name="btn_close">Đóng</string>
     <string name="update_checking">Đang kiểm tra bản mới…</string>
     <string name="update_available">Đã có bản %1$s!</string>
@@ -237,8 +237,7 @@
     <string name="btn_leaderboard">Bảng xếp hạng</string>
     <string name="btn_copy_memo">Chép nội dung</string>
     <string name="donate_amount_custom">Tuỳ chọn</string>
-    <string name="donate_memo_label">Nội dung CK: %1$s</string>
-    <string name="donate_waiting">Đang chờ nhận chuyển khoản (tự kiểm tra 5s/lần)…</string>
+    <string name="donate_waiting">Đang chờ nhận chuyển khoản…</string>
     <string name="donate_paid">Đã nhận %1$s! Cảm ơn bạn đã ủng hộ Arkysuite.</string>
     <string name="donate_offline_fallback">Chưa tạo được mã QR động lúc này. Bạn có thể quét mã QR tĩnh ở trên.</string>
     <string name="donate_custom_hint">Nhập số tiền nguyên từ 1.000 đến 500.000.000</string>
