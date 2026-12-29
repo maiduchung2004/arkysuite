@@ -35,6 +35,7 @@ class ReportScreenTest {
         "opt_dont_ask_today" to ("Don\\'t ask again today" to "Không hỏi lại trong hôm nay"),
         "btn_report_problem" to ("Report" to "Báo lỗi"),
         "label_email_for_reply" to ("Email for a reply (optional)" to "Email nhận trả lời (không bắt buộc)"),
+        "label_nickname" to ("Leaderboard nickname (optional)" to "Biệt danh trên BXH (không bắt buộc)"),
         "note_only_developer_reads_details" to ("Only the developer reads it; it is not public. The version and device " +
             "info are sent with it, no need to write them." to
             "Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi."),

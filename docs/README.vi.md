@@ -135,6 +135,7 @@ mở app và mỗi 6 giờ. Yêu cầu này không kèm mã bản cài hay thôn
 khi bạn bấm **Gửi**; báo lỗi được giữ 90 ngày (xem [SUPPORT.vi.md](SUPPORT.vi.md)). Đã gửi thì không rút lại được. Draft Helper không bao
 giờ tự gửi ảnh. Ảnh draft bạn chọn gửi đã được che tên hai người chơi, nhưng vẫn có thể tìm ra trận đấu nhờ các tướng; ảnh hữu ích có thể được
 giữ lại làm mẫu riêng. *Tra cứu báo cáo* mở một trang ở cùng địa chỉ bằng trình duyệt của bạn.
+*Ủng hộ Arkysuite* chỉ gửi yêu cầu tạo mã VietQR động (`/v1/donate/intent`) khi bạn bấm **Tạo mã QR**, và *Bảng xếp hạng đóng góp* mở `arkysuite-feedback.maiduchung2004.workers.dev/leaderboard`.
 
 ## Chạy từ mã nguồn
 

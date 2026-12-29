@@ -66,24 +66,7 @@ private fun MainActivity.showConsentDialog(title: Int, desc: Int, details: Int, 
 }
 
 internal fun MainActivity.showSupportDialog() {
-    val col = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        gravity = Gravity.CENTER_HORIZONTAL
-        setPadding(Ui.dp(this@showSupportDialog, 24f), Ui.dp(this@showSupportDialog, 14f),
-            Ui.dp(this@showSupportDialog, 24f), 0)
-    }
-    col.addView(ImageView(this).apply {
-        setImageResource(R.drawable.donate_qr)
-        adjustViewBounds = true
-        contentDescription = getString(R.string.menu_support)
-    }, LinearLayout.LayoutParams(Ui.dp(this, 240f), ViewGroup.LayoutParams.WRAP_CONTENT))
-    col.addView(Ui.note(this, getString(R.string.support_qr_hint)).apply { gravity = Gravity.CENTER_HORIZONTAL },
-        Ui.matchWrap(Ui.dp(this, 12f)))
-    AlertDialog.Builder(this)
-        .setTitle(R.string.menu_support)
-        .setView(col)
-        .setNegativeButton(R.string.btn_close, null)
-        .show()
+    DonateDialog(this).show()
 }
 
 internal fun MainActivity.offerUpdate() {

@@ -56,6 +56,7 @@ internal class ReportDialog(
         val what: String = "",
         val idea: String = "",
         val contact: String = "",
+        val nickname: String = "",
         val attach: Boolean = true,
         val pictures: Boolean = true,
         val detailsOpen: Boolean = false,
@@ -71,6 +72,7 @@ internal class ReportDialog(
             putString(KEY_WHAT, what)
             putString(KEY_IDEA, idea)
             putString(KEY_CONTACT, contact)
+            putString(KEY_NICKNAME, nickname)
             putBoolean(KEY_ATTACH, attach)
             putBoolean(KEY_PICTURES, pictures)
             putBoolean(KEY_DETAILS_OPEN, detailsOpen)
@@ -87,6 +89,7 @@ internal class ReportDialog(
             private const val KEY_WHAT = "what"
             private const val KEY_IDEA = "idea"
             private const val KEY_CONTACT = "contact"
+            private const val KEY_NICKNAME = "nickname"
             private const val KEY_ATTACH = "attach"
             private const val KEY_PICTURES = "pictures"
             private const val KEY_DETAILS_OPEN = "details_open"
@@ -102,6 +105,7 @@ internal class ReportDialog(
                 what = b.getString(KEY_WHAT, ""),
                 idea = b.getString(KEY_IDEA, ""),
                 contact = b.getString(KEY_CONTACT, ""),
+                nickname = b.getString(KEY_NICKNAME, ""),
                 attach = b.getBoolean(KEY_ATTACH, true),
                 pictures = b.getBoolean(KEY_PICTURES, true),
                 detailsOpen = b.getBoolean(KEY_DETAILS_OPEN, false),
@@ -243,6 +247,9 @@ internal class ReportDialog(
     private val ideaErr = errorLine()
     private val contact = field(R.string.label_email_for_reply, multiLine = false, max = FeedbackCore.CONTACT_MAX).apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        imeOptions = EditorInfo.IME_ACTION_NEXT
+    }
+    private val nickname = field(R.string.label_nickname, multiLine = false, max = FeedbackCore.NICKNAME_MAX).apply {
         imeOptions = EditorInfo.IME_ACTION_DONE
     }
     private val privateNote = Ui.note(a, a.getString(R.string.note_only_developer_reads_details)).apply {
@@ -276,6 +283,7 @@ internal class ReportDialog(
             what = what.text.toString(),
             idea = idea.text.toString(),
             contact = contact.text.toString(),
+            nickname = nickname.text.toString(),
             attach = attach.isChecked,
             pictures = pictures.isChecked,
             detailsOpen = detailsOpen,
@@ -384,6 +392,7 @@ internal class ReportDialog(
             bottomMargin = Ui.dp(a, 4f)
         })
         col.addView(contact, Ui.matchWrap())
+        col.addView(nickname, Ui.matchWrap(Ui.dp(a, 6f)))
         col.addView(privateNote, Ui.matchWrap(Ui.dp(a, 2f)))
         col.addView(status, Ui.matchWrap(Ui.dp(a, 6f)))
         col.addView(github, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -394,8 +403,12 @@ internal class ReportDialog(
             what.setText(st.what)
             idea.setText(st.idea)
             contact.setText(st.contact)
+            nickname.setText(st.nickname.ifEmpty { Prefs.nickname(a) })
             applyKind(st.kind)
-        } ?: applyKind(kind)
+        } ?: run {
+            nickname.setText(Prefs.nickname(a))
+            applyKind(kind)
+        }
 
         summary.doAfterTextChanged { showError(summary, summaryErr, null) }
         idea.doAfterTextChanged { showError(idea, ideaErr, null) }
@@ -622,6 +635,8 @@ internal class ReportDialog(
         val bug = kind == Kind.BUG
         val withFile = bug && attach.isChecked
         val withPictures = withFile && pictures.isChecked
+        val nick = FeedbackCore.cleanNickname(nickname.text.toString())
+        if (nick.isNotEmpty()) Prefs.setNickname(a, nick)
         val report = FeedbackCore.Report(
             kind = kind,
             summary = if (bug) summary.text.toString() else "",
@@ -630,6 +645,7 @@ internal class ReportDialog(
             tool = FeedbackCore.toolName(Prefs.tool(a).key),
             version = BuildConfig.VERSION_NAME,
             details = "",
+            nickname = nick,
         )
         val app = a.applicationContext
         val loading = data

@@ -27,11 +27,11 @@ import kotlin.test.assertTrue
 class FeedbackCoreTest {
     private val id = "K7P2-9QXD"
     private val token = "ab".repeat(32)
-    private val fields = setOf("kind", "summary", "text", "contact", "tool", "platform", "version", "details", "has_file")
+    private val fields = setOf("kind", "summary", "text", "contact", "nickname", "tool", "platform", "version", "details", "has_file")
 
     private fun report(kind: Kind = Kind.BUG, summary: String = "Stops at the shop", text: String = "It stopped.",
-                       contact: String = "", details: String = "App: Arkysuite Android 1.9.0") =
-        FeedbackCore.Report(kind, summary, text, contact, "secret-shop", "1.9.0", details)
+                       contact: String = "", details: String = "App: Arkysuite Android 1.9.0", nickname: String = "") =
+        FeedbackCore.Report(kind, summary, text, contact, "secret-shop", "1.9.0", details, nickname)
 
     private fun parse(json: String) = MiniJson.parse(json) as Map<*, *>
 
@@ -42,6 +42,7 @@ class FeedbackCoreTest {
         assertEquals("bug", p["kind"])
         assertEquals("Stops", p["summary"])
         assertEquals("me@x.y", p["contact"])
+        assertEquals("", p["nickname"])
         assertEquals("secret-shop", p["tool"])
         assertEquals("android", p["platform"])
         assertEquals("1.9.0", p["version"])

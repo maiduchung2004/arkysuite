@@ -1,7 +1,6 @@
 import os
-import tkinter as tk
 import webbrowser
-from tkinter import messagebox, ttk
+from tkinter import messagebox
 
 from flat_menu import FlatMenu, mix_color
 
@@ -19,6 +18,7 @@ TEXTS = {
     'tip_sponsor': {'en': 'Support Arkysuite', 'vi': 'Ủng hộ Arkysuite'},
     'menu_sponsors': {'en': 'GitHub Sponsors', 'vi': 'GitHub Sponsors'},
     'menu_qr': {'en': 'Bank transfer QR (Vietnam)', 'vi': 'Chuyển khoản bằng mã QR'},
+    'menu_leaderboard': {'en': 'Contributor leaderboard', 'vi': 'Bảng xếp hạng đóng góp'},
     'soon': {'en': ' (coming soon)', 'vi': ' (sắp có)'},
     'qr_title': {'en': 'Support Arkysuite', 'vi': 'Ủng hộ Arkysuite'},
     'qr_hint': {'en': 'Scan with a Vietnamese banking app or MoMo.\nThank you for supporting Arkysuite!',
@@ -64,34 +64,21 @@ def report_menu(button, colors, lang, report):
 def support_menu(button, colors, lang):
     menu = popup_menu(button, colors)
     has_qr = os.path.isfile(QR_FILE)
-    menu.add_command(label=text('menu_sponsors', lang) + ('' if SPONSOR_URL else text('soon', lang)),
-                     command=lambda: webbrowser.open(SPONSOR_URL), state='normal' if SPONSOR_URL else 'disabled')
     menu.add_command(label=text('menu_qr', lang) + ('' if has_qr else text('soon', lang)),
                      command=lambda: show_qr(button, colors, lang), state='normal' if has_qr else 'disabled')
+    menu.add_command(label=text('menu_leaderboard', lang),
+                     command=lambda: open_leaderboard(button, lang))
+    menu.add_command(label=text('menu_sponsors', lang) + ('' if SPONSOR_URL else text('soon', lang)),
+                     command=lambda: webbrowser.open(SPONSOR_URL), state='normal' if SPONSOR_URL else 'disabled')
     show_menu(menu, button)
 
 
+def open_leaderboard(widget, lang):
+    import report
+    if not report.open_leaderboard(widget):
+        messagebox.showwarning('Arkysuite', report.text('no_browser_link_copied', lang), parent=widget)
+
+
 def show_qr(widget, colors, lang):
-    c, owner = colors, widget.winfo_toplevel()
-    win = tk.Toplevel(owner, bg=c['bg'], padx=16, pady=14)
-    win.title(text('qr_title', lang))
-    win.resizable(False, False)
-    win.transient(owner)
-    image = tk.PhotoImage(master=win, file=QR_FILE)
-    while image.width() > 300:
-        image = image.subsample(2)
-    label = tk.Label(win, image=image, bg=c['bg'], bd=0)
-    label.image = image
-    label.pack()
-    tk.Label(win, text=text('qr_hint', lang), bg=c['bg'], fg=c['muted'], font=('Segoe UI', 9),
-             justify='center').pack(pady=(10, 10))
-    ttk.Button(win, text=text('close', lang), command=win.destroy).pack()
-    win.bind('<Escape>', lambda e: win.destroy())
-    from ui_style import PALETTES, dark_title_bar
-    dark_title_bar(win, c['bg'] == PALETTES['dark']['bg'])
-    win.update_idletasks()
-    x = owner.winfo_rootx() + (owner.winfo_width() - win.winfo_reqwidth()) // 2
-    y = owner.winfo_rooty() + (owner.winfo_height() - win.winfo_reqheight()) // 3
-    win.geometry(f'+{max(0, x)}+{max(0, y)}')
-    win.focus_set()
-    return win
+    import donate
+    return donate.open_donate(widget, colors, lang)

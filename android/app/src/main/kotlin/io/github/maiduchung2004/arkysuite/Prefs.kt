@@ -482,4 +482,13 @@ object Prefs {
         sp(ctx).edit { putString(DEBUG_TEST_PACKAGES, now.joinToString("\n")) }
         A11yForegroundGate.reload(ctx)
     }
+
+    private const val NICKNAME = "nickname"
+
+    fun nickname(ctx: Context): String = sp(ctx).getString(NICKNAME, "") ?: ""
+
+    fun setNickname(ctx: Context, value: String) {
+        val clean = io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore.cleanNickname(value)
+        if (clean.isNotEmpty()) sp(ctx).edit { putString(NICKNAME, clean) }
+    }
 }

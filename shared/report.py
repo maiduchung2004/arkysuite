@@ -47,9 +47,10 @@ RELEASES_URL = REPO_URL + '/releases/latest'
 FEEDBACK_URL = 'https://arkysuite-feedback.maiduchung2004.workers.dev'
 FEEDBACK_ENV = 'ARKYSUITE_FEEDBACK_URL'
 STATUS_URL = FEEDBACK_URL + '/status'
+LEADERBOARD_URL = FEEDBACK_URL + '/leaderboard'
 MAX_LINK = 2000
 MAX_ZIP = 9_000_000
-MAX_SUMMARY, MAX_TEXT, MAX_CONTACT, MAX_FIELD = 120, 4000, 200, 4000
+MAX_SUMMARY, MAX_TEXT, MAX_CONTACT, MAX_NICKNAME, MAX_FIELD = 120, 4000, 200, 40, 4000
 BODY_MAX = 32768
 MAX_SHOTS = 6
 HTTP_TIMEOUT = 30
@@ -105,6 +106,7 @@ TEXTS = {
     'file_fixed': {'en': 'The text has been received. Send again sends this same file.',
                    'vi': 'Phần chữ đã được nhận. Gửi lại sẽ gửi đúng file này.'},
     'contact': {'en': 'Email for a reply (optional)', 'vi': 'Email để tác giả trả lời (không bắt buộc)'},
+    'nickname': {'en': 'Leaderboard nickname (optional)', 'vi': 'Biệt danh trên BXH (không bắt buộc)'},
     'private_note': {'en': 'Only the developer reads it; it is not public. The version and device info are sent with it, no '
                            'need to write them.',
                      'vi': 'Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi.'},
@@ -345,6 +347,48 @@ def settings_text(settings, keys, choices=None):
     return '\n'.join(lines)
 
 
+def clean_nickname(value):
+    s = re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]+', '', str(value or ''))
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s[:MAX_NICKNAME]
+
+
+def _settings_path():
+    local = os.environ.get('LOCALAPPDATA') or ''
+    return os.path.join(local, 'Arkysuite', 'settings.json') if local else ''
+
+
+def load_nickname():
+    path = _settings_path()
+    if not path:
+        return ''
+    try:
+        with open(path, encoding='utf-8') as f:
+            raw = json.load(f).get('nickname', '')
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ''
+    return clean_nickname(raw) if isinstance(raw, str) else ''
+
+
+def save_nickname(value):
+    path = _settings_path()
+    nick = clean_nickname(value)
+    if not path or not nick:
+        return
+    try:
+        with open(path, encoding='utf-8') as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            data = {}
+    except (OSError, ValueError):
+        data = {}
+    data['nickname'] = nick
+    try:
+        write_json(path, data)
+    except OSError:
+        pass
+
+
 def latest_known():
     try:
         with open(os.path.join(os.environ['LOCALAPPDATA'], 'Arkysuite', 'settings.json'), encoding='utf-8') as f:
@@ -565,6 +609,13 @@ def open_status_page(widget, ref=''):
     return False
 
 
+def open_leaderboard(widget):
+    if open_link(LEADERBOARD_URL):
+        return True
+    copy_text(widget, LEADERBOARD_URL)
+    return False
+
+
 def reveal(path):
     try:
         subprocess.Popen(f'"{explorer()}" /select,"{os.path.normpath(path)}"')
@@ -724,13 +775,14 @@ def _request(url, data, method, headers):
         raise SendError(type(e).__name__) from e
 
 
-def feedback_payload(kind, ctx, summary, text_, contact, details, has_file):
-    """Exactly the 9 fields of the contract. Over BODY_MAX bytes, cut details first, then the end of text."""
+def feedback_payload(kind, ctx, summary, text_, contact, details, has_file, nickname=''):
+    """10 fields of the contract (9 legacy + optional nickname). Over BODY_MAX bytes, cut details first, then text."""
     bug = kind == 'bug'
     payload = {'kind': 'bug' if bug else 'idea', 'summary': summary.strip()[:MAX_SUMMARY] if bug else '',
                'text': text_.strip()[:MAX_TEXT], 'contact': contact.strip()[:MAX_CONTACT],
                'tool': str(ctx.get('key') or 'hub'), 'platform': 'pc', 'version': str(ctx.get('version', '')).lstrip('vV'),
-               'details': (details or '')[:MAX_FIELD], 'has_file': bool(has_file) and bug}
+               'details': (details or '')[:MAX_FIELD], 'has_file': bool(has_file) and bug,
+               'nickname': clean_nickname(nickname)}
     for field in ('details', 'text'):
         over, value = len(_body(payload)) - BODY_MAX, payload[field]
         end = len(value)
@@ -796,7 +848,7 @@ def deliver(base, job, state, cancelled=lambda: False):
     for again in (bool(state.get('accepted')), False):
         if not state.get('accepted'):
             payload = feedback_payload(job['kind'], job['ctx'], job['summary'], job['text'], job['contact'], job['details'],
-                                       data is not None)
+                                       data is not None, job.get('nickname', ''))
             accepted = post_feedback(base, payload)
             state['data'] = data
             state['accepted'] = accepted
@@ -1460,7 +1512,19 @@ class ReportWindow:
             self.file_part(body)
         if not bug:
             self.field(body, 'idea', text('idea_box', self.lang), MAX_TEXT, self.IDEA_LINES)
-        self.field(body, 'contact', text('contact', self.lang), MAX_CONTACT)
+        pair = tk.Frame(body, bg=c['bg'])
+        pair.pack(fill='x')
+        pair.columnconfigure(0, weight=1)
+        pair.columnconfigure(1, weight=1)
+        left_col = tk.Frame(pair, bg=c['bg'])
+        left_col.grid(row=0, column=0, sticky='ew', padx=(0, px(6)))
+        right_col = tk.Frame(pair, bg=c['bg'])
+        right_col.grid(row=0, column=1, sticky='ew', padx=(px(6), 0))
+        self.field(left_col, 'contact', text('contact', self.lang), MAX_CONTACT)
+        nick = self.field(right_col, 'nickname', text('nickname', self.lang), MAX_NICKNAME)
+        saved_nick = load_nickname()
+        if saved_nick:
+            nick.var.set(saved_nick)
         self.label(body, 'private_note', text('private_note' if bug else 'private_note_idea', self.lang), fg=c['muted'],
                    font=(FONT, 9), pady=(px(8), 0))
         self.status = self.label(body, 'status', '', font=(FONT, 9), pady=(px(10), 0))
@@ -1915,9 +1979,12 @@ class ReportWindow:
                 error.__cause__ = e
                 self.show_failure(error)
                 return
+        nick = clean_nickname(self.value('nickname'))
+        if nick:
+            save_nickname(nick)
         job = {'kind': self.kind, 'ctx': self.snapshot(), 'summary': self.value('summary'),
-               'text': self.value('what' if bug else 'idea'), 'contact': self.value('contact'), 'details': self.details,
-               'attach': attach, 'shots': shots, 'lang': self.lang,
+               'text': self.value('what' if bug else 'idea'), 'contact': self.value('contact'), 'nickname': nick,
+               'details': self.details, 'attach': attach, 'shots': shots, 'lang': self.lang,
                'full': _full(self.ctx, self.details) if attach else None}
         self.state = state = {'accepted': self.accepted, 'data': self.data}
         self.cancel = threading.Event()

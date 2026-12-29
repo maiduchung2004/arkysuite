@@ -25,7 +25,7 @@ from fakes import button_fill  # noqa: E402
 from test_report import TOOL, TkCase, make_ctx, png, press  # noqa: E402
 
 REAL_FEEDBACK_URL = report.feedback_url
-FIELDS = ('kind', 'summary', 'text', 'contact', 'tool', 'platform', 'version', 'details', 'has_file')
+FIELDS = ('kind', 'summary', 'text', 'contact', 'tool', 'platform', 'version', 'details', 'has_file', 'nickname')
 TOOLS = {'secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth', 'draft-helper', 'gear-check', 'hub'}
 CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
 SPEC = {
@@ -87,11 +87,13 @@ SPEC = {
 
 
 def check(e):
-    """Same as check() of analytics/feedback.js: exactly 9 fields, types and limits; otherwise None
+    """Same as check() of analytics/feedback.js: 9 required fields + optional nickname, types and limits; otherwise None
     (the server answers 400)."""
-    if not isinstance(e, dict) or set(e) != set(FIELDS):
+    if not isinstance(e, dict) or not set(FIELDS[:-1]).issubset(e) or not set(e).issubset(FIELDS):
         return None
-    if not all(isinstance(e[k], bool) if k == 'has_file' else isinstance(e[k], str) for k in FIELDS):
+    if not all(isinstance(e[k], bool) if k == 'has_file' else isinstance(e[k], str) for k in e):
+        return None
+    if len(e.get('nickname', '')) > 40:
         return None
     bug = e['kind'] == 'bug'
     if not bug and e['kind'] != 'idea':
@@ -283,7 +285,7 @@ class PayloadTest(SendCase):
         self.assertEqual(list(payload), list(FIELDS))
         self.assertEqual(payload, {'kind': 'bug', 'summary': 'Gold not read', 'text': 'It stopped at the shop.\nTwice.',
                                    'contact': 'me@example.com', 'tool': 'secret-shop', 'platform': 'pc', 'version': '1.9.1',
-                                   'details': rw.details, 'has_file': True})
+                                   'details': rw.details, 'has_file': True, 'nickname': ''})
         self.assertIsNotNone(check(payload))
         ref = next(iter(self.server.reports))
         put = self.server.puts()[0]
@@ -341,7 +343,7 @@ class PayloadTest(SendCase):
             payload = json.loads(self.server.posts()[-1]['body'].decode('utf-8'))
             self.assertEqual(payload, {'kind': 'idea', 'summary': '', 'text': 'Thêm nút dừng nhanh, cảm ơn!', 'contact': '',
                                        'tool': 'secret-shop', 'platform': 'pc', 'version': '1.9.1', 'details': '',
-                                       'has_file': False})
+                                       'has_file': False, 'nickname': ''})
             self.assertIn('Thêm nút'.encode('utf-8'), self.server.posts()[-1]['body'])
             self.assertIn('sent', rw.widgets)
             rw.close()

@@ -17,6 +17,7 @@ stops because of an error, the Arkysuite window also shows **Report this problem
   GitHub never has pictures.
 - **Send feedback**: one box for your idea.
 - **Email for a reply** is optional.
+- **Leaderboard nickname** is optional (up to 40 characters). If your report or idea is credited, this nickname appears on the [contributor leaderboard](https://arkysuite-feedback.maiduchung2004.workers.dev/leaderboard).
 
 Press **Send**: the report goes straight to the developer over HTTPS (`arkysuite-feedback.maiduchung2004.workers.dev`), is not
 public, and is deleted after 90 days. You get a reference such as `K7P2-9QXD`. Nothing is sent before you press **Send**.

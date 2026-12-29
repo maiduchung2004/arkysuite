@@ -15,6 +15,7 @@ object FeedbackCore {
     const val SUMMARY_MAX = 120
     const val TEXT_MAX = 4000
     const val CONTACT_MAX = 200
+    const val NICKNAME_MAX = 40
     const val DETAILS_MAX = 4000
     const val BODY_MAX = 32768
     const val FILE_MAX = 9_000_000L
@@ -48,6 +49,7 @@ object FeedbackCore {
         val tool: String,
         val version: String,
         val details: String,
+        val nickname: String = "",
     )
 
     sealed class Failure {
@@ -74,6 +76,9 @@ object FeedbackCore {
     fun cut(s: String, max: Int): String =
         if (s.codePointCount(0, s.length) <= max) s else s.substring(0, s.offsetByCodePoints(0, max))
 
+    fun cleanNickname(s: String): String =
+        cut(s.replace(Regex("[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f]+"), "").replace(Regex("\\s+"), " ").trim(), NICKNAME_MAX)
+
     fun withoutFolders(s: String): String = s.replace(FOLDERS, "")
 
     fun fileErrorText(e: Throwable): String =
@@ -93,20 +98,21 @@ object FeedbackCore {
         }
     }
 
-    private fun json(r: Report, summary: String, text: String, contact: String, details: String, hasFile: Boolean) =
+    private fun json(r: Report, summary: String, text: String, contact: String, nickname: String, details: String, hasFile: Boolean) =
         "{\"kind\":\"${r.kind.wire}\",\"summary\":\"${esc(summary)}\",\"text\":\"${esc(text)}\"," +
-            "\"contact\":\"${esc(contact)}\",\"tool\":\"${esc(r.tool)}\",\"platform\":\"$PLATFORM\"," +
+            "\"contact\":\"${esc(contact)}\",\"nickname\":\"${esc(nickname)}\",\"tool\":\"${esc(r.tool)}\",\"platform\":\"$PLATFORM\"," +
             "\"version\":\"${esc(r.version)}\",\"details\":\"${esc(details)}\",\"has_file\":$hasFile}"
 
     fun payload(r: Report, hasFile: Boolean): String {
         val bug = r.kind == Kind.BUG
         val summary = if (bug) cut(r.summary.trim(), SUMMARY_MAX) else ""
         val contact = cut(r.contact.trim(), CONTACT_MAX)
+        val nickname = cleanNickname(r.nickname)
         var text = cut(r.text.trimEnd(), TEXT_MAX)
         var details = cut(r.details, DETAILS_MAX)
         val file = bug && hasFile
-        fun body() = json(r, summary, text, contact, details, file)
-        fun fits(t: String, d: String) = json(r, summary, t, contact, d, file).toByteArray(Charsets.UTF_8).size <= BODY_MAX
+        fun body() = json(r, summary, text, contact, nickname, details, file)
+        fun fits(t: String, d: String) = json(r, summary, t, contact, nickname, d, file).toByteArray(Charsets.UTF_8).size <= BODY_MAX
         fun shrink(s: String, fitsWith: (String) -> Boolean): String {
             var lo = 0
             var hi = codePoints(s)

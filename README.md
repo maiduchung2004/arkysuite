@@ -135,6 +135,7 @@ nothing about you. The iPhone app reads the same notices, but asks GitHub for a 
 Once sent, it cannot be taken back. Draft Helper never sends pictures by itself. Draft pictures you choose to send have both players' names
 covered, but the match can still be found by its heroes; useful pictures may be kept as private samples.
 *Check a report* opens a page at the same address in your browser.
+*Support Arkysuite* opens the donation dialog with a dynamic VietQR code (`/v1/donate/intent`) only when you press **Generate QR**, and *Contributor leaderboard* opens `arkysuite-feedback.maiduchung2004.workers.dev/leaderboard`.
 
 ## Run from source
 

@@ -16,6 +16,7 @@ nút **Báo lỗi này** cạnh nút **Bắt đầu**.
   tool dừng, có thể hiện tên người chơi. Không muốn gửi ảnh thì bỏ tích. File cho GitHub không bao giờ có ảnh.
 - **Góp ý**: một ô để viết góp ý.
 - **Email để tác giả trả lời** không bắt buộc.
+- **Biệt danh trên BXH** không bắt buộc (tối đa 40 ký tự). Nếu báo lỗi hoặc góp ý được ghi nhận, biệt danh này sẽ hiện trên [bảng xếp hạng đóng góp](https://arkysuite-feedback.maiduchung2004.workers.dev/leaderboard).
 
 Bấm **Gửi**: báo lỗi đi thẳng tới tác giả qua HTTPS (`arkysuite-feedback.maiduchung2004.workers.dev`), không công khai và được xoá
 sau 90 ngày. Bạn nhận một mã, ví dụ `K7P2-9QXD`. Chưa có gì được gửi trước khi bạn bấm **Gửi**. Đã gửi thì không rút lại được. Nếu
