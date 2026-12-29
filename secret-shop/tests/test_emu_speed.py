@@ -219,7 +219,7 @@ def restore_before_prepare():
 
 def fallback_log():
     win = FakeAdbWindow()
-    win.prepare, win.on_fallback = prepared(PICKED), None
+    win.prepare, win.on_fallback, win.last_fallback_reason = prepared(PICKED), None, 'frozen'
     logs, _ = run_until_shop(win)
     n = len(logs)
     win.on_fallback('ldopengl', 'screencap')
@@ -228,7 +228,13 @@ def fallback_log():
             shop.t('log_emu_fallback', old='MaaTouch', new='input')]
     new = logs[n:]
     ok = len(new) == 2 and all(m.endswith(w) and level == 'warn' for (m, level), w in zip(new, want))
-    return ok, ' | '.join(m for m, _ in new)
+    traces = []
+    from bot_base import prepare_emulator
+    prepare_emulator(win, False, lambda m, level='info': None, lambda k, **kw: k, lambda *a: None, 'r',
+                     trace_fn=lambda fn: traces.append(fn()))
+    win.on_fallback('PrintWindow', 'screencap')
+    ok = ok and traces == ['emulator fallback: PrintWindow -> screencap (frozen)']
+    return ok, ' | '.join(m for m, _ in new) + f' | trace={traces}'
 
 
 def scroll_settle():

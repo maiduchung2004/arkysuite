@@ -181,7 +181,7 @@ def recover_frozen_capture(win, ref, auto_restore, grab, sleep_fn, clock, trace_
     return False, img, reason
 
 
-def prepare_emulator(win, auto_restore, log_fn, t_fn, restore_fn, restored_key):
+def prepare_emulator(win, auto_restore, log_fn, t_fn, restore_fn, restored_key, trace_fn=None):
     prepare = getattr(win, 'prepare', None)
     if not prepare:
         return
@@ -194,4 +194,10 @@ def prepare_emulator(win, auto_restore, log_fn, t_fn, restore_fn, restored_key):
     if m is not None:
         log_fn(t_fn('log_emu_methods', capture=m.get('capture', 'screencap'), ms=m.get('capture_ms', '?'),
                     touch=m.get('touch', 'input')))
-    win.on_fallback = lambda old, new: log_fn(t_fn('log_emu_fallback', old=old, new=new), 'warn')
+
+    def on_fallback(old, new):
+        log_fn(t_fn('log_emu_fallback', old=old, new=new), 'warn')
+        if trace_fn:
+            reason = getattr(win, 'last_fallback_reason', '') or 'unknown'
+            trace_fn(lambda: f'emulator fallback: {old} -> {new} ({reason})')
+    win.on_fallback = on_fallback

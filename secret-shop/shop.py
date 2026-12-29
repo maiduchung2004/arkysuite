@@ -1878,7 +1878,8 @@ class ShopBot(RunLog):
         try:
             if not self.targets:
                 raise failure('err_no_targets')
-            prepare_emulator(self.win, self.auto_restore, self.log, t, restore_emulator, 'log_restored')
+            prepare_emulator(self.win, self.auto_restore, self.log, t, restore_emulator, 'log_restored',
+                             trace_fn=self.trace)
             self.ensure_shop()
             self.again_when_back(self.baseline, 0)
             self.again_when_back(self.baseline, 1)

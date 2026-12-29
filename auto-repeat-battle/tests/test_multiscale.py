@@ -11,55 +11,55 @@ from build_assets import ALL_NATIVE_SIZES as NATIVE_SIZES, NATIVE, native_frame
 
 CALIB = os.path.join(arb.ROOT, 'calib', NATIVE)
 SCREENS = {
-    'stage_info_story_background_battling_cleared': 'stage',
-    'select_supporter_story_background_battling_cleared': 'supporter',
-    'ready_friendly_stage_cleared': 'ready',
-    'ready_story_background_battling_cleared': 'ready',
+    'stage_ready': 'stage',
+    'supporter': 'supporter',
+    'ready': 'ready',
     'quick_battling': 'quick',
     'purchase_energy': 'energy_popup',
     'story_dialog_skip': 'skip',
     'skip_popup_story': 'story_skip',
-    'clear_story_missions_done': 'clear',
-    'clear_friendly_stage': 'clear',
-    'result_story': 'result',
+    'clear': 'clear',
+    'result': 'result',
     'try_again': 'try_again',
     'friend_request': 'friend',
-    'stage_info_story_scroll_cleared': 'stage',
-    'stage_info_story_scroll_uncleared': 'stage',
-    'friendly_stage_junction_3way': 'friendly_dir',
-    'friendly_stage_junction_4way': 'friendly_dir',
-    'friendly_stage_dead_end': 'friendly_dir',
-    'friendly_stage_clear_portal': 'clear_portal',
-    'friendly_stage_stop_exploring_popup': 'clear_portal_popup',
+    'stage_view_story': 'stage',
+    'stage_roman_1': 'stage',
+    'stage_roman_2': 'stage',
+    'stage_bright_last': 'stage',
+    'friendly_3way': 'friendly_dir',
+    'friendly_4way': 'friendly_dir',
+    'friendly_dead_end': 'friendly_dir',
+    'friendly_portal': 'clear_portal',
+    'friendly_portal_popup': 'clear_portal_popup',
     'ready_hunt': 'ready',
-    'ready_spirit_altar': 'ready',
-    'ready_insufficient_hero_inventory': 'inventory_full',
-    'ready_insufficient_artifact_inventory': 'inventory_full',
+    'ready_altar': 'ready',
+    'inv_full_hero': 'inventory_full',
+    'inv_full_artifact': 'inventory_full',
     'connection_unlocked': 'connection_unlocked',
-    'tap_to_close': 'tap_close',
+    'tap_close': 'tap_close',
     'ready_story_team': 'story_team',
-    'ready_start_quest_story_green': 'ready',
+    'ready_start_quest_green': 'ready',
     'skip_tutorial_ready_supporter_auto': 'skip_tutorial',
     'skip_tutorial_battle_auto_speed': 'skip_tutorial',
     'skip_tutorial_labyrinth_large_map': 'skip_tutorial',
     'skip_tutorial_labyrinth_clear_portal': 'skip_tutorial',
-    'stage_quick_menu_open': 'quick_menu',
+    'quick_menu': 'quick_menu',
     'rank_up': 'rank_up',
     'battle_auto_off': None,
     'battle_auto_on': None,
     'battle_auto_locked': None,
 }
 BUTTONS = {
-    'stage_info_story_background_battling_cleared': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
-    'stage_info_story_scroll_cleared': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
-    'stage_info_story_scroll_uncleared': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
-    'select_supporter_story_background_battling_cleared': [(arb.SELECT_TEAM, arb.TAP_OFFSET, 'green', 'R')],
-    'ready_friendly_stage_cleared': [(arb.START_BTN, arb.TAP_OFFSET, 'green', 'R')],
-    'ready_story_background_battling_cleared': [(arb.START_BTN, arb.TAP_OFFSET, 'green', 'R')],
+    'stage_ready': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
+    'stage_view_story': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
+    'stage_roman_1': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
+    'stage_roman_2': [(arb.STAGE_READY, arb.TAP_OFFSET, 'green', 'R')],
+    'supporter': [(arb.SELECT_TEAM, arb.TAP_OFFSET, 'green', 'R')],
+    'ready': [(arb.START_BTN, arb.TAP_OFFSET, 'green', 'R')],
     'purchase_energy': [(arb.PE_CANCEL, arb.TAP_OFFSET, 'brown', 'C'), (arb.PE_BUY, arb.TAP_OFFSET, 'green', 'C')],
     'skip_popup_story': [(arb.SKIP_CONFIRM, arb.TAP_OFFSET, 'blue', 'C')],
-    'friendly_stage_stop_exploring_popup': [(arb.STOP_EXPLORING_BTN, arb.TAP_OFFSET, 'blue', 'C')],
-    'result_story': [(arb.RESULT_CONFIRM, arb.TAP_OFFSET, 'green', 'R')],
+    'friendly_portal_popup': [(arb.STOP_EXPLORING_BTN, arb.TAP_OFFSET, 'blue', 'C')],
+    'result': [(arb.RESULT_CONFIRM, arb.TAP_OFFSET, 'green', 'R')],
     'try_again': [(arb.TRY_AGAIN, arb.TAP_OFFSET, 'brown', 'R'), (arb.LEAVE_BTN, arb.TAP_OFFSET, 'brown', 'L')],
     'friend_request': [(arb.FRIEND_CANCEL, arb.TAP_OFFSET, 'brown', 'C')],
     'connection_unlocked': [(arb.CONN_UNLOCK_OK, arb.TAP_OFFSET, 'brown', 'C')],
@@ -181,7 +181,7 @@ def safety(v, name, img):
 def main():
     results = []
     phone_folder = CALIB
-    phone_cases = {'select_supporter_story_background_battling_cleared': 'supporter',
+    phone_cases = {'supporter': 'supporter',
                    'ready_story_team': 'story_team',
                    'ready_hunt': 'ready'}
     for name, expected in phone_cases.items():
@@ -196,23 +196,23 @@ def main():
             if name == 'ready_hunt':
                 ok = ok and vision.ready_state(frame) == 'ready'
             results.append((f'{name}_2400x1080 (điện thoại) -> màn {expected}', ok, str(screen)))
-    no_pet = os.path.join(arb.ROOT, 'calib', 'regressions', 'ready_start_quest_story_no_pet_960x540.png')
+    no_pet = os.path.join(arb.ROOT, 'calib', 'regressions', 'ready_no_pet_960x540.png')
     if os.path.isfile(no_pet):
         frame, vision = arb.load_frame(no_pet), arb.Vision()
         got = vision.screen(frame), vision.ready_state(frame)
-        results.append(('ready_start_quest_story_no_pet -> màn ready, ready_state ready',
+        results.append(('ready_no_pet -> màn ready, ready_state ready',
                         got == ('ready', 'ready') and vision.is_screen(frame, 'ready'), str(got)))
     else:
-        print('  (bỏ qua: không có ảnh ready_start_quest_story_no_pet)')
-    locked = os.path.join(arb.ROOT, 'calib', 'regressions', 'stage_info_story_scales_locked_1280x720.png')
+        print('  (bỏ qua: không có ảnh ready_no_pet)')
+    locked = os.path.join(arb.ROOT, 'calib', 'regressions', 'stage_scales_locked_1280x720.png')
     if os.path.isfile(locked):
         frame, vision = arb.load_frame(locked), arb.Vision()
-        results.append(('stage_info_story_scales_locked -> màn stage',
+        results.append(('stage_scales_locked -> màn stage',
                         vision.screen(frame) == 'stage' and vision.is_screen(frame, 'stage'), str(vision.screen(frame))))
-        bad = safety(vision, 'stage_info_story_background_battling_cleared', frame)
-        results.append(('stage_info_story_scales_locked: điểm bấm an toàn', not bad, str(bad) if bad else ''))
+        bad = safety(vision, 'stage_ready', frame)
+        results.append(('stage_scales_locked: điểm bấm an toàn', not bad, str(bad) if bad else ''))
     else:
-        print('  (bỏ qua: không có ảnh stage_info_story_scales_locked)')
+        print('  (bỏ qua: không có ảnh stage_scales_locked)')
     paths = {(s, z): native_frame(f'{s}_{z}.png') for s in SCREENS for z in NATIVE_SIZES}
     if not all(os.path.isfile(p) for p in paths.values()):
         print(f'  (bỏ qua: không có đủ ảnh gốc calib/{NATIVE})')
@@ -236,7 +236,7 @@ def main():
             ok = ok and d['skip_tutorial_point'] is not None
         if want == 'quick_menu':
             ok = ok and d['quick_menu_close_point'] is not None
-        if name in ('friendly_stage_junction_3way', 'friendly_stage_junction_4way'):
+        if name in ('friendly_3way', 'friendly_4way'):
             ok = ok and d['friendly_dir'] == 'N'
         if name == 'battle_auto_off':
             lit = [on_bright_scenery(im) for im in frames]
@@ -274,6 +274,56 @@ def main():
                         ', '.join(bad_ru)))
     else:
         print('  (bỏ qua: không có ảnh rank_up)')
+    roman_pairs = [(z, native_frame(f'stage_roman_1_{z}.png'),
+                    native_frame(f'stage_roman_2_{z}.png')) for z in NATIVE_SIZES]
+    roman_pairs = [(z, arb.load_frame(p1), arb.load_frame(p2)) for z, p1, p2 in roman_pairs
+                   if os.path.isfile(p1) and os.path.isfile(p2)]
+    if roman_pairs:
+        bad_rm = []
+        for z, im1, im2 in roman_pairs:
+            diff = arb.stage_diff(arb.stage_title_gray(im2), arb.stage_title_gray(im1))
+            if not arb.stage_changed(arb.stage_title_gray(im2), arb.stage_title_gray(im1)):
+                bad_rm.append(f'{z}: diff={diff:.2f}')
+        results.append((f'stage_roman_1 vs 2: {len(roman_pairs)} cỡ -> nhận ra đổi bàn',
+                        not bad_rm, ', '.join(bad_rm)))
+    else:
+        print('  (bỏ qua: không có ảnh stage_roman_1/2)')
+    b8_path, b9_path = native_frame('stage_bright_8_1920x1080.png'), native_frame('stage_bright_9_1920x1080.png')
+    if os.path.isfile(b8_path) and os.path.isfile(b9_path):
+        im8, im9 = arb.load_frame(b8_path), arb.load_frame(b9_path)
+        t8, t9 = arb.stage_title_gray(im8), arb.stage_title_gray(im9)
+        j8 = arb.stage_title_gray(cv2.imdecode(cv2.imencode('.jpg', im8, [cv2.IMWRITE_JPEG_QUALITY, 85])[1], 1))
+        j9 = arb.stage_title_gray(cv2.imdecode(cv2.imencode('.jpg', im9, [cv2.IMWRITE_JPEG_QUALITY, 85])[1], 1))
+        ok_b = (v.screen(im8) == v.screen(im9) == 'stage'
+                and arb.stage_changed(t9, t8)
+                and not arb.stage_changed(j8, t8)
+                and not arb.stage_changed(j9, t9))
+        results.append(('stage_bright_8 vs 9 (1920x1080): nhận ra đổi bàn, JPEG-85 giữ nguyên', ok_b,
+                        f'diff={arb.stage_diff(t9, t8):.2f} px={arb.stage_changed_px(t9, t8)} '
+                        f'j8_px={arb.stage_changed_px(j8, t8)} j9_px={arb.stage_changed_px(j9, t9)}'))
+    else:
+        print('  (bỏ qua: không có ảnh stage_bright_8/9)')
+    stage_dir = CALIB
+    stage_files = sorted(f for f in os.listdir(stage_dir) if f.startswith('stage_') and f.endswith('.png')) \
+        if os.path.isdir(stage_dir) else []
+    if stage_files:
+        uncleared_pref = ('stage_ready_2_', 'stage_ready_3_', 'stage_roman_2_', 'stage_view_story_2_', 'stage_bright_9_',
+                          'stage_bright_last_')
+        bad_cb = []
+        for name in stage_files:
+            im = arb.load_frame(os.path.join(stage_dir, name))
+            want_cleared = not name.startswith(uncleared_pref)
+            want_below = not ((name.startswith('stage_ready_') and not name.startswith(('stage_ready_2_', 'stage_ready_3_')))
+                              or name.startswith('stage_bright_last_'))
+            got_cleared = v.stage_cleared(im)
+            got_below = arb.has_stage_below(im)
+            if got_cleared != want_cleared or got_below != want_below:
+                bad_cb.append(f'{name}: cleared={got_cleared}({v.stage_cleared_score(im):.2f})/{want_cleared} '
+                              f'below={got_below}({arb.stage_below_score(im):.1f})/{want_below}')
+        results.append((f'stage_cleared & stage_below: {len(stage_files)} ảnh stage đúng trạng thái', not bad_cb,
+                        ', '.join(bad_cb[:5])))
+    else:
+        print('  (bỏ qua: không có ảnh stage_*)')
     ew = arb.EmuWindow.__new__(arb.EmuWindow)
     dev_cases = [
         ((1920, 1080), (480, 270), (960, 540)),

@@ -98,8 +98,23 @@ class BattleLayout private constructor(val baseW: Int) {
         val STAGE_READY_REGION = Rect(765, 457, PC_W, PC_H)
         val STAGE_ICONS_REGION = Rect(586, 452, 766, PC_H)
         val STAGE_READY = Pair(843, 497)
-        val STAGE_TITLE_REGION = Rect(66, 154, 243, 197)
+        val STAGE_TITLE_REGION = Rect(70, 162, 243, 185) // 1-line stage title band (number + name)
+        val STAGE_CLEARED_REGION = Rect(44, 176, 74, 206) // Green checkmark badge on bottom-right of selected circle
+        const val STAGE_BELOW_THRESHOLD = 22.0
+        val STAGE_BELOW_CENTERS_X = intArrayOf(40, 44, 48, 51)
+        val STAGE_BELOW_CENTERS_Y = intArrayOf(248, 250, 252, 254)
+        // 36 (dxi, dyi, dxo, dyo) integer offsets for ring r_in=17, r_out=21
+        val STAGE_BELOW_RING_PTS = intArrayOf(
+            17, 0, 21, 0, 17, 3, 21, 4, 16, 6, 20, 7, 15, 8, 18, 10, 13, 11, 16, 13, 11, 13, 13, 16,
+            9, 15, 11, 18, 6, 16, 7, 20, 3, 17, 4, 21, 0, 17, 0, 21, -3, 17, -4, 21, -6, 16, -7, 20,
+            -8, 15, -10, 18, -11, 13, -13, 16, -13, 11, -16, 13, -15, 8, -18, 10, -16, 6, -20, 7, -17, 3, -21, 4,
+            -17, 0, -21, 0, -17, -3, -21, -4, -16, -6, -20, -7, -15, -8, -18, -10, -13, -11, -16, -13, -11, -13, -13, -16,
+            -9, -15, -11, -18, -6, -16, -7, -20, -3, -17, -4, -21, 0, -17, 0, -21, 3, -17, 4, -21, 6, -16, 7, -20,
+            9, -15, 11, -18, 11, -13, 13, -16, 13, -11, 16, -13, 15, -9, 18, -11, 16, -6, 20, -7, 17, -3, 21, -4,
+        )
         const val STAGE_CHANGED_DIFF = 8.0
+        const val STAGE_CHANGED_LEVEL = 48
+        const val STAGE_CHANGED_PX = 15
 
         val QUICK_REGION = Rect(775, 452, PC_W, PC_H)
         val QUICK_TOGGLE = Pair(926, 497)

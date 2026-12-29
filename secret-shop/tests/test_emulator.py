@@ -362,6 +362,62 @@ def adb_layer():
     results.append((f'so định kỳ: ảnh nhanh không khớp screencap {adb_game.FAST_FAILS} lần liền -> bỏ (một lần thì chưa)',
                     kept == [True] * (adb_game.FAST_FAILS - 1) + [False] and g.notes == [('ldopengl', 'screencap')],
                     f'{kept} {g.notes}'))
+    lag = FastCap('PrintWindow', ref.copy())
+    lag.needs_window, lag.repickable, lag.exact = False, True, False
+    g, restore = started([ref, popup, popup], lag)
+    try:
+        g.checked_at -= adb_game.VERIFY_EVERY + 1
+        lag.queue = [ref.copy()]
+        g.capture_raw()
+        after_lag = (g.grabber is lag, g.stale, list(g.notes))
+        g.checked_at -= adb_game.VERIFY_EVERY + 1
+        lag.queue = [popup.copy()]
+        g.capture_raw()
+        recovered = (g.grabber is lag, g.stale, list(g.notes))
+    finally:
+        restore()
+    results.append(('so định kỳ trên màn đang động: lệch 1 nhịp -> giữ PrintWindow, lần sau khớp thì reset stale',
+                    after_lag == (True, 1, []) and recovered == (True, 0, []), f'{after_lag} {recovered}'))
+    flash = FastCap('PrintWindow', ref.copy())
+    flash.needs_window, flash.repickable, flash.exact = False, True, False
+    g, restore = game([flash], shots=[ref, ref, ref])
+    notes = []
+    g.on_fallback = lambda old, new: notes.append((old, new))
+    try:
+        g.capture_raw()
+        flash.queue = [np.zeros_like(ref), ref.copy()]
+        g.capture_raw()
+        kept_flash = (g.grabber is flash, g.fast_fails, list(notes))
+    finally:
+        restore()
+    results.append(('PrintWindow trúng 1 khung đen lúc chuyển cảnh rồi sáng lại -> không tính lỗi',
+                    kept_flash == (True, 0, []), str(kept_flash)))
+    opt_pw = FastCap('PrintWindow', ref.copy())
+    opt_pw.needs_window, opt_pw.repickable, opt_pw.exact = False, True, False
+    g, restore = game([opt_pw], shots=[ref] * 20)
+    notes = []
+    g.on_fallback = lambda old, new: notes.append((old, new))
+    try:
+        g.capture_raw()
+        opt_pw.fail = True
+        for _ in range(adb_game.FAST_FAILS):
+            g.capture_raw()
+        repicked_opt = (g.grabber is None, g.picked, g.repicks, list(notes))
+        opt_pw.fail = False
+        g.capture_raw()
+        g.capture_raw()
+        recovered_opt = (g.grabber is opt_pw, g.picked, g.repicks, list(notes))
+        for _ in range(adb_game.WINDOW_REPICKS + 1):
+            opt_pw.fail = True
+            for _ in range(adb_game.FAST_FAILS):
+                g.capture_raw()
+        dropped_opt = (g.grabber is None, g.methods.get('capture'), list(notes), bool(g.last_fallback_reason))
+    finally:
+        restore()
+    results.append(('BlueStacks PrintWindow (needs_window=False, repickable=True): lỗi tạm -> chọn lại rồi hồi phục, lỗi liền -> về screencap kèm lý do',
+                    repicked_opt == (True, False, 1, []) and recovered_opt == (True, True, 0, [])
+                    and dropped_opt == (True, 'screencap', [('PrintWindow', 'screencap')], True),
+                    f'{repicked_opt} {recovered_opt} {dropped_opt}'))
     hidden = FastCap('ldopengl', ref.copy())
     g, restore = started([ref, popup, popup], hidden)
     try:
@@ -1217,7 +1273,7 @@ def main():
                         a.window is a.steam_window and a.steam_adv.winfo_manager() == 'pack'
                         and not a.emu_adv.winfo_manager() and not a.fix_row.winfo_manager()
                         and a.win_label.cget('text') == '● ' + i18n.t('win_not_found'), a.win_label.cget('text')))
-        results.append(('tên cửa sổ theo nguồn: Steam', a.root.title() == 'Secret Shop - Steam', a.root.title()))
+        results.append(('tên cửa sổ theo nguồn: Steam', a.root.title() == 'Secret Shop - Steam / STOVE', a.root.title()))
         state['found'] = True
 
         def slow_find(self, emulators=None):

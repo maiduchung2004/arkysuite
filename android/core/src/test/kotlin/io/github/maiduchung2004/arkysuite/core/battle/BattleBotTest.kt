@@ -55,6 +55,8 @@ class BattleBotTest {
         var battleStep = 1
         var stageTitleId = 1
         var stageCanAdvance = true
+        var stageClearedScore = 0.9
+        var stageBelowScore = 0.0
         var screenFrameCounter = 0
         var grabMs = 0L
         var isFrozen = false
@@ -128,6 +130,10 @@ class BattleBotTest {
 
             override fun stageTitleGray(img: Img): ShortArray =
                 ShortArray(16) { (stageTitleId * 24).toShort() }
+
+            override fun stageClearedScore(img: Img): Double = stageClearedScore
+
+            override fun stageBelowScore(img: Img): Double = stageBelowScore
 
             override fun meanAbsDiff(a: ShortArray, b: ShortArray): Double {
                 if (a.isEmpty() || a.size != b.size) return 0.0
@@ -305,6 +311,8 @@ class BattleBotTest {
         }
         val bot = BattleBot(f.io, BattleSettings(runs = 5, story = true), vision = f.vision)
         assertEquals(StopReason.BATTLE_DONE, bot.run())
+        assertEquals(5, f.taps.count { it.state == BattleScreen.READY })
+        assertTrue(f.traces().any { "chapter_end=yes" in it })
     }
 
     @Test
@@ -1033,11 +1041,12 @@ class BattleBotTest {
                 else -> {}
             }
         }
-        f.onTick = { if (f.screen == null && !won && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
+        f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
         val reason = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = f.vision).run()
         assertEquals(StopReason.BATTLE_DONE, reason)
-        assertEquals(1, f.taps.count { it.state == BattleScreen.READY })
+        assertEquals(2, f.taps.count { it.state == BattleScreen.READY })
         assertEquals(0, f.logs.count { it.key == "log_battle_next_stage" })
+        assertTrue(f.traces().any { "story stage: changed=no" in it && "chapter_end=yes" in it })
     }
 
     @Test
@@ -1064,7 +1073,7 @@ class BattleBotTest {
         f.onTick = { if (f.screen == null && ++ticks >= 2) f.screen = BattleScreen.CLEAR }
         val reason = BattleBot(f.io, BattleSettings(runs = 2, story = true), vision = vision).run()
         assertEquals(StopReason.BATTLE_DONE, reason)
-        assertEquals(1, f.taps.count { it.state == BattleScreen.READY })
+        assertEquals(2, f.taps.count { it.state == BattleScreen.READY })
         assertEquals(0, f.logs.count { it.key == "log_battle_next_stage" })
     }
 
@@ -1758,8 +1767,63 @@ class BattleBotTest {
 
         val (f2, reason2) = storyAutoAdvance(autoAdvance = false)
         assertEquals(StopReason.BATTLE_DONE, reason2)
-        assertEquals(1, f2.taps.count { it.state == BattleScreen.READY })
+        assertEquals(2, f2.taps.count { it.state == BattleScreen.READY })
         assertEquals(0, f2.logs.count { it.key == "log_battle_next_stage" })
+        assertTrue(f2.traces().any { "chapter_end=yes" in it })
+    }
+
+    @Test
+    fun story_clearedMidChapterAndDelayedAdvanceAndDefeat() {
+        val fMid = FakeBattle(BattleScreen.STAGE)
+        fMid.stageBelowScore = 45.0
+        var ticks = 0
+        fMid.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> fMid.screen = BattleScreen.READY
+                BattleScreen.READY -> { fMid.screen = null; ticks = 0 }
+                BattleScreen.CLEAR -> fMid.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> fMid.screen = BattleScreen.STAGE
+                else -> {}
+            }
+        }
+        fMid.onTick = { if (fMid.screen == null && ++ticks >= 2) fMid.screen = BattleScreen.CLEAR }
+        assertEquals(StopReason.BATTLE_DONE, BattleBot(fMid.io, BattleSettings(runs = 2, story = true), vision = fMid.vision).run())
+        assertTrue(fMid.traces().any { "below=yes" in it && "chapter_end=no" in it })
+
+        val fDelay = FakeBattle(BattleScreen.STAGE)
+        var dTicks = 0
+        var dWonAt: Long? = null
+        fDelay.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> fDelay.screen = BattleScreen.READY
+                BattleScreen.READY -> { fDelay.screen = null; dTicks = 0 }
+                BattleScreen.CLEAR -> fDelay.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> { dWonAt = fDelay.clock.t; fDelay.screen = BattleScreen.STAGE }
+                else -> {}
+            }
+        }
+        fDelay.onTick = {
+            if (fDelay.screen == null && ++dTicks >= 2) fDelay.screen = BattleScreen.CLEAR
+            if (dWonAt != null && fDelay.stageTitleId == 1 && fDelay.clock.t - dWonAt!! >= 750L) fDelay.stageTitleId = 2
+        }
+        assertEquals(StopReason.BATTLE_DONE, BattleBot(fDelay.io, BattleSettings(runs = 2, story = true), vision = fDelay.vision).run())
+        assertEquals(1, fDelay.logs.count { it.key == "log_battle_next_stage" })
+        assertTrue(fDelay.traces().any { "changed=yes" in it && "chapter_end=no" in it })
+
+        val fLose = FakeBattle(BattleScreen.STAGE)
+        var lTicks = 0
+        fLose.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.STAGE -> fLose.screen = BattleScreen.READY
+                BattleScreen.READY -> { fLose.screen = null; lTicks = 0 }
+                else -> {}
+            }
+        }
+        fLose.onTick = { if (fLose.screen == null && ++lTicks >= 2) fLose.screen = BattleScreen.TRY_AGAIN }
+        val bot = BattleBot(fLose.io, BattleSettings(runs = 2, story = true), vision = fLose.vision)
+        assertEquals(StopReason.BATTLE_FAILED, bot.run())
+        assertTrue("defeat" in fLose.diagTags)
+        assertEquals(0, fLose.taps.count { it.state == BattleScreen.TRY_AGAIN })
     }
 
     @Test

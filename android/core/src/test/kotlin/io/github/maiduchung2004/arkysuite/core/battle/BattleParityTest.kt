@@ -17,7 +17,7 @@ import kotlin.test.assertNull
 
 class BattleParityTest {
     @Test fun templatesLoad() {
-        assertEquals(45, BattleAssets.shared.t.size)
+        assertEquals(46, BattleAssets.shared.t.size)
     }
 
     @Test fun phoneScreens() {
@@ -26,7 +26,7 @@ class BattleParityTest {
         val vision = RealBattleVision(BattleAssets.shared)
         val normalizer = FrameNormalizer()
         val expected = mapOf(
-            "select_supporter_story_background_battling_cleared" to BattleScreen.SUPPORTER,
+            "supporter" to BattleScreen.SUPPORTER,
             "ready_story_team" to BattleScreen.STORY_TEAM,
             "ready_hunt" to BattleScreen.READY,
         )
@@ -44,7 +44,7 @@ class BattleParityTest {
     }
 
     @Test fun readyWithoutPetIsReady() {
-        val file = File("../../auto-repeat-battle/calib/regressions/ready_start_quest_story_no_pet_960x540.png")
+        val file = File("../../auto-repeat-battle/calib/regressions/ready_no_pet_960x540.png")
         assumeTrue(file.isFile)
         val vision = RealBattleVision(BattleAssets.shared)
         val image = VisionFixtures.decode(file)
@@ -55,7 +55,7 @@ class BattleParityTest {
     }
 
     @Test fun stageWithLockedScalesIsStage() {
-        val file = File("../../auto-repeat-battle/calib/regressions/stage_info_story_scales_locked_1280x720.png")
+        val file = File("../../auto-repeat-battle/calib/regressions/stage_scales_locked_1280x720.png")
         assumeTrue(file.isFile)
         val vision = RealBattleVision(BattleAssets.shared)
         val image = VisionFixtures.decode(file)
@@ -65,45 +65,108 @@ class BattleParityTest {
         assertEquals(true, vision.isScreen(frame, BattleScreen.STAGE))
     }
 
+    @Test fun similarRomanStageNamesDifferAcrossAllSizes() {
+        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
+        val pairs = folder.listFiles().orEmpty()
+            .filter { it.name.startsWith("stage_roman_1_") && it.extension == "png" }
+            .sortedBy { it.name }
+            .map { it to File(folder, it.name.replace("roman_1_", "roman_2_")) }
+            .filter { it.second.isFile }
+        assumeTrue(pairs.isNotEmpty())
+        val vision = RealBattleVision(BattleAssets.shared)
+        val normalizer = FrameNormalizer()
+        val failed = mutableListOf<String>()
+        for ((f1, f2) in pairs) {
+            val img1 = VisionFixtures.decode(f1)
+            val img2 = VisionFixtures.decode(f2)
+            val geometry = assertNotNull(GeometryDetector.detect(img1, 1.0, BattleLayout.WIDE_ANCHORS), f1.name)
+            val t1 = vision.stageTitleGray(normalizer.normalize(img1, geometry))
+            val t2 = vision.stageTitleGray(normalizer.normalize(img2, geometry))
+            val diff = vision.meanAbsDiff(t2, t1)
+            if (!RealBattleVision.isStageChanged(t2, t1, diff)) failed += "${f1.name}: diff=$diff px=${RealBattleVision.stageChangedPx(t2, t1)}"
+        }
+        val b8 = File(folder, "stage_bright_8_1920x1080.png")
+        val b9 = File(folder, "stage_bright_9_1920x1080.png")
+        if (b8.isFile && b9.isFile) {
+            val i8 = VisionFixtures.decode(b8)
+            val i9 = VisionFixtures.decode(b9)
+            val g = assertNotNull(GeometryDetector.detect(i8, 1.0, BattleLayout.WIDE_ANCHORS), b8.name)
+            val t8 = vision.stageTitleGray(normalizer.normalize(i8, g))
+            val t9 = vision.stageTitleGray(normalizer.normalize(i9, g))
+            val diff = vision.meanAbsDiff(t9, t8)
+            if (!RealBattleVision.isStageChanged(t9, t8, diff)) failed += "stage_bright_8 vs 9: diff=$diff px=${RealBattleVision.stageChangedPx(t9, t8)}"
+            if (RealBattleVision.isStageChanged(t8, t8, 0.0)) failed += "stage_bright_8 same-frame changed"
+        }
+        assertEquals(emptyList(), failed, "${pairs.size} pairs")
+    }
+
+    @Test fun stageClearedAndBelowMatchAllSizes() {
+        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
+        val files = folder.listFiles().orEmpty()
+            .filter { it.name.startsWith("stage_") && it.extension == "png" }
+            .sortedBy { it.name }
+        assumeTrue(files.isNotEmpty())
+        val uncleared = listOf("stage_ready_2_", "stage_ready_3_", "stage_roman_2_", "stage_view_story_2_",
+            "stage_bright_9_", "stage_bright_last_")
+        val vision = RealBattleVision(BattleAssets.shared)
+        val normalizer = FrameNormalizer()
+        val failed = mutableListOf<String>()
+        for (file in files) {
+            val image = VisionFixtures.decode(file)
+            val geometry = assertNotNull(GeometryDetector.detect(image, 1.0, BattleLayout.WIDE_ANCHORS), file.name)
+            val frame = normalizer.normalize(image, geometry)
+            val wantCleared = uncleared.none { file.name.startsWith(it) }
+            val wantBelow = !((file.name.startsWith("stage_ready_") &&
+                !file.name.startsWith("stage_ready_2_") && !file.name.startsWith("stage_ready_3_")) ||
+                file.name.startsWith("stage_bright_last_"))
+            val cs = vision.stageClearedScore(frame)
+            val bs = vision.stageBelowScore(frame)
+            if (RealBattleVision.isStageCleared(cs) != wantCleared || RealBattleVision.hasStageBelow(bs) != wantBelow) {
+                failed += "${file.name}: cleared=$cs/$wantCleared below=$bs/$wantBelow"
+            }
+        }
+        assertEquals(emptyList(), failed, "${files.size} stage frames")
+    }
+
     @Test fun nativeScreens() {
         val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
         val common = File("../../calib/game_common/epic_seven_1.0.1053")
         assumeTrue(folder.isDirectory)
         val expected = mapOf(
-            "stage_info_story_background_battling_cleared" to "stage",
-            "select_supporter_story_background_battling_cleared" to "supporter",
-            "ready_friendly_stage_cleared" to "ready",
-            "ready_story_background_battling_cleared" to "ready",
+            "stage_ready" to "stage",
+            "supporter" to "supporter",
+            "ready" to "ready",
             "quick_battling" to "quick",
             "purchase_energy" to "energy_popup",
             "story_dialog_skip" to "skip",
             "skip_popup_story" to "story_skip",
-            "clear_story_missions_done" to "clear",
-            "clear_friendly_stage" to "clear",
-            "result_story" to "result",
+            "clear" to "clear",
+            "result" to "result",
             "try_again" to "try_again",
             "friend_request" to "friend",
-            "stage_info_story_scroll_cleared" to "stage",
-            "stage_info_story_scroll_uncleared" to "stage",
-            "friendly_stage_junction_3way" to "friendly_dir",
-            "friendly_stage_junction_4way" to "friendly_dir",
-            "friendly_stage_dead_end" to "friendly_dir",
-            "friendly_stage_clear_portal" to "clear_portal",
-            "friendly_stage_stop_exploring_popup" to "clear_portal_popup",
+            "stage_view_story" to "stage",
+            "stage_roman_1" to "stage",
+            "stage_roman_2" to "stage",
+            "stage_bright_last" to "stage",
+            "friendly_3way" to "friendly_dir",
+            "friendly_4way" to "friendly_dir",
+            "friendly_dead_end" to "friendly_dir",
+            "friendly_portal" to "clear_portal",
+            "friendly_portal_popup" to "clear_portal_popup",
             "ready_hunt" to "ready",
-            "ready_spirit_altar" to "ready",
-            "ready_insufficient_hero_inventory" to "inventory_full",
-            "ready_insufficient_artifact_inventory" to "inventory_full",
+            "ready_altar" to "ready",
+            "inv_full_hero" to "inventory_full",
+            "inv_full_artifact" to "inventory_full",
             "connection_unlocked" to "connection_unlocked",
-            "tap_to_close" to "tap_close",
+            "tap_close" to "tap_close",
             "rank_up" to "rank_up",
             "skip_tutorial_battle_auto_speed" to "skip_tutorial",
             "skip_tutorial_ready_supporter_auto" to "skip_tutorial",
             "skip_tutorial_labyrinth_large_map" to "skip_tutorial",
             "skip_tutorial_labyrinth_clear_portal" to "skip_tutorial",
-            "stage_quick_menu_open" to "quick_menu",
+            "quick_menu" to "quick_menu",
             "ready_story_team" to "story_team",
-            "ready_start_quest_story_green" to "ready",
+            "ready_start_quest_green" to "ready",
             "battle_auto_off" to "unknown",
             "battle_auto_off_try_again" to "try_again",
             "battle_auto_on" to "unknown",

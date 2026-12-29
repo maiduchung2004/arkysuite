@@ -85,9 +85,6 @@ STRINGS = {
     'buy_off': {'en': 'off', 'vi': 'tắt'},
     'done_runs': {'en': 'Finished {runs} battles.', 'vi': 'Xong {runs} trận.'},
     'done_story_runs': {'en': 'Cleared {runs} stages.', 'vi': 'Đã qua {runs} bàn.'},
-    'done_story_end': {
-        'en': 'No next stage in this chapter (cleared {runs} stages).',
-        'vi': 'Hết bàn mới trong chương (đã qua {runs} bàn).'},
     'log_time_limit': {
         'en': 'Time limit: stop after {mins} min (the current battle is finished first).',
         'vi': 'Giới hạn thời gian: dừng sau {mins} phút (đánh xong trận đang dở rồi mới dừng).'},

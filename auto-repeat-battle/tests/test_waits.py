@@ -65,6 +65,9 @@ class FakeVision:
     def story_team_has_empty(self, _img):
         return True
 
+    def stage_cleared_score(self, _img):
+        return getattr(self.game, 'stage_cleared_score', 0.95)
+
     def story_team_yellow(self, _img):
         return 900
 
@@ -524,13 +527,43 @@ def next_stages():
     said = sum(m.endswith(i18n.t('log_next_stage')) for m in logs)
     yield bot.runs_done == 2 and len(win.times('Ready')) == 2 and said == 1, \
         'bàn kế: game tự chuyển sau trận', f'{said} {bot.result}'
-    bot, win, _logs, _secs = story(False)
-    yield bot.runs_done == 1 and 'Hết bàn mới' in bot.result and len(win.times('Ready')) == 1, \
-        'hết bàn mới khi tên bàn không đổi', bot.result
+    bot, win, logs, _secs = story(False)
+    said = sum(m.endswith(i18n.t('log_next_stage')) for m in logs)
+    trace = log_lines(bot)
+    yield (bot.runs_done == 2 and len(win.times('Ready')) == 2 and said == 0
+           and any('story stage: changed=no' in ln and 'cleared=yes' in ln and 'below=no' in ln and 'chapter_end=yes' in ln for ln in trace)), \
+        'hết bàn mới: vẫn đánh đủ số bàn và ghi trace chapter_end=yes', f'{said} {bot.result}'
     bot, win, logs, _secs = story(True, leaves=True)
     said = sum(m.endswith(i18n.t('log_next_stage')) for m in logs)
     yield bot.runs_done == 2 and win.stage == 1 and len(win.times('Ready')) == 2 and said == 1, \
         'màn bàn mới mất rồi hiện lại: vẫn đánh bàn mới', f'{said} {bot.result}'
+    real_below = arb.stage_below_score
+    arb.stage_below_score = lambda _img, _off=0: 45.0
+    try:
+        bot, win, logs, _secs = story(False)
+    finally:
+        arb.stage_below_score = real_below
+    trace = log_lines(bot)
+    yield (bot.runs_done == 2 and len(win.times('Ready')) == 2
+           and any('story stage: changed=no' in ln and 'below=yes' in ln and 'chapter_end=no' in ln for ln in trace)), \
+        'bàn đã qua giữa chương: vẫn đánh đủ số bàn và ghi chapter_end=no', bot.result
+    delayed_at = {}
+
+    def react_delayed(game, tap):
+        game.go(after[game.screen])
+        if tap == 'result' and game.stage < 1:
+            delayed_at['t'] = game.clock.now
+        return True
+
+    def later_delayed(game):
+        if 't' in delayed_at and game.stage < 1 and game.clock.now - delayed_at['t'] >= 0.75:
+            game.stage += 1
+    bot, win, logs, _secs = play('stage', react_delayed, later_delayed, runs=2, mode='story')
+    said = sum(m.endswith(i18n.t('log_next_stage')) for m in logs)
+    trace = log_lines(bot)
+    yield (bot.runs_done == 2 and said == 1
+           and any('story stage: changed=yes' in ln and 'chapter_end=no' in ln for ln in trace)), \
+        'game tự chuyển bàn trễ 0.75 s: đợi ngắn rồi nhận ra sang bàn mới', f'{said} {bot.result}'
     yield (arb.GONE_HOLD_STATE.get('skip') == 0.3 and arb.GONE_HOLD_STATE.get('story_skip') == 0.3), \
         'skip và story_skip có GONE_HOLD = 0.3 s', arb.GONE_HOLD_STATE
 

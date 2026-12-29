@@ -56,6 +56,8 @@ interface BattleVision {
     fun friendlyDir(img: Img): FriendlyDirHit?
     fun smallGray(img: Img): ShortArray
     fun stageTitleGray(img: Img): ShortArray
+    fun stageClearedScore(img: Img): Double
+    fun stageBelowScore(img: Img): Double
     fun meanAbsDiff(a: ShortArray, b: ShortArray): Double
 }
 
@@ -433,6 +435,40 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return grayCrop(img, BattleLayout.forWidth(img.width).shiftL(BattleLayout.STAGE_TITLE_REGION))
     }
 
+    override fun stageClearedScore(img: Img): Double {
+        return best(img, "stage_cleared", BattleLayout.forWidth(img.width).shiftL(BattleLayout.STAGE_CLEARED_REGION)).score
+    }
+
+    override fun stageBelowScore(img: Img): Double {
+        val w = img.width
+        val h = img.height
+        val cn = img.channels
+        val d = img.data
+        val dxL = BattleLayout.forWidth(w).dxL
+        val pts = BattleLayout.STAGE_BELOW_RING_PTS
+        var best = 0.0
+        for (cx in BattleLayout.STAGE_BELOW_CENTERS_X) {
+            val x = dxL + cx
+            if (x - 21 < 0 || x + 21 >= w) continue
+            for (cy in BattleLayout.STAGE_BELOW_CENTERS_Y) {
+                if (cy - 21 < 0 || cy + 21 >= h) continue
+                var total = 0
+                var k = 0
+                while (k < pts.size) {
+                    val i1 = ((cy + pts[k + 1]) * w + (x + pts[k])) * cn
+                    val i2 = ((cy + pts[k + 3]) * w + (x + pts[k + 2])) * cn
+                    total += abs((d[i2].toInt() and 0xFF) - (d[i1].toInt() and 0xFF)) +
+                        abs((d[i2 + 1].toInt() and 0xFF) - (d[i1 + 1].toInt() and 0xFF)) +
+                        abs((d[i2 + 2].toInt() and 0xFF) - (d[i1 + 2].toInt() and 0xFF))
+                    k += 4
+                }
+                val score = total / 108.0
+                if (score > best) best = score
+            }
+        }
+        return best
+    }
+
     private fun grayCrop(img: Img, r: Rect): ShortArray {
         val crop = img.crop(r.x0, r.y0, r.x1, r.y1)
         if (crop.width == 0 || crop.height == 0) return ShortArray(0)
@@ -453,6 +489,16 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         )
         fun isSameNumber(a: ShortArray, b: ShortArray): Boolean =
             a.size == b.size && a.indices.count { abs(a[it] - b[it]) > BattleLayout.OWNED_CHANGED_LEVEL } < BattleLayout.OWNED_CHANGED_PX
+
+        fun stageChangedPx(a: ShortArray, b: ShortArray): Int =
+            if (a.size == b.size) a.indices.count { abs(a[it] - b[it]) > BattleLayout.STAGE_CHANGED_LEVEL } else 0
+
+        fun isStageChanged(a: ShortArray, b: ShortArray, diff: Double): Boolean =
+            diff > BattleLayout.STAGE_CHANGED_DIFF || stageChangedPx(a, b) >= BattleLayout.STAGE_CHANGED_PX
+
+        fun isStageCleared(score: Double): Boolean = score >= BattleLayout.SCREEN_THRESHOLD
+
+        fun hasStageBelow(score: Double): Boolean = score >= BattleLayout.STAGE_BELOW_THRESHOLD
 
         fun border(img: Img, box: Rect): Double {
             val pad = 6

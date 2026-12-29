@@ -23,16 +23,16 @@ def frame(name, folder=BS):
 
 
 FRAMES = {
-    'ready': frame('ready_story_background_battling_cleared_960x540.png'),
+    'ready': frame('ready_960x540.png'),
     'battle': frame('battle_auto_on_960x540.png', GAME_COMMON_CALIB),
-    'clear': frame('clear_story_missions_done_960x540.png'),
-    'result': frame('result_story_960x540.png'),
+    'clear': frame('clear_960x540.png'),
+    'result': frame('result_960x540.png'),
     'try_again': frame('try_again_960x540.png'),
-    'supporter': frame('select_supporter_story_background_battling_cleared_960x540.png'),
+    'supporter': frame('supporter_960x540.png'),
     'energy_popup': frame('insufficient_energy_960x540.png'),
-    'tap_close': frame('friendship_level_up_960x540.png'),
+    'tap_close': frame('tap_close_friendship_960x540.png'),
 }
-FRAMES['stage'] = frame('stage_info_story_background_battling_cleared_960x540.png')
+FRAMES['stage'] = frame('stage_ready_960x540.png')
 FRAMES['loading'] = None if FRAMES['supporter'] is None else FRAMES['supporter'].copy()
 if FRAMES['loading'] is not None:
     x0, y0, x1, y1 = arb.SUPPORTER_READY_HEART_REGION
@@ -43,9 +43,9 @@ FRAMES['spinner'] = frame('connection_loading_960x540.png', GAME_COMMON_CALIB)
 FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', GAME_COMMON_CALIB)
 FRAMES['story'] = frame('story_dialog_skip_960x540.png', GAME_COMMON_CALIB)
 FRAMES['story_skip'] = frame('skip_popup_story_960x540.png', GAME_COMMON_CALIB)
-FRAMES['friendly_dir'] = frame('friendly_stage_junction_3way_960x540.png')
-FRAMES['clear_portal'] = frame('friendly_stage_clear_portal_960x540.png')
-FRAMES['clear_portal_popup'] = frame('friendly_stage_stop_exploring_popup_960x540.png')
+FRAMES['friendly_dir'] = frame('friendly_3way_960x540.png')
+FRAMES['clear_portal'] = frame('friendly_portal_960x540.png')
+FRAMES['clear_portal_popup'] = frame('friendly_portal_popup_960x540.png')
 FRIENDLY_N = arb.Vision().friendly_dir(FRAMES['friendly_dir'])[1]
 TAP_CLOSE_POINT = arb.Vision().tap_close_point(FRAMES['tap_close'])
 BUTTONS = {
@@ -266,9 +266,9 @@ def supporter_switch_off(ready):
 
 def ready_start_cases():
     cases = [('Ready có công tắc Supporter đang tắt', supporter_switch_off(FRAMES['ready']))]
-    no_pet = frame('ready_start_quest_story_no_pet_960x540.png', os.path.join(CALIB, 'regressions'))
+    no_pet = frame('ready_no_pet_960x540.png', os.path.join(CALIB, 'regressions'))
     if no_pet is None:
-        print('  (bỏ qua: không có ảnh ready_start_quest_story_no_pet)')
+        print('  (bỏ qua: không có ảnh ready_no_pet)')
     else:
         cases.append(('Ready đội không có pet', no_pet))
     return all([ready_starts_with_one_tap(name, ready, auto_always_on)
@@ -623,12 +623,30 @@ def main():
         ok &= good
 
         FRAMES['stage'] = orig_stage
-        win = FakeWindow(start='stage')
-        win.stage_frames, win.stage_idx = [orig_stage], 0
-        bot, logs = run(win, runs=5, mode='story')
-        good = bot.outcome == 'done' and 'Hết bàn mới' in bot.result and bot.runs_done == 1
-        print('OK  ' if good else 'FAIL', 'Cốt truyện (hết chương):', bot.result)
-        ok &= good
+        saved_unknown = arb.UNKNOWN_LIMIT
+        arb.UNKNOWN_LIMIT = 10.0
+        try:
+            win = FakeWindow(start='stage')
+            win.stage_frames, win.stage_idx = [orig_stage], 0
+            bot, logs = run(win, runs=2, mode='story')
+            with open(bot.logfile, encoding='utf-8') as f:
+                trace_text = f.read()
+            good = (bot.outcome == 'done' and bot.runs_done == 2 and bot.result == 'Đã qua 2 bàn.'
+                    and 'story stage: changed=no' in trace_text and 'chapter_end=yes' in trace_text)
+            print('OK  ' if good else 'FAIL', 'Cốt truyện (hết chương, vẫn đánh đủ số bàn):', bot.result)
+            ok &= good
+
+            FRAMES['stage'] = orig_stage
+            win = FakeWindow(start='stage', lose_at=1)
+            win.stage_frames, win.stage_idx = [orig_stage], 0
+            bot, logs = run(win, runs=2, mode='story')
+            defeat_no_retry = not any(st == 'try_again' for st, _ in win.clicks)
+            good = (bot.outcome == 'failed' and 'có thể đã thua' in bot.result
+                    and bot.runs_done == 0 and defeat_no_retry)
+            print('OK  ' if good else 'FAIL', 'Cốt truyện (thua ở bàn đã qua -> dừng lỗi thua):', bot.result.split(' Ảnh:')[0])
+            ok &= good
+        finally:
+            arb.UNKNOWN_LIMIT = saved_unknown
     finally:
         FRAMES['stage'] = orig_stage
 
@@ -643,7 +661,7 @@ def main():
     ok &= good
 
     orig_stage = FRAMES['stage']
-    view_stage = frame('stage_info_story_scroll_cleared_960x540.png')
+    view_stage = frame('stage_view_story_960x540.png')
     old_skip = BUTTONS['story_skip']
     try:
         FRAMES['stage'] = view_stage
@@ -685,7 +703,7 @@ def main():
     finally:
         FRAMES['ready'] = saved_ready
 
-    FRAMES['inv_full'] = frame('ready_insufficient_hero_inventory_960x540.png')
+    FRAMES['inv_full'] = frame('inv_full_hero_960x540.png')
     old_ready = BUTTONS['ready']
     try:
         BUTTONS['ready'] = (arb.START_BTN, 'inv_full')
@@ -738,7 +756,7 @@ def main():
         FRAMES.pop('rank_up', None)
 
     skip_tut_im = frame('skip_tutorial_battle_auto_speed_960x540.png', GAME_COMMON_CALIB)
-    quick_menu_im = frame('stage_quick_menu_open_960x540.png')
+    quick_menu_im = frame('quick_menu_960x540.png')
     FRAMES['skip_tutorial'] = skip_tut_im
     FRAMES['quick_menu'] = quick_menu_im
     BUTTONS['skip_tutorial'] = (arb.Vision().skip_tutorial_point(skip_tut_im), 'quick_menu')

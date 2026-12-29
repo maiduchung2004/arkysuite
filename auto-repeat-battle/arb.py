@@ -89,9 +89,24 @@ SUPPORTER_READY_HEART_REGION = (565, 137, 665, 230)
 STAGE_READY_REGION = (765, 457, BASE_W, BASE_H)
 STAGE_ICONS_REGION = (586, 452, 766, BASE_H)
 STAGE_READY = (843, 497)
-STAGE_TITLE_REGION = (66, 154, 243, 197)
+STAGE_TITLE_REGION = (70, 162, 243, 185)  # 1-line stage title band (number + name).
+STAGE_CLEARED_REGION = (44, 176, 74, 206)  # Green checkmark badge on bottom-right of selected stage circle.
+STAGE_BELOW_THRESHOLD = 22.0
+STAGE_BELOW_CENTERS_X = (40, 44, 48, 51)
+STAGE_BELOW_CENTERS_Y = (248, 250, 252, 254)
+STAGE_BELOW_RING_PTS = (
+    (17, 0, 21, 0), (17, 3, 21, 4), (16, 6, 20, 7), (15, 8, 18, 10), (13, 11, 16, 13), (11, 13, 13, 16),
+    (9, 15, 11, 18), (6, 16, 7, 20), (3, 17, 4, 21), (0, 17, 0, 21), (-3, 17, -4, 21), (-6, 16, -7, 20),
+    (-8, 15, -10, 18), (-11, 13, -13, 16), (-13, 11, -16, 13), (-15, 8, -18, 10), (-16, 6, -20, 7), (-17, 3, -21, 4),
+    (-17, 0, -21, 0), (-17, -3, -21, -4), (-16, -6, -20, -7), (-15, -8, -18, -10), (-13, -11, -16, -13), (-11, -13, -13, -16),
+    (-9, -15, -11, -18), (-6, -16, -7, -20), (-3, -17, -4, -21), (0, -17, 0, -21), (3, -17, 4, -21), (6, -16, 7, -20),
+    (9, -15, 11, -18), (11, -13, 13, -16), (13, -11, 16, -13), (15, -9, 18, -11), (16, -6, 20, -7), (17, -3, 21, -4),
+)
 STAGE_CHANGED_DIFF = 8.0
+STAGE_CHANGED_LEVEL = 48
+STAGE_CHANGED_PX = 15
 STAGE_TITLE_DOUBTS = 3
+STAGE_NEXT_WAIT = 1.5
 LOOK_AGAIN = 0.25
 QUICK_REGION = (775, 452, BASE_W, BASE_H)
 QUICK_TOGGLE = (926, 497)
@@ -242,7 +257,7 @@ class Vision(VisionMixin):
              'battle_auto_off',
              'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
              'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
-             'select_team', 'tap_close', 'rank_up', 'stage_ready', 'stage_view_story', 'stage_icons', 'supporter_ready_heart',
+             'select_team', 'tap_close', 'rank_up', 'stage_ready', 'stage_view_story', 'stage_icons', 'stage_cleared', 'supporter_ready_heart',
              'quick_btn', 'quick_toggle_on', 'friend_title', 'friend_text', 'friend_buttons',
              'skip_btn', 'skip_tutorial', 'skip_text', 'skip_buttons',
              'quick_menu_close', 'quick_menu_mark',
@@ -552,6 +567,13 @@ class Vision(VisionMixin):
     def story_team_has_empty(self, img):
         return self.story_team_yellow(img) >= STORY_TEAM_YELLOW_PX
 
+    def stage_cleared_score(self, img):
+        return float(self.best(img, self.t['stage_cleared'],
+                               shift_reg(STAGE_CLEARED_REGION, layout(img)[0], img.shape[1]))[0])
+
+    def stage_cleared(self, img):
+        return self.stage_cleared_score(img) >= SCREEN_THRESHOLD
+
     def battle_auto_off_point(self, img):
         dx_r = layout(img)[2]
         score, white, center = self.battle_auto_icon.locate(img, shift_reg(BATTLE_AUTO_REGION, dx_r, img.shape[1]))
@@ -664,8 +686,38 @@ def stage_diff(title, before):
     return np.abs(title - before).mean()
 
 
+def stage_changed_px(title, before):
+    return int(np.count_nonzero(np.abs(title - before) > STAGE_CHANGED_LEVEL))
+
+
 def stage_changed(title, before):
-    return stage_diff(title, before) > STAGE_CHANGED_DIFF
+    return stage_diff(title, before) > STAGE_CHANGED_DIFF or stage_changed_px(title, before) >= STAGE_CHANGED_PX
+
+
+def stage_below_score(img, left_offset=0):
+    h, w = img.shape[:2]
+    dx_l = layout(img)[0] + left_offset
+    best = 0.0
+    for cx in STAGE_BELOW_CENTERS_X:
+        x = dx_l + cx
+        if x - 21 < 0 or x + 21 >= w:
+            continue
+        for cy in STAGE_BELOW_CENTERS_Y:
+            if cy - 21 < 0 or cy + 21 >= h:
+                continue
+            total = 0
+            for dxi, dyi, dxo, dyo in STAGE_BELOW_RING_PTS:
+                p1 = img[cy + dyi, x + dxi]
+                p2 = img[cy + dyo, x + dxo]
+                total += abs(int(p2[0]) - int(p1[0])) + abs(int(p2[1]) - int(p1[1])) + abs(int(p2[2]) - int(p1[2]))
+            score = total / 108.0
+            if score > best:
+                best = score
+    return best
+
+
+def has_stage_below(img, left_offset=0):
+    return stage_below_score(img, left_offset) >= STAGE_BELOW_THRESHOLD
 
 
 class RepeatBot(RunLog):
@@ -1527,13 +1579,39 @@ class RepeatBot(RunLog):
                         if not v.is_screen(img, 'stage'):
                             continue
                         if entered_stage is not None:
-                            diff = stage_diff(stage_title_gray(img), entered_stage)
-                            if diff <= STAGE_CHANGED_DIFF:
-                                self.trace(lambda: f'stage title unchanged: diff={diff:.1f} limit={STAGE_CHANGED_DIFF}')
-                                raise Finished(t('done_story_end', runs=self.runs_done), 'done_story_end')
-                            self.trace(lambda: f'the game chose the next stage: title diff={diff:.1f} limit={STAGE_CHANGED_DIFF}')
-                        need_next = False
-                        self.step(t('log_next_stage'))
+                            title = stage_title_gray(img)
+                            diff, px = stage_diff(title, entered_stage), stage_changed_px(title, entered_stage)
+                            changed = stage_changed(title, entered_stage)
+                            waited = LOOK_AGAIN
+                            while not changed and waited < STAGE_NEXT_WAIT - 1e-6:
+                                self._stop.wait(LOOK_AGAIN)
+                                waited += LOOK_AGAIN
+                                img = self.grab()
+                                if not v.is_screen(img, 'stage'):
+                                    break
+                                title = stage_title_gray(img)
+                                diff, px = stage_diff(title, entered_stage), stage_changed_px(title, entered_stage)
+                                changed = stage_changed(title, entered_stage)
+                            if not v.is_screen(img, 'stage'):
+                                continue
+                            cleared_s = v.stage_cleared_score(img)
+                            cleared = cleared_s >= SCREEN_THRESHOLD
+                            below_s = stage_below_score(img)
+                            below = below_s >= STAGE_BELOW_THRESHOLD
+                            chapter_end = (not changed) and cleared and (not below)
+                            self.trace(lambda: (
+                                f'story stage: changed={"yes" if changed else "no"} '
+                                f'diff={diff:.1f}/{STAGE_CHANGED_DIFF} px={px}/{STAGE_CHANGED_PX} '
+                                f'cleared={"yes" if cleared else "no"}({cleared_s:.2f}) '
+                                f'below={"yes" if below else "no"}({below_s:.1f}) '
+                                f'chapter_end={"yes" if chapter_end else "no"}'
+                            ))
+                            need_next = False
+                            if changed:
+                                self.step(t('log_next_stage'))
+                        else:
+                            need_next = False
+                            self.step(t('log_next_stage'))
                     if story_mode:
                         entered_stage = self.enter_stage(img)
                     else:
@@ -1627,7 +1705,8 @@ class RepeatBot(RunLog):
         self._seen_at = time.time()
         failed, code = False, ''
         try:
-            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored')
+            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored',
+                             trace_fn=self.trace)
             try:
                 self._loop()
             finally:
@@ -1768,9 +1847,9 @@ def selftest():
 
     common = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', 'epic_seven_1.0.1053')
 
-    ready, popup, other = load('epic_seven_1.0.1053', 'ready_story_background_battling_cleared_960x540.png'), \
+    ready, popup, other = load('epic_seven_1.0.1053', 'ready_960x540.png'), \
         load('epic_seven_1.0.1053', 'insufficient_energy_960x540.png'), \
-        load('epic_seven_1.0.1053', 'stage_info_story_scroll_cleared_960x540.png')
+        load('epic_seven_1.0.1053', 'stage_view_story_960x540.png')
     info = v.energy_popup(popup)
     checks = {
         'ready: ready': v.ready_state(ready) == 'ready',
@@ -1795,7 +1874,7 @@ def selftest():
     checks['no border: layout_ok'] = v.energy_popup(plain).layout_ok
     checks['no border: not leif_selected'] = not v.energy_popup(plain).leif_selected
     battle_imgs = ('battle_auto_on_960x540.png', 'battle_auto_off_960x540.png',
-                   'battle_repeat_1920x1080.png', 'explore_friendly_stage_auto_on_1920x1080.png')
+                   'battle_repeat_1920x1080.png', 'friendly_explore_1920x1080.png')
     battle_dir = {n: common if n.startswith('battle_auto_') else 'epic_seven_1.0.1053' for n in battle_imgs}
     wrong = [f'{n}: {v.screen(load(battle_dir[n], n))}' for n in battle_imgs
              if v.screen(load(battle_dir[n], n)) is not None]
@@ -1805,9 +1884,9 @@ def selftest():
     live = load('epic_seven_1.0.1053', 'insufficient_energy_960x540.png')
     checks['insufficient: energy popup'] = v.energy_popup_state(live) == 'energy_popup'
     checks['insufficient: leif_selected'] = v.energy_popup(live).leif_selected
-    st_info = load('epic_seven_1.0.1053', 'stage_info_story_background_battling_cleared_960x540.png')
+    st_info = load('epic_seven_1.0.1053', 'stage_ready_960x540.png')
     checks['stage info: stage'] = v.screen(st_info) == 'stage'
-    sup = load('epic_seven_1.0.1053', 'select_supporter_story_background_battling_cleared_960x540.png')
+    sup = load('epic_seven_1.0.1053', 'supporter_960x540.png')
     checks['supporter: screen'] = v.screen(sup) == 'supporter'
     checks['supporter: is_screen'] = v.is_screen(sup, 'supporter')
     rec2 = os.path.join(CALIB, 'record_20261125_162412')
@@ -1822,7 +1901,7 @@ def selftest():
     quick = load('epic_seven_1.0.1053', 'quick_battling_960x540.png')
     checks['quick battling: quick'] = v.screen(quick) == 'quick'
     checks['normal ready: not quick'] = v.screen(ready) == 'ready'
-    hard = load('epic_seven_1.0.1053', 'ready_hard_auto_on_960x540.png')
+    hard = load('epic_seven_1.0.1053', 'ready_2_1620x1080.png')
     checks['hard stage: ready'] = v.screen(hard) == 'ready'
     checks['hunt: clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_hunt_1920x1080.png')) == 'clear'
     story = common
@@ -1832,55 +1911,55 @@ def selftest():
     checks['skip button: point on the button'] = point is not None and abs(point[0] - 916) <= 6
     checks['skip popup: story_skip'] = v.screen(load(story, 'skip_popup_story_960x540.png')) == 'story_skip'
     checks['dark stage info: stage'] = v.screen(
-        load('epic_seven_1.0.1053', 'stage_info_dark_960x540.png')) == 'stage'
+        load('epic_seven_1.0.1053', 'stage_roman_1_960x540.png')) == 'stage'
     nosup = load('epic_seven_1.0.1053', 'ready_no_supporter_960x540.png')
     checks['no supporter: ready'] = v.screen(nosup) == 'ready'
-    pop = load('epic_seven_1.0.1053', 'friendship_level_up_960x540.png')
+    pop = load('epic_seven_1.0.1053', 'tap_close_friendship_960x540.png')
     checks['friendship popup: tap_close'] = v.screen(pop) == 'tap_close'
     checks['friendship popup: point on text'] = (v.tap_close_point(pop) or (0, 0))[0] in range(536, 602)
-    tc_im = load('epic_seven_1.0.1053', 'tap_to_close_960x540.png')
-    checks['tap_to_close: tap_close'] = v.screen(tc_im) == 'tap_close'
+    tc_im = load('epic_seven_1.0.1053', 'tap_close_960x540.png')
+    checks['tap_close: tap_close'] = v.screen(tc_im) == 'tap_close'
     ru_im = load('epic_seven_1.0.1053', 'rank_up_960x540.png')
     checks['rank_up: screen'] = v.screen(ru_im) == 'rank_up' and v.is_screen(ru_im, 'rank_up')
     st_tut = load(common, 'skip_tutorial_battle_auto_speed_960x540.png')
     st_tut_pt = v.skip_tutorial_point(st_tut)
     checks['skip_tutorial: screen'] = v.screen(st_tut) == 'skip_tutorial' and v.is_screen(st_tut, 'skip_tutorial')
     checks['skip_tutorial: point'] = st_tut_pt is not None and abs(st_tut_pt[0] - 871) <= 4 and abs(st_tut_pt[1] - 25) <= 4
-    qm_im = load('epic_seven_1.0.1053', 'stage_quick_menu_open_960x540.png')
+    qm_im = load('epic_seven_1.0.1053', 'quick_menu_960x540.png')
     qm_pt = v.quick_menu_close_point(qm_im)
     checks['quick_menu: screen'] = v.screen(qm_im) == 'quick_menu' and v.is_screen(qm_im, 'quick_menu')
     checks['quick_menu: point'] = qm_pt is not None and abs(qm_pt[0] - 930) <= 4 and abs(qm_pt[1] - 24) <= 4
-    sq = load('epic_seven_1.0.1053', 'ready_start_quest_story_boss_uncleared_960x540.png')
+    sq = load('epic_seven_1.0.1053', 'ready_start_quest_960x540.png')
     checks['start quest: ready'] = v.screen(sq) == 'ready'
-    no_pet = load('regressions', 'ready_start_quest_story_no_pet_960x540.png')
+    no_pet = load('regressions', 'ready_no_pet_960x540.png')
     if no_pet is None:
-        print('  skipped: ready_start_quest_story_no_pet_960x540.png is missing')
+        print('  skipped: ready_no_pet_960x540.png is missing')
     else:
         checks['no pet: ready'] = v.screen(no_pet) == 'ready' and v.is_screen(no_pet, 'ready')
         checks['no pet: ready_state'] = v.ready_state(no_pet) == 'ready'
-    green_sq = load('epic_seven_1.0.1053', 'ready_start_quest_story_green_960x540.png')
+    green_sq = load('epic_seven_1.0.1053', 'ready_start_quest_green_960x540.png')
     if green_sq is None:
-        print('  skipped: ready_start_quest_story_green_960x540.png is missing')
+        print('  skipped: ready_start_quest_green_960x540.png is missing')
     else:
         checks['green start quest: ready'] = v.screen(green_sq) == 'ready' and v.is_screen(green_sq, 'ready')
         checks['green start quest: ready_state'] = v.ready_state(green_sq) == 'ready'
-    for fname in ('stage_info_story_scroll_cleared_960x540.png', 'stage_info_story_scroll_uncleared_960x540.png'):
+    for fname in ('stage_view_story_960x540.png', 'stage_view_story_2_1620x1080.png'):
         checks[f'view story ({fname[:31]}): stage'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'stage'
-    for fname in ('friendly_stage_junction_3way_960x540.png', 'friendly_stage_junction_4way_960x540.png'):
+    for fname in ('friendly_3way_960x540.png', 'friendly_4way_960x540.png'):
         im_fs = load('epic_seven_1.0.1053', fname)
         d_fs = v.friendly_dir(im_fs)
         checks[f'{fname[:28]}: friendly_dir'] = v.screen(im_fs) == 'friendly_dir'
         checks[f'{fname[:28]}: red dir N'] = d_fs is not None and d_fs[0] == 'N' and d_fs[2] is True
-    im_de = load('epic_seven_1.0.1053', 'friendly_stage_dead_end_960x540.png')
+    im_de = load('epic_seven_1.0.1053', 'friendly_dead_end_960x540.png')
     checks['friendly dead_end: W'] = v.screen(im_de) == 'friendly_dir' and (v.friendly_dir(im_de) or (None,))[0] == 'W'
-    checks['friendly clear_portal'] = v.screen(load('epic_seven_1.0.1053', 'friendly_stage_clear_portal_960x540.png')) == 'clear_portal'
+    checks['friendly clear_portal'] = v.screen(load('epic_seven_1.0.1053', 'friendly_portal_960x540.png')) == 'clear_portal'
     checks['friendly clear_portal_popup'] = v.screen(
-        load('epic_seven_1.0.1053', 'friendly_stage_stop_exploring_popup_960x540.png')) == 'clear_portal_popup'
-    checks['friendly clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_friendly_stage_960x540.png')) == 'clear'
-    for fname in ('ready_hunt_960x540.png', 'ready_spirit_altar_960x540.png'):
+        load('epic_seven_1.0.1053', 'friendly_portal_popup_960x540.png')) == 'clear_portal_popup'
+    checks['friendly clear'] = v.screen(load('epic_seven_1.0.1053', 'clear_2_2400x1080.png')) == 'clear'
+    for fname in ('ready_hunt_960x540.png', 'ready_altar_960x540.png'):
         im_ns = load('epic_seven_1.0.1053', fname)
         checks[f'{fname[:-12]}: ready'] = v.screen(im_ns) == 'ready'
-    for fname in ('ready_insufficient_hero_inventory_960x540.png', 'ready_insufficient_artifact_inventory_960x540.png'):
+    for fname in ('inv_full_hero_960x540.png', 'inv_full_artifact_960x540.png'):
         checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('epic_seven_1.0.1053', fname)) == 'inventory_full'
     checks['connection unlocked'] = v.screen(
         load('epic_seven_1.0.1053', 'connection_unlocked_960x540.png')) == 'connection_unlocked'

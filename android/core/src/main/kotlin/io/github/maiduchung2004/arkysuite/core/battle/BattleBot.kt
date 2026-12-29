@@ -647,8 +647,11 @@ class BattleBot(
         return true
     }
 
-    private fun isAnotherStage(img: Img, entered: ShortArray?): Boolean =
-        entered != null && vision.meanAbsDiff(vision.stageTitleGray(img), entered) > BattleLayout.STAGE_CHANGED_DIFF
+    private fun isAnotherStage(img: Img, entered: ShortArray?): Boolean {
+        if (entered == null) return false
+        val title = vision.stageTitleGray(img)
+        return RealBattleVision.isStageChanged(title, entered, vision.meanAbsDiff(title, entered))
+    }
 
     private fun enterStage(point: Pair<Int, Int>, seen: ShortArray): ShortArray {
         var entered = seen
@@ -658,7 +661,7 @@ class BattleBot(
             act(point, BattleScreen.STAGE, "Ready") { im ->
                 if (doubts > 0) {
                     val title = vision.stageTitleGray(im)
-                    val differs = vision.meanAbsDiff(title, entered) > BattleLayout.STAGE_CHANGED_DIFF
+                    val differs = RealBattleVision.isStageChanged(title, entered, vision.meanAbsDiff(title, entered))
                     doubts = if (differs) doubts - 1 else 0
                     entered = title
                     isInDoubt = doubts > 0
@@ -870,11 +873,46 @@ class BattleBot(
                             nap(TITLE_AGAIN)
                             stage = grab()
                             if (!isScreen(stage, BattleScreen.STAGE)) continue
-                            if (enteredStage != null && !isAnotherStage(stage, enteredStage)) {
-                                throw Finished(StopReason.BATTLE_DONE)
+                            if (enteredStage != null) {
+                                var title = vision.stageTitleGray(stage)
+                                var diff = vision.meanAbsDiff(title, enteredStage)
+                                var px = RealBattleVision.stageChangedPx(title, enteredStage)
+                                var changed = RealBattleVision.isStageChanged(title, enteredStage, diff)
+                                var waited = TITLE_AGAIN
+                                while (!changed && waited < STAGE_NEXT_WAIT) {
+                                    nap(TITLE_AGAIN)
+                                    waited += TITLE_AGAIN
+                                    stage = grab()
+                                    if (!isScreen(stage, BattleScreen.STAGE)) break
+                                    title = vision.stageTitleGray(stage)
+                                    diff = vision.meanAbsDiff(title, enteredStage)
+                                    px = RealBattleVision.stageChangedPx(title, enteredStage)
+                                    changed = RealBattleVision.isStageChanged(title, enteredStage, diff)
+                                }
+                                if (!isScreen(stage, BattleScreen.STAGE)) continue
+                                val clearedScore = vision.stageClearedScore(stage)
+                                val cleared = RealBattleVision.isStageCleared(clearedScore)
+                                val belowScore = vision.stageBelowScore(stage)
+                                val below = RealBattleVision.hasStageBelow(belowScore)
+                                val chapterEnd = !changed && cleared && !below
+                                val yn = { b: Boolean -> if (b) "yes" else "no" }
+                                trace {
+                                    String.format(
+                                        Locale.US,
+                                        "story stage: changed=%s diff=%.1f/%.1f px=%d/%d cleared=%s(%.2f) below=%s(%.1f) chapter_end=%s",
+                                        yn(changed), diff, BattleLayout.STAGE_CHANGED_DIFF,
+                                        px, BattleLayout.STAGE_CHANGED_PX,
+                                        yn(cleared), clearedScore,
+                                        yn(below), belowScore,
+                                        yn(chapterEnd),
+                                    )
+                                }
+                                needNext = false
+                                if (changed) log("log_battle_next_stage", level = Level.STEP)
+                            } else {
+                                needNext = false
+                                log("log_battle_next_stage", level = Level.STEP)
                             }
-                            needNext = false
-                            log("log_battle_next_stage", level = Level.STEP)
                         }
                         val readyPt = l.ptR(BattleLayout.STAGE_READY)
                         if (storyMode) enteredStage = enterStage(readyPt, vision.stageTitleGray(stage))
@@ -1034,6 +1072,7 @@ class BattleBot(
         const val TEAM_AGAIN = 250L
         const val TEAM_NOT_FULL_LOOKS = 3
         const val TITLE_AGAIN = 250L
+        const val STAGE_NEXT_WAIT = 1_500L
         const val TITLE_DOUBTS = 3
         const val CLEAR_FIRST = 350L
         const val LOOP_SLEEP = 100L

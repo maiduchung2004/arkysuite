@@ -540,6 +540,7 @@ class WindowCapture(_Capture):
     name = 'PrintWindow'
     exact = False
     needs_window = True
+    repickable = True
 
     def __init__(self, top, size, timeout=OPEN_BUDGET, needs_window=True):
         self.top, self.child, self.native = top, 0, (0, 0)

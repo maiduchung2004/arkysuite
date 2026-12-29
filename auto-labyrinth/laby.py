@@ -2584,7 +2584,8 @@ class LabyrinthBot(RunLog):
         self._seen_at = time.time()
         failed, code = False, ''
         try:
-            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored')
+            prepare_emulator(self.win, self.cfg.auto_restore, self.log, t, restore_emulator, 'log_auto_restored',
+                             trace_fn=self.trace)
             self._loop()
         except Finished as e:
             self.outcome, self.result, code = e.outcome, str(e), e.code

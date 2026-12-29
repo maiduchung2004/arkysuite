@@ -364,6 +364,7 @@ class AdbGame:
         self.problem = None
         self.transport = None
         self.on_fallback = None
+        self.last_fallback_reason = ''
         self.generation = 0
         self._shell = None
         self._out = queue.Queue()
@@ -631,7 +632,9 @@ class AdbGame:
         if no_picture(img):
             return None
         if black and self.grabber and img.max() >= 10:
-            self._fast_failed()
+            again, still_black = self._fast_grab()
+            if again is None and still_black:
+                self._fast_failed(reason='black')
         elif (self.grabber and not getattr(self.grabber, 'needs_window', False)
               and getattr(self.grabber, 'size', self.size) != self.size):
             self._close_quietly(self.grabber)
@@ -665,7 +668,8 @@ class AdbGame:
         key = self._key(img)
         if key != self.last_key:
             self.last_key, self.same_since = key, now
-        if now - self.same_since < FROZEN_SECS and now - self.checked_at < VERIFY_EVERY:
+        was_still = now - self.same_since >= FROZEN_SECS
+        if not was_still and now - self.checked_at < VERIFY_EVERY:
             return img
         self.checked_at = now
         try:
@@ -684,10 +688,11 @@ class AdbGame:
         if self._same_picture(again, shot):
             self.last_key, self.same_since, self.stale = self._key(again), time.monotonic(), 0
             return again
-        self.stale = FAST_FAILS if self._key(again) == key else self.stale + 1
+        frozen = was_still and self._key(again) == key
+        self.stale = FAST_FAILS if frozen else self.stale + 1
         if self.stale >= FAST_FAILS:
             self.fast_fails = FAST_FAILS - 1
-            self._fast_failed(repick=False)
+            self._fast_failed(repick=False, reason='frozen' if frozen else 'mismatch')
         return shot
 
     @staticmethod
@@ -787,6 +792,8 @@ class AdbGame:
         self.methods.update(capture=best.name if best else 'screencap', capture_ms=round(best_ms),
                             screencap_ms=round(shot_ms))
         if best is None and self.repicks and old not in (None, 'screencap') and self.on_fallback:
+            if not self.last_fallback_reason:
+                self.last_fallback_reason = 'repick failed'
             self.on_fallback(old, 'screencap')
         if ref is None and best is not None:
             return self._fitted(frame)
@@ -836,14 +843,15 @@ class AdbGame:
     def _fast_grab(self):
         """Returns (image, False); (None, True) for a black frame (capture_raw checks by screencap if it really is);
         (None, False) on error / wrong size (already counted as one failure)."""
+        err = None
         try:
             img = self.grabber.grab()
-        except Exception:
-            img = None
+        except Exception as e:
+            img, err = None, e
         want = (self.size[1], self.size[0])
         if img is None or img.ndim != 3 or (img.shape[:2] != want if getattr(self.grabber, 'exact', True)
                                              else not same_aspect(img.shape, want)):
-            self._fast_failed()
+            self._fast_failed(reason=f'error: {err}' if err is not None else 'bad size')
             return None, False
         img = self._fitted(img)
         if img.max() < 10:
@@ -851,10 +859,12 @@ class AdbGame:
         self.fast_fails = self.repicks = 0
         return img, False
 
-    def _fast_failed(self, repick=True):
+    def _fast_failed(self, repick=True, reason=''):
         """A window capture failing by error / black frame is picked again (MEmu screencap is usually white, no
         fallback), up to WINDOW_REPICKS times without any frame, then screencap. `repick`=False (frozen / wrong
         screen): drop it for good."""
+        if reason:
+            self.last_fallback_reason = reason
         self.fast_fails += 1
         grabber, generation = self.grabber, self.generation
         if self.fast_fails < FAST_FAILS or grabber is None:
@@ -862,12 +872,14 @@ class AdbGame:
         name = grabber.name
         self._close_quietly(grabber)
         self.grabber, self.fast_fails = None, 0
-        if (repick and getattr(grabber, 'needs_window', False) and self.repicks < WINDOW_REPICKS
-                and generation == self.generation):
+        repickable = getattr(grabber, 'repickable', getattr(grabber, 'needs_window', False))
+        if repick and repickable and self.repicks < WINDOW_REPICKS and generation == self.generation:
             self.repicks += 1
             self.picked, self.pick_tries = False, 0
             self.stale, self.last_key, self.same_since = 0, None, None
             return
+        if not self.last_fallback_reason:
+            self.last_fallback_reason = 'failed'
         self.methods['capture'] = 'screencap'
         self.methods['capture_ms'] = self.methods.get('screencap_ms')
         if self.on_fallback:
@@ -913,11 +925,12 @@ class AdbGame:
         self.touch = touch
         self.methods['touch'] = 'MaaTouch'
 
-    def _drop_touch(self):
+    def _drop_touch(self, reason='touch error'):
         if self.touch is not None:
             self._close_quietly(self.touch)
             self.touch = None
             self.methods['touch'] = 'input'
+            self.last_fallback_reason = reason
             if self.on_fallback:
                 self.on_fallback('MaaTouch', 'input')
 
@@ -1028,10 +1041,10 @@ class AdbGame:
             try:
                 self.touch.tap(x, y, hold or TAP_HOLD)
                 return
-            except TouchNotSent:
-                self._drop_touch()
-            except Exception:
-                self._drop_touch()
+            except TouchNotSent as e:
+                self._drop_touch(reason=f'TouchNotSent: {e}')
+            except Exception as e:
+                self._drop_touch(reason=f'{type(e).__name__}: {e}')
                 return
         self._input(f'tap {x} {y}')
 
@@ -1052,8 +1065,8 @@ class AdbGame:
             try:
                 self.touch.swipe(x, y0, x, y1, duration_ms if touch_ms is None else touch_ms)
                 return
-            except Exception:
-                self._drop_touch()
+            except Exception as e:
+                self._drop_touch(reason=f'{type(e).__name__}: {e}')
         self._input(f'swipe {x} {y0} {x} {y1} {duration_ms}')
 
     def cursor_on_game(self):

@@ -16,7 +16,7 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
 BS = os.path.join(CALIB, 'epic_seven_1.0.1053')
-STAGE_NAMES = ('stage_info_story_background_battling_cleared', 'stage_info_dark', 'stage_info_story_scroll_cleared')
+STAGE_NAMES = ('stage_ready', 'stage_roman_1', 'stage_view_story')
 STAGE_DIM, TEAM_DIM = 0.75, 0.72
 AGAIN = 0.25
 
@@ -31,9 +31,9 @@ def dimmed(img, light):
 
 def load_pictures():
     stages = [frame(name) for name in STAGE_NAMES]
-    found = {'ready': frame('ready_story_background_battling_cleared'), 'result': frame('result_story'),
+    found = {'ready': frame('ready'), 'result': frame('result'),
              'empty': frame('ready_story_team'), 'gone': frame('battle_auto_on', GAME_COMMON_CALIB),
-             'popup': frame('friendship_level_up')}
+             'popup': frame('tap_close_friendship')}
     missing = [name for name, img in [*zip(STAGE_NAMES, stages), *found.items()] if img is None]
     if missing:
         return None, missing
@@ -322,7 +322,7 @@ def stage_checks(emulator):
     two = ['Ready 0', 'Ready 1']
     three = ['Ready 0', 'Ready 1', 'Ready 2']
     check('màn sáng ngay: không chờ thêm', three, 2, runs=3, stages=3, moves_on=True)
-    check('bàn cũ còn mờ sau trận: vẫn dừng vì tên bàn không đổi', ['Ready 0'], 1, 'done', shows={1: [(0.1, 'dim')]})
+    check('bàn cũ còn mờ sau trận: đợi ngắn rồi vẫn đánh đủ số bàn', ['Ready 0', 'Ready 0'], 6, 'done', shows={1: [(0.1, 'dim')]})
     check('game tự sang bàn mới: Ready ngay ở bàn đó', two, 1, moves_on=True)
     check('game tự sang bàn mới, màn còn mờ', two, 1, moves_on=True, shows={1: [(0.1, 'dim')]})
     check('rời màn ở lần đọc thứ hai: quay lại vẫn đánh bàn mới', two, 2, moves_on=True, shows={1: [(0.1, 'dim'), (1.5, 'gone')]})
@@ -332,7 +332,7 @@ def stage_checks(emulator):
           shows={0: [(0.05, 'dim'), (0.15, 'bright'), (1.5, 'gone')]})
     check('game bỏ qua cú Ready đầu: bấm lại như cũ dù màn mờ', ['Ready 0', *two], 1, moves_on=True, dead_ready_taps=1,
           shows={0: [(1.0, 'bright'), (4.0, 'dim')]})
-    check('hết chương, bàn cuối còn mờ sau trận: dừng, không đánh lại', ['Ready 0'], 1, stages=1,
+    check('hết chương, bàn cuối còn mờ sau trận: đợi ngắn rồi vẫn đánh đủ số bàn', ['Ready 0', 'Ready 0'], 6, stages=1,
           shows={1: [(0.1, 'dim')]})
     check('chạy từ màn Ready, chưa nhớ tên bàn: sang Stage vẫn bấm Ready', ['Ready 0'], 1, runs=2,
           screen='ready', stages=1, shows={0: [(0.1, 'dim')]})
@@ -341,8 +341,8 @@ def stage_checks(emulator):
     check('chạy từ màn Ready, popup hiện khi chờ đọc lại tên bàn: đóng popup rồi bấm Ready',
           ['Close', 'Ready 0'], 2, runs=2, screen='ready',
           shows={0: [(first_look + 0.05, 'bright'), (60.0, 'popup')]})
-    check('người chơi tự bấm Ready, màn mờ dần khi tool chờ tên bàn rõ: sau trận vẫn dừng khi tên bàn không đổi',
-          [], 2, shows={0: [(0.05, 'bright'), (0.3, 'dim')]}, player_taps_at=0.3)
+    check('người chơi tự bấm Ready, màn mờ dần khi tool chờ tên bàn rõ: sau trận vẫn đánh đủ số bàn',
+          ['Ready 0'], 7, shows={0: [(0.05, 'bright'), (0.3, 'dim')]}, player_taps_at=0.3)
     check('lặp bàn: không so tên bàn', ['Ready 0', 'Ready 0'], 0, mode='repeat',
           shows={0: [(0.05, 'dim')], 1: [(0.1, 'dim')]})
     check('tên bàn không bao giờ yên: khác nhau 3 lần thì vẫn bấm Ready', ['Ready 0'], 2, runs=1, flicker=True)
