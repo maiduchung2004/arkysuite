@@ -1636,7 +1636,7 @@ class IconTest(unittest.TestCase):
         import cv2
         import numpy as np
         assets = os.path.join(hub.HERE, 'assets')
-        for tool in ('shop', 'repeat', 'draft', 'gear', 'forge', 'labyrinth'):
+        for tool in ('shop', 'repeat', 'draft', 'gear', 'forge', 'labyrinth', 'arena'):
             dark = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
             light = cv2.imdecode(np.fromfile(os.path.join(assets, f'{tool}_light_28.png'), np.uint8), cv2.IMREAD_UNCHANGED)
             self.assertEqual(dark.shape, (34, 34, 4))
@@ -1654,7 +1654,7 @@ class IconTest(unittest.TestCase):
 
     def test_light_tool_icons_have_the_same_shadow(self):
         """Shadow metric: darkness of the 3 px ring outside the light part / perimeter, on a light background
-        at size 48; each of the 6 icons stays within 0.6-1.4x of Auto Repeat Battle."""
+        at size 48; each of the 7 icons stays within 0.85-1.15x of Auto Repeat Battle."""
         import cv2
         import numpy as np
         bg = np.array((246, 242, 245), np.float32)
@@ -1670,10 +1670,10 @@ class IconTest(unittest.TestCase):
             return float((bg.mean() - lum)[ring].sum() / edge.sum())
 
         want = shadow('repeat')
-        for tool in ('shop', 'draft', 'gear', 'forge', 'labyrinth'):
+        for tool in ('shop', 'draft', 'gear', 'forge', 'labyrinth', 'arena'):
             with self.subTest(tool=tool):
-                self.assertGreaterEqual(shadow(tool), want * 0.6)
-                self.assertLessEqual(shadow(tool), want * 1.4)
+                self.assertGreaterEqual(shadow(tool), want * 0.85)
+                self.assertLessEqual(shadow(tool), want * 1.15)
 
     def test_sidebar_hover_stable_across_child_widgets(self):
         with tempfile.TemporaryDirectory() as tmp:

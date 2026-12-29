@@ -48,7 +48,7 @@ TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.pa
          ('gear-check', 'Gear Check', os.path.join(HERE, 'gear-check'), os.path.join(HERE, 'assets', 'gear_{}.png')),
          ('idle-forge', "Artena's Idle Forge", os.path.join(HERE, 'idle-forge'), os.path.join(HERE, 'assets', 'forge_{}.png')),
          ('auto-labyrinth', 'Auto Labyrinth', os.path.join(HERE, 'auto-labyrinth'), os.path.join(HERE, 'assets', 'labyrinth_{}.png')),
-         ('auto-arena', 'Auto Arena', os.path.join(HERE, 'auto-arena'), os.path.join(HERE, 'assets', 'repeat_{}.png'))]
+         ('auto-arena', 'Auto Arena', os.path.join(HERE, 'auto-arena'), os.path.join(HERE, 'assets', 'arena_{}.png'))]
 CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth', 'auto-arena')
 IN_DEVELOPMENT = ('auto-labyrinth', 'auto-arena')
 SYNCED = {'sound': None,
