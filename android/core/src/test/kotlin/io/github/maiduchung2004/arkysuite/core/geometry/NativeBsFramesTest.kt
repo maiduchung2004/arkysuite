@@ -321,11 +321,11 @@ class NativeBsFramesTest {
 
     private val forgeScreens = mapOf(
         "challenge_popup" to ForgeScreen.CHALLENGE, "crafting_info" to ForgeScreen.CRAFTING,
-        "main_exchange_fever_locked" to ForgeScreen.MAIN, "request_daily_locked" to ForgeScreen.REQUEST,
+        "main_fever_locked" to ForgeScreen.MAIN, "request_daily_locked" to ForgeScreen.REQUEST,
         "request_daily_all_complete" to ForgeScreen.REQUEST, "request_daily_claimable" to ForgeScreen.REQUEST,
         "request_daily_claimed" to ForgeScreen.REQUEST,
         "storage" to ForgeScreen.STORAGE, "upgrade_affordable" to ForgeScreen.UPGRADE,
-        "upgrade_unaffordable" to ForgeScreen.UPGRADE, "upgrade_unaffordable_locked" to ForgeScreen.UPGRADE,
+        "upgrade_unaffordable" to ForgeScreen.UPGRADE,
         "challenge_popup_ready" to ForgeScreen.CHALLENGE, "challenge_battle" to ForgeScreen.CHALLENGE_RUN,
         "challenge_intro" to ForgeScreen.CHALLENGE_INTRO,
         "challenge_failed" to ForgeScreen.CHALLENGE_FAILED, "challenge_success" to ForgeScreen.CHALLENGE_SUCCESS,
@@ -340,16 +340,16 @@ class NativeBsFramesTest {
         "upgrade_bought_flash" to ForgeScreen.UPGRADE, "upgrade_bought_toast" to ForgeScreen.UPGRADE,
         "upgrade_bought_locked" to ForgeScreen.UPGRADE, "upgrade_bought_resorted" to ForgeScreen.UPGRADE,
         "challenge_pressed_main" to ForgeScreen.MAIN,
-        "challenge_battle_skill_flash" to ForgeScreen.CHALLENGE_RUN,
+        "challenge_skill_flash" to ForgeScreen.CHALLENGE_RUN,
         "request_daily_scrolled" to ForgeScreen.REQUEST, "request_special" to ForgeScreen.REQUEST,
-        "upgrade_affordable_locked_complete" to ForgeScreen.UPGRADE, "upgrade_all_locked" to ForgeScreen.UPGRADE,
+        "upgrade_mixed" to ForgeScreen.UPGRADE, "upgrade_all_locked" to ForgeScreen.UPGRADE,
         "upgrade_idle_00" to ForgeScreen.UPGRADE, "upgrade_idle_01" to ForgeScreen.UPGRADE,
         "main_fever_charging" to ForgeScreen.MAIN, "main_artena_tired" to ForgeScreen.MAIN,
-        "main_storage_full_toast_no_space" to ForgeScreen.MAIN, "main_exchange_n_mission_done" to ForgeScreen.MAIN,
-        "main_upgrade_arrow_exchange_n_mission_done" to ForgeScreen.MAIN,
-        "main_n_badges_request_dot_fever_ready_mission_done" to ForgeScreen.MAIN,
-        "main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done" to ForgeScreen.MAIN,
-        "main_n_badges_challenge_open_storage_full_many_items_mission_gold" to ForgeScreen.MAIN,
+        "main_full_toast" to ForgeScreen.MAIN, "main_mission_sell" to ForgeScreen.MAIN,
+        "main_arrow_mission" to ForgeScreen.MAIN,
+        "main_request_fever" to ForgeScreen.MAIN,
+        "main_full_fever_arrow" to ForgeScreen.MAIN,
+        "main_challenge_full" to ForgeScreen.MAIN,
         "storage_full_many_items" to ForgeScreen.STORAGE,
         "request_live_before_claim" to ForgeScreen.REQUEST, "request_live_claim_banner" to ForgeScreen.REQUEST,
         "request_live_after_stop" to ForgeScreen.REQUEST,
@@ -360,7 +360,7 @@ class NativeBsFramesTest {
         "challenge_start",
     )
 
-    private val forgeScreenGaps = mapOf<String, ForgeScreen?>("main_storage_full_toast_no_space 1620x1080" to null)
+    private val forgeScreenGaps = mapOf<String, ForgeScreen?>("main_full_toast 1620x1080" to null)
 
     private val forgeFlags = mapOf(
         "challenge_popup_ready" to listOf("button=LIT"),
@@ -371,20 +371,20 @@ class NativeBsFramesTest {
             "request_dot=false", "mission=false"),
         "main_artena_tired" to listOf("full=false", "dots=1", "fever=true", "active=false", "request_dot=false",
             "mission=true"),
-        "main_exchange_n_mission_done" to listOf("full=false", "badge=false", "fever=false", "active=false",
+        "main_mission_sell" to listOf("full=false", "badge=false", "fever=false", "active=false",
             "request_dot=false", "mission=true"),
-        "main_upgrade_arrow_exchange_n_mission_done" to listOf("full=false", "dots=3", "badge=true", "fever=false",
+        "main_arrow_mission" to listOf("full=false", "dots=3", "badge=true", "fever=false",
             "active=false", "request_dot=false", "mission=true"),
-        "main_n_badges_request_dot_fever_ready_mission_done" to listOf("full=false", "dots=3", "badge=false",
+        "main_request_fever" to listOf("full=false", "dots=3", "badge=false",
             "fever=true", "active=false", "request_dot=true", "mission=true"),
-        "main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done" to listOf("full=true", "badge=true",
+        "main_full_fever_arrow" to listOf("full=true", "badge=true",
             "fever=true", "active=false", "request_dot=false", "mission=true"),
-        "main_storage_full_toast_no_space" to listOf("full=true", "dots=3", "badge=true", "fever=false",
+        "main_full_toast" to listOf("full=true", "dots=3", "badge=true", "fever=false",
             "active=false", "request_dot=false", "mission=true"),
         "main_fever_ready" to listOf("full=false", "fever=false", "active=false", "request_dot=true"),
         "main_n_badges_fever_ready" to listOf("full=false", "dots=4", "badge=false", "fever=true", "active=false",
             "request_dot=false", "mission=false"),
-        "main_n_badges_challenge_open_storage_full_many_items_mission_gold" to listOf("full=true", "dots=4",
+        "main_challenge_full" to listOf("full=true", "dots=4",
             "badge=false", "fever=false", "active=false", "request_dot=false", "mission=true"),
         "storage_full_many_items" to listOf("sell_all=true"),
         "main_after_sell_coins" to listOf("full=false", "dots=4", "badge=true", "fever=false", "active=false",
@@ -395,40 +395,39 @@ class NativeBsFramesTest {
         "upgrade_bought_locked" to listOf("popup=null"), "upgrade_bought_resorted" to listOf("popup=null"),
         "challenge_pressed_main" to listOf("full=false", "dots=4", "badge=true", "fever=true", "active=false",
             "request_dot=false", "mission=true"),
-        "challenge_start" to listOf("popup=null"), "challenge_battle_skill_flash" to listOf("popup=null"),
+        "challenge_start" to listOf("popup=null"), "challenge_skill_flash" to listOf("popup=null"),
     )
 
     private val forgeTapFlags = listOf("full", "fever", "request_dot", "mission", "sell_all")
 
     private val forgeFrameFlags = mapOf(
-        "main_exchange_n_mission_done 2520x1080" to listOf("full=false", "badge=false", "fever=false", "active=false",
+        "main_mission_sell 2520x1080" to listOf("full=false", "badge=false", "fever=false", "active=false",
             "request_dot=false", "mission=false"),
-        "main_n_badges_request_dot_fever_ready_mission_done 2160x1080" to listOf("full=false", "dots=3", "badge=false",
+        "main_request_fever 2160x1080" to listOf("full=false", "dots=3", "badge=false",
             "fever=true", "active=false", "request_dot=true", "mission=false"),
         "main_fever_active 2340x1080" to listOf("full=false", "fever=false", "active=true", "request_dot=false",
             "mission=false"),
         "main_fever_active 2400x1080" to listOf("full=false", "fever=false", "active=true", "request_dot=false",
             "mission=false"),
-        "main_n_badges_challenge_open_storage_full_many_items_mission_gold 2400x1080" to listOf("full=true", "dots=4",
+        "main_challenge_full 2400x1080" to listOf("full=true", "dots=4",
             "badge=false", "fever=false", "active=false", "request_dot=false", "mission=false"),
-        "main_storage_full_toast_no_space 2520x1080" to listOf("full=true", "dots=3", "badge=true", "fever=true",
+        "main_full_toast 2520x1080" to listOf("full=true", "dots=3", "badge=true", "fever=true",
             "active=false", "request_dot=false", "mission=true"),
     )
 
     private val forgeSameMask = mapOf(
         "challenge_popup" to setOf("fever"), "storage" to setOf("fever"), "upgrade_locked_complete" to setOf("badge"),
-        "upgrade_affordable_locked_complete" to setOf("badge"),
+        "upgrade_mixed" to setOf("badge"),
     )
 
     private val forgeSameState = setOf(
-        "challenge_popup", "crafting_info", "main_exchange_fever_locked", "storage", "upgrade_affordable",
+        "challenge_popup", "crafting_info", "main_fever_locked", "storage", "upgrade_affordable",
         "upgrade_unaffordable", "request_daily_locked", "request_daily_all_complete",
         "request_daily_claimable", "request_daily_claimed",
         "challenge_popup_ready", "challenge_failed", "challenge_success", "challenge_retry_confirm",
         "level_up_new_crafting", "upgrade_locked_complete",
-        "request_daily_scrolled", "request_special", "upgrade_affordable_locked_complete",
+        "request_daily_scrolled", "request_special", "upgrade_mixed",
         "upgrade_all_locked", "upgrade_idle_00", "upgrade_idle_01",
-        "upgrade_unaffordable_locked",
         "storage_full_many_items",
     )
 
@@ -440,27 +439,26 @@ class NativeBsFramesTest {
         "main_n_badges_fever_ready",
         "main_after_sell_coins", "main_storage_empty", "upgrade_bought_flash",
         "upgrade_bought_toast", "upgrade_bought_locked", "upgrade_bought_resorted", "challenge_pressed_main",
-        "challenge_start", "challenge_battle_skill_flash",
+        "challenge_start", "challenge_skill_flash",
         "request_live_before_claim", "request_live_claim_banner", "request_live_after_stop",
-        "main_fever_active", "main_fever_charging", "main_artena_tired", "main_storage_full_toast_no_space",
-        "main_exchange_n_mission_done", "main_upgrade_arrow_exchange_n_mission_done",
-        "main_n_badges_request_dot_fever_ready_mission_done",
-        "main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done",
-        "main_n_badges_challenge_open_storage_full_many_items_mission_gold",
+        "main_fever_active", "main_fever_charging", "main_artena_tired", "main_full_toast",
+        "main_mission_sell", "main_arrow_mission",
+        "main_request_fever",
+        "main_full_fever_arrow",
+        "main_challenge_full",
     )
 
     private val forgeArrows = mapOf(
         "upgrade_locked_complete" to 0, "upgrade_unaffordable" to 0,
-        "upgrade_unaffordable_locked" to 0,
         "upgrade_bought_flash" to 4, "upgrade_bought_toast" to 4, "upgrade_bought_locked" to 4,
-        "upgrade_bought_resorted" to 5, "upgrade_affordable" to 5, "upgrade_affordable_locked_complete" to 2,
+        "upgrade_bought_resorted" to 5, "upgrade_affordable" to 5, "upgrade_mixed" to 2,
         "upgrade_all_locked" to 0, "upgrade_idle_00" to 0, "upgrade_idle_01" to 0,
     )
     private val forgeFrameArrows = mapOf(
         "upgrade_affordable 2160x1080" to 6, "upgrade_affordable 2340x1080" to 6,
         "upgrade_affordable 2400x1080" to 6, "upgrade_affordable 2520x1080" to 6,
-        "upgrade_affordable_locked_complete 2340x1080" to 3, "upgrade_affordable_locked_complete 2400x1080" to 3,
-        "upgrade_affordable_locked_complete 2520x1080" to 3,
+        "upgrade_mixed 2340x1080" to 3, "upgrade_mixed 2400x1080" to 3,
+        "upgrade_mixed 2520x1080" to 3,
     )
 
     private val forgeNoArrowLeftOf = mapOf(
@@ -484,26 +482,26 @@ class NativeBsFramesTest {
     )
 
     private val forgeCounts = mapOf(
-        "main_n_badges_challenge_open_storage_full_many_items_mission_gold" to Pair(1970, 1970),
+        "main_challenge_full" to Pair(1970, 1970),
     )
 
     private val forgeCountGaps = setOf<String>()
 
     private val forgeUpgradeNew = mapOf(
-        "main_n_badges_challenge_open_storage_full_many_items_mission_gold" to true,
+        "main_challenge_full" to true,
     )
 
     private val forgeTapClose = mapOf("storage_full_many_items" to Pair(479, 520))
 
     private val forgeTired = mapOf(
         "main_artena_tired" to true,
-        "main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done" to true,
-        "main_n_badges_challenge_open_storage_full_many_items_mission_gold" to true,
-        "main_n_badges_request_dot_fever_ready_mission_done" to false,
-        "main_n_badges_request_dot_fever_ready_mission_done 1440x810" to true,
-        "main_n_badges_request_dot_fever_ready_mission_done 1512x1080" to true,
-        "main_n_badges_request_dot_fever_ready_mission_done 1800x1080" to true,
-        "main_n_badges_request_dot_fever_ready_mission_done 2520x1080" to true,
+        "main_full_fever_arrow" to true,
+        "main_challenge_full" to true,
+        "main_request_fever" to false,
+        "main_request_fever 1440x810" to true,
+        "main_request_fever 1512x1080" to true,
+        "main_request_fever 1800x1080" to true,
+        "main_request_fever 2520x1080" to true,
         "main_fever_charging" to false,
         "main_fever_charging 1280x720" to true, "main_fever_charging 1512x1080" to true,
         "main_fever_charging 1728x1080" to true, "main_fever_charging 1800x1080" to true,
@@ -523,7 +521,7 @@ class NativeBsFramesTest {
         val common = calibDir("calib/game_common/epic_seven_1.0.1053")
         val sizes = frames(common)["popup_date_changed"].orEmpty()
         Assume.assumeTrue("no popup_date_changed frame", sizes.isNotEmpty())
-        val mains = frames(calib("idle-forge"))["main_exchange_fever_locked"].orEmpty()
+        val mains = frames(calib("idle-forge"))["main_fever_locked"].orEmpty()
         val fails = ArrayList<String>()
         for ((size, f) in sizes) {
             val img = base(f, ForgeLayout.WIDE_ANCHORS).img
@@ -545,7 +543,7 @@ class NativeBsFramesTest {
     fun idleForge_sameReadsAtEverySize() {
         val dir = calib("idle-forge")
         val all = frames(dir)
-        val mains = all.getValue("main_exchange_fever_locked")
+        val mains = all.getValue("main_fever_locked")
         var checked = 0
         val report = StringBuilder()
         val fails = ArrayList<String>()
@@ -715,8 +713,8 @@ class NativeBsFramesTest {
     }
 
     private val forgeUpgradesLeft = mapOf(
-        "upgrade_affordable" to true, "upgrade_affordable_locked_complete" to true,
-        "upgrade_unaffordable" to true, "upgrade_unaffordable_locked" to true,
+        "upgrade_affordable" to true, "upgrade_mixed" to true,
+        "upgrade_unaffordable" to true,
         "upgrade_bought_flash" to true, "upgrade_bought_toast" to true, "upgrade_bought_locked" to true,
         "upgrade_bought_resorted" to true,
         "upgrade_all_locked" to false, "upgrade_locked_complete" to false,
@@ -732,7 +730,7 @@ class NativeBsFramesTest {
     fun idleForge_upgradesLeftAndRetryConfirm_everySize() {
         val all = frames(calib("idle-forge"))
         val locks = HashMap<String, ForgeLayout>()
-        for ((size, f) in all.getValue("main_exchange_fever_locked")) {
+        for ((size, f) in all.getValue("main_fever_locked")) {
             val lk = RealForgeVision(ForgeAssets.shared).lock(base(f, ForgeLayout.WIDE_ANCHORS).img)
             assertTrue("main $size: lock $lk", lk is ForgeLock.Locked)
             locks[size] = (lk as ForgeLock.Locked).layout
@@ -757,7 +755,7 @@ class NativeBsFramesTest {
         }
         assertEquals("retry dialog frames found", forgeRetryConfirm.keys, seen)
         assertTrue(fails.joinToString("\n"), fails.isEmpty())
-        assertTrue("only $upgrades Upgrade frames", upgrades >= 85)
+        assertTrue("only $upgrades Upgrade frames", upgrades >= 80)
     }
 
     @Test

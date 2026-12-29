@@ -75,7 +75,7 @@ PC_W, PC_H = forge.BASE_W, forge.BASE_H
 TITLE_X, UPGRADE_BUTTON_X, MISSION_WORD_X, CRAFTING_LABEL_X = 51, 18, 791, 233
 LOCK_THRESHOLD, CRAFTING_TOL = 0.75, 4
 
-WIDE_CROPS = {'mission_word_wide': ('epic_seven_1.0.1053/main_exchange_fever_locked_2400x1080.png', (1023, 57, 1059, 71))}
+WIDE_CROPS = {'mission_word_wide': ('epic_seven_1.0.1053/main_fever_locked_2400x1080.png', (1023, 57, 1059, 71))}
 
 GROUP = {
     'TITLE_REGION': 'TL', 'CRAFTING_LABEL_REGION': 'C', 'UPGRADE_HEADER_REGION': 'WIDE', 'TAP_CLOSE_REGION': 'C',

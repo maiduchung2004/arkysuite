@@ -64,7 +64,7 @@ class LabyrinthNameTest {
     @Test
     fun supporterListLooksLikeAreaSelectButIsNotConfirmed() {
         LabyrinthCalib.orSkip()
-        val files = LabyrinthCalib.pictures(LabyrinthCalib.battle).filter { it.name.startsWith("select_supporter_") }
+        val files = LabyrinthCalib.pictures(LabyrinthCalib.battle).filter { it.name.startsWith("supporter_") }
         assumeTrue("auto-repeat-battle/calib missing (local only): skipped", files.isNotEmpty())
         val screens = LabyrinthCalib.each(files) { file ->
             val img = LabyrinthCalib.frame(file)

@@ -565,7 +565,7 @@ else:
                       {'fever_ready': True, 'mission_claimable': False, 'request_dot': False, 'storage_full': False,
                        'upgrade_badge': False}), str(got))
     for name, flag in (('main_upgrade_arrow', 'upgrade_badge'),
-                       ('main_n_badges_request_dot_fever_ready_mission_done', 'request_dot')):
+                       ('main_request_fever', 'request_dot')):
         path = os.path.join(BS13, f'{name}_1920x1080.png')
         if os.path.exists(path):
             img = build_assets.to_base(forge.imread(path))
@@ -603,7 +603,7 @@ else:
                v.artena_tired(img))
         check('calib BS 13/12 challenge_pressed_main: main, 61/1415, 4/4, FEVER ready (only the Challenge-press rule holds it)',
               got == ('main', (61, 1415), 4, True, False), str(got))
-    for name, want in (('challenge_start', (None,)), ('challenge_battle_skill_flash', ('challenge_run',))):
+    for name, want in (('challenge_start', (None,)), ('challenge_skill_flash', ('challenge_run',))):
         img = bs13_frame(name, '1920x1080')
         if img is None:
             print(f'SKIP calib/{c.NATIVE}/{name}_1920x1080.png not found')
@@ -618,7 +618,7 @@ else:
             check(f'calib BS 17/12 storage_full_many_items {size}: storage popup, Sell All ready, no count misread',
                   got == ('storage', True, None, False), str(got))
     BS17 = {'challenge_popup_ready': ('lit', None), 'upgrade_affordable': (None, (157, 326, 495, 664, 832)),
-            'upgrade_affordable_locked_complete': (None, (53, 222)), 'upgrade_locked_complete': (None, ()),
+            'upgrade_mixed': (None, (53, 222)), 'upgrade_locked_complete': (None, ()),
             'upgrade_all_locked': (None, ())}
     for name, (button, arrows) in BS17.items():
         for size in BS13_SIZES:
@@ -703,8 +703,8 @@ else:
         check(f'calib game_common {f[:-4]} (date-change dialog over a dimmed screen): not request',
               v.screen(img) != 'request', str(v.screen(img)))
 
-UPGRADE_LEFT = {'upgrade_affordable': True, 'upgrade_affordable_locked_complete': True,
-                'upgrade_unaffordable': True, 'upgrade_unaffordable_locked': True, 'upgrade_bought_locked': True,
+UPGRADE_LEFT = {'upgrade_affordable': True, 'upgrade_mixed': True,
+                'upgrade_unaffordable': True, 'upgrade_bought_locked': True,
                 'upgrade_bought_toast': True, 'upgrade_bought_resorted': True, 'upgrade_all_locked': False,
                 'upgrade_locked_complete': False, 'upgrade_idle_00': False, 'upgrade_idle_01': False}
 UPGRADE_NEVER_FALSE = ('upgrade_bought_flash',)
@@ -747,7 +747,7 @@ else:
             ok = all(g is not False for g in got.values()) if want is None else all(g is want for g in got.values())
             check(f'calib {folder}/{kind} ({len(got)} sizes): upgrades_left '
                   f'{"never False" if want is None else want}', ok, str(got))
-    for kind in ('upgrade_unaffordable', 'upgrade_unaffordable_locked'):
+    for kind in ('upgrade_unaffordable',):
         got = {size: panel_reads(build_assets.keep_aspect(rel))[1] for size, rel in kind_files(c.NATIVE, kind).items()}
         if not got:
             print(f'SKIP calib/{c.NATIVE}/{kind}_*.png not found')

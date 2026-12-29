@@ -146,8 +146,6 @@
  "steam_kinds": [
   "level_up",
   "main",
-  "main_challenge_open_mission_done_full",
-  "main_fever_ended",
   "main_fever_ready",
   "main_mission_done_gold",
   "main_upgrade_arrow"

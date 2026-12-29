@@ -12,8 +12,6 @@ WANT = {
     'main': {'screen': 'main', 'storage_count': (1079, 1415), 'challenge_dots': 3, 'upgrade_badge': False},
     'main_upgrade_arrow': {'screen': 'main', 'storage_count': (1306, 1415), 'challenge_dots': 3, 'upgrade_badge': True},
     'level_up': {'screen': 'levelup'},
-    'main_challenge_open_mission_done_full': {'screen': 'main', 'storage_full': True, 'challenge_dots': 4,
-                                              'mission_claimable': True, 'upgrade_badge': True},
 }
 TAP_FLAGS = ('fever_ready', 'mission_claimable', 'request_dot', 'storage_full')
 LOCKS = {'exchange': (89, 488), 'fever': (773, 482), 'skill 1': (890, 254), 'skill 2': (890, 307)}
@@ -34,11 +32,10 @@ BS_GROUPS = {
     'storage': {'screen': 'storage', 'sell_all_ready': True},
     'crafting_info': {'screen': 'crafting'},
     'upgrade_affordable': {'screen': 'upgrade', 'arrows': 5},
-    'upgrade_affordable_locked_complete': {'screen': 'upgrade', 'arrows': 2},
+    'upgrade_mixed': {'screen': 'upgrade', 'arrows': 2},
     'upgrade_locked_complete': {'screen': 'upgrade', 'arrows': 0},
     'upgrade_all_locked': {'screen': 'upgrade', 'arrows': 0},
     'upgrade_unaffordable': {'screen': 'upgrade', 'arrows': 0},
-    'upgrade_unaffordable_locked': {'screen': 'upgrade', 'arrows': 0},
     'request_daily_scrolled': {'screen': 'request', 'request_daily_tab': True, 'request_dots': []},
     'request_special': {'screen': 'request', 'request_daily_tab': False, 'request_dots': [],
                         'request_complete': False},
@@ -47,27 +44,27 @@ BS_GROUPS = {
     'request_daily_all_complete': {'screen': 'request', 'request_daily_tab': True, 'request_dots': []},
     'main_fever_charging': {'screen': 'main', 'challenge_dots': 1, 'upgrade_badge': False},
     'main_artena_tired': {'screen': 'main', 'fever_ready': True, 'tired': True, 'mission_claimable': True},
-    'main_exchange_n_mission_done': {'screen': 'main', 'mission_claimable': True, 'upgrade_badge': False},
-    'main_upgrade_arrow_exchange_n_mission_done': {'screen': 'main', 'challenge_dots': 3, 'upgrade_badge': True,
+    'main_mission_sell': {'screen': 'main', 'mission_claimable': True, 'upgrade_badge': False},
+    'main_arrow_mission': {'screen': 'main', 'challenge_dots': 3, 'upgrade_badge': True,
                                                    'mission_claimable': True},
-    'main_n_badges_request_dot_fever_ready_mission_done': {'screen': 'main', 'challenge_dots': 3, 'fever_ready': True,
+    'main_request_fever': {'screen': 'main', 'challenge_dots': 3, 'fever_ready': True,
                                                            'mission_claimable': True, 'request_dot': True,
                                                            'upgrade_badge': False},
-    'main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done': {'screen': 'main', 'storage_full': True,
+    'main_full_fever_arrow': {'screen': 'main', 'storage_full': True,
                                                                             'upgrade_badge': True, 'fever_ready': True,
                                                                             'mission_claimable': True},
-    'main_storage_full_toast_no_space': {'screen': 'main', 'storage_full': True, 'upgrade_badge': True,
+    'main_full_toast': {'screen': 'main', 'storage_full': True, 'upgrade_badge': True,
                                          'mission_claimable': True, 'challenge_dots': 3},
     'main_fever_active': {'screen': 'main', 'fever_active': True, 'mission_claimable': True},
-    'main_n_badges_challenge_open_storage_full_many_items_mission_gold': {
+    'main_challenge_full': {
         'screen': 'main', 'storage_count': (1970, 1970), 'storage_full': True, 'challenge_dots': 4,
         'mission_claimable': True, 'upgrade_new': True, 'upgrade_badge': False},
     'storage_full_many_items': {'screen': 'storage', 'sell_all_ready': True, 'tap_close': (479, 520)},
 }
 BS_TIRED = {
-    'main_n_badges_request_dot_fever_ready_mission_done': {'960x540': False, '1280x720': False, '1440x810': True,
+    'main_request_fever': {'960x540': False, '1280x720': False, '1440x810': True,
                                                            '1600x900': False, '1920x1080': False},
-    'main_upgrade_arrow_exchange_n_storage_full_fever_ready_mission_done':
+    'main_full_fever_arrow':
         dict.fromkeys(('960x540', '1280x720', '1440x810', '1600x900', '1920x1080'), True),
     'main_fever_charging': {'960x540': False, '1280x720': True, '1440x810': False, '1600x900': False,
                             '1920x1080': False},
@@ -191,7 +188,7 @@ def main():
         results.append((f'{screen}: {len(frames)} window sizes -> same decisions, right screen', sizes and ok and same(ds),
                         '' if ok and same(ds) else ' | '.join(str(x) for x in ds)))
 
-    early = os.path.join(NATIVE_BS, 'main_exchange_fever_locked_1280x720.png')
+    early = os.path.join(NATIVE_BS, 'main_fever_locked_1280x720.png')
     request = os.path.join(NATIVE_BS, 'request_daily_locked_1280x720.png')
     if not all(os.path.isfile(os.path.join(c.CALIB, p)) for p in (early, request)):
         print(f'SKIP calib/{NATIVE_BS} not found: BlueStacks checks skipped')

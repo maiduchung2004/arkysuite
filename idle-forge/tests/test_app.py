@@ -602,7 +602,7 @@ def emulator_checks(results):
     a = open_app('en')
     steam_first = (a.source_var.get() == 'steam' and a.steam_adv.winfo_manager() == 'pack'
                    and not a.emu_adv.winfo_manager() and a.window is a.emu.steam_window
-                   and a.root.title().endswith('Steam'))
+                   and a.root.title().endswith('Steam / STOVE'))
     a.source_var.set('emulator')
     a.emu.change_source()
     settle(a)
@@ -655,7 +655,7 @@ def emulator_checks(results):
     a.root.update()
     seg = [b.cget('text') for b in a.emu.source_btns]
     results.append(('đổi sang vi: nút Steam / Giả lập, dòng Game, tiêu đề theo tiếng Việt',
-                    seg == ['Steam', 'Giả lập'] and a.win_label.cget('text') == '● Chưa kết nối được qua ADB'
+                    seg == ['Steam / STOVE', 'Giả lập'] and a.win_label.cget('text') == '● Chưa kết nối được qua ADB'
                     and a.root.title().endswith('Giả lập'), f'{seg} {a.win_label.cget("text")!r} {a.root.title()!r}'))
     a.close()
     results.append(('đóng tool: đóng kết nối giả lập (MaaTouch, adb shell)', a.emu.emu_window.closed >= 1,
