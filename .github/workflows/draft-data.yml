@@ -1,0 +1,164 @@
+name: Update Draft Helper match data
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      players:
+        description: 'Number of players to fetch (0 = auto: 1000 cold start, 600 warm)'
+        required: false
+        default: '0'
+        type: string
+      keep_days:
+        description: 'Keep matches from the last N days (0 = keep all)'
+        required: false
+        default: '120'
+        type: string
+      dry_run:
+        description: 'Build and validate without pushing to draft-data'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: draft-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Linux dependencies
+        run: |
+          python -c "
+          with open('draft-helper/requirements.txt', encoding='utf-8') as f:
+              reqs = [l.strip() for l in f if l.strip() and not l.strip().lower().startswith('pywin32')]
+          open('/tmp/dh-reqs.txt', 'w', encoding='utf-8').write('\n'.join(reqs) + '\n')
+          "
+          pip install --no-cache-dir -r /tmp/dh-reqs.txt
+
+      - name: Restore match database cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/draft-data-work/data/matches.db
+          key: draft-matches-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            draft-matches-v1-
+
+      - name: Prepare workspace and check restored database
+        env:
+          INPUT_PLAYERS: ${{ inputs.players }}
+          INPUT_KEEP_DAYS: ${{ inputs.keep_days }}
+        run: |
+          python - <<'PY'
+          import os, sqlite3
+
+          def parse_int(raw, default, lo, hi, name):
+              raw = (raw or '').strip()
+              val = default if raw == '' else int(raw)
+              if not (lo <= val <= hi):
+                  raise SystemExit(f'{name} out of range: {val} (expected {lo}..{hi})')
+              return val
+
+          req_players = parse_int(os.environ.get('INPUT_PLAYERS'), 0, 0, 5000, 'players')
+          keep_days = parse_int(os.environ.get('INPUT_KEEP_DAYS'), 120, 0, 3650, 'keep_days')
+
+          work = os.path.join(os.environ['RUNNER_TEMP'], 'draft-data-work')
+          os.makedirs(os.path.join(work, 'data'), exist_ok=True)
+          db_path = os.path.join(work, 'data', 'matches.db')
+          existing = 0
+          if os.path.exists(db_path):
+              try:
+                  conn = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+                  check = conn.execute('PRAGMA quick_check').fetchone()[0]
+                  if check != 'ok':
+                      raise ValueError(f'quick_check={check}')
+                  existing = conn.execute('SELECT COUNT(*) FROM matches').fetchone()[0]
+                  conn.close()
+                  print(f'Restored matches.db with {existing} matches')
+              except Exception as exc:
+                  print(f'Removing invalid cached matches.db: {exc}')
+                  os.remove(db_path)
+                  existing = 0
+
+          players = req_players if req_players > 0 else (600 if existing >= 10000 else 1000)
+          print(f'Using players={players}, keep_days={keep_days}')
+          with open(os.environ['GITHUB_ENV'], 'a', encoding='utf-8') as env:
+              env.write(f'ARKYSUITE_DATA={work}\n')
+              env.write(f'PLAYERS={players}\n')
+              env.write(f'KEEP_DAYS={keep_days}\n')
+          PY
+
+      - name: Fetch hero metadata
+        working-directory: draft-helper
+        run: python -c "import art; art.update_heroes()"
+
+      - name: Fetch hero portrait repository
+        run: |
+          rm -rf "$RUNNER_TEMP/e7-assets"
+          git clone --depth=1 --filter=blob:none --no-checkout https://github.com/CeciliaBot/E7Assets-Temp.git "$RUNNER_TEMP/e7-assets"
+          git -C "$RUNNER_TEMP/e7-assets" sparse-checkout init --no-cone
+          git -C "$RUNNER_TEMP/e7-assets" sparse-checkout set '/assets/face/'
+          git -C "$RUNNER_TEMP/e7-assets" checkout
+
+      - name: Collect matches from STOVE
+        working-directory: draft-helper
+        run: python stove.py --players "$PLAYERS" --keep-days "$KEEP_DAYS"
+
+      - name: Verify match database integrity
+        id: db_check
+        if: always()
+        run: |
+          python - <<'PY'
+          import os, sqlite3
+          db_path = os.path.join(os.environ['ARKYSUITE_DATA'], 'data', 'matches.db')
+          ok = False
+          if os.path.exists(db_path):
+              try:
+                  conn = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
+                  check = conn.execute('PRAGMA quick_check').fetchone()[0]
+                  count = conn.execute('SELECT COUNT(*) FROM matches').fetchone()[0]
+                  conn.close()
+                  ok = (check == 'ok' and count > 0)
+                  print(f'matches.db check={check} count={count}')
+              except Exception as exc:
+                  print(f'matches.db check failed: {exc}')
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'can_save={str(ok).lower()}\n')
+          PY
+
+      - name: Save match database cache
+        if: always() && steps.db_check.outputs.can_save == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/draft-data-work/data/matches.db
+          key: draft-matches-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Train model
+        working-directory: draft-helper
+        run: python train.py
+
+      - name: Package and verify mobile bundle
+        working-directory: draft-helper
+        run: python phone_export.py --publish-from-assets "$RUNNER_TEMP/e7-assets" --publish-to "$RUNNER_TEMP/publish/v1"
+
+      - name: Publish to draft-data branch
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python .github/scripts/publish_draft_data.py --repo . --data "$RUNNER_TEMP/publish/v1" --allow-unchanged
+          else
+            python .github/scripts/publish_draft_data.py --repo . --data "$RUNNER_TEMP/publish/v1" --allow-unchanged --push
+          fi

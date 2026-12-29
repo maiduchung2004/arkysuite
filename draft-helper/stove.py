@@ -162,6 +162,21 @@ class Store:
     def count(self):
         return self.db.execute('SELECT COUNT(*) FROM matches').fetchone()[0]
 
+    def prune(self, keep_days):
+        if keep_days <= 0:
+            return 0
+        cutoff = self.db.execute('SELECT date(max(day), ?) FROM matches', (f'-{keep_days} days',)).fetchone()[0]
+        if not cutoff:
+            return 0
+        before = self.db.total_changes
+        self.db.execute('DELETE FROM matches WHERE day < ?', (cutoff,))
+        deleted = self.db.total_changes - before
+        if deleted:
+            self.db.execute('DELETE FROM builds WHERE seq NOT IN (SELECT seq FROM matches)')
+            self.db.commit()
+            self.db.execute('VACUUM')
+        return deleted
+
 
 def ranked_players(world, seasons):
     for season in seasons:
@@ -217,5 +232,11 @@ if __name__ == '__main__':
     ap.add_argument('--players', type=int, default=1000)
     ap.add_argument('--since', default=recent(), help='ISO time; players fetched after it count as done')
     ap.add_argument('--world', choices=WORLDS, action='append')
+    ap.add_argument('--keep-days', type=int, default=0,
+                    help='drop matches older than N days before the newest match (0 = keep all)')
     a = ap.parse_args()
     collect(a.world or WORLDS, a.players, a.since)
+    if a.keep_days > 0:
+        pruned = Store().prune(a.keep_days)
+        if pruned:
+            print(f'pruned {pruned} matches older than {a.keep_days} days')

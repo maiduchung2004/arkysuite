@@ -3,7 +3,9 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
+import subprocess
 import sys
 import time
 import zipfile
@@ -42,6 +44,9 @@ USAGE = """Make the data files of the Android Draft Helper in android/draft-data
   python phone_export.py --check      write nothing: read the files back and compare them with the PC tool
   python phone_export.py --publish    check like --check, then write latest.json and the data zip that phones download to
                                       build/draft-data/v1/ (scripts/release/publish_draft_data.py puts them on GitHub)
+  python phone_export.py --publish-from-assets REPO [--publish-to DIR]
+                                      build latest.json and the data zip directly from an E7Assets-Temp checkout
+                                      and the trained model in data/ (used by GitHub Actions)
   python phone_export.py --check-prefilter FOLDER
                                       write nothing: read every draft picture below FOLDER (such as logs/drafts of the PC
                                       tool) as the PC does and as the phone does, and count the different answers"""
@@ -297,8 +302,7 @@ def bundle(files):
     return out.getvalue()
 
 
-def publish(out, to, log):
-    files = {name: read_bytes(os.path.join(out, name)) for name in PUBLISHED}
+def publish_files(files, to, log):
     packed = bundle(files)
     if len(packed) > MAX_ZIP:
         raise ExportError(f'the zip is {len(packed)} bytes, and the app refuses more than {MAX_ZIP}')
@@ -309,6 +313,65 @@ def publish(out, to, log):
     folder.write_json('latest.json', {**json.loads(files['info.json']), 'file': name, 'size': len(packed), 'sha256': digest}, indent=1)
     folder.remove_others()
     log(f'{to}: latest.json and {name}, {len(packed)} bytes')
+
+
+def publish(out, to, log):
+    publish_files({name: read_bytes(os.path.join(out, name)) for name in PUBLISHED}, to, log)
+
+
+def pictures_from_repo(repo_dir, min_pictures=500):
+    done = subprocess.run(['git', '-C', repo_dir, 'rev-parse', 'HEAD'], capture_output=True, text=True)
+    if done.returncode != 0:
+        raise ExportError(f'cannot read git commit of {repo_dir}: {done.stderr.strip()}')
+    commit = done.stdout.strip()
+    if not re.fullmatch(r'[0-9a-f]{40}', commit):
+        raise ExportError(f'invalid commit SHA in {repo_dir}: {commit!r}')
+    face_dir = os.path.join(repo_dir, 'assets', 'face')
+    if not os.path.isdir(face_dir):
+        raise ExportError(f'missing assets/face in {repo_dir}')
+    groups = {'wide': [], 'round': []}
+    for name in os.listdir(face_dir):
+        found = art.FILE_RE.match('assets/face/' + name)
+        if not found or (found.group(2) == 's' and '_s' in found.group(1)):
+            continue
+        kind = 'wide' if found.group(2) == 'l' else 'round'
+        groups[kind].append((found.group(1) + '.png', name))
+    collected = []
+    for kind in ('wide', 'round'):
+        for _, name in sorted(groups[kind]):
+            data = read_bytes(os.path.join(face_dir, name))
+            if not data or cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED) is None:
+                raise ExportError(f'bad image: {name}')
+            collected.append((name, data))
+    if len(collected) < min_pictures:
+        raise ExportError(f'too few pictures in {repo_dir}: {len(collected)} < {min_pictures}')
+    return {'commit': commit, 'files': picture_entries(collected)}
+
+
+def publish_from_assets(assets_repo, to, log, min_pictures=500):
+    pictures = pictures_from_repo(assets_repo, min_pictures=min_pictures)
+    model, arrays = model_arrays()
+    packed = pack_arrays(arrays)
+    got = unpack_arrays(packed)
+    if set(got) != set(arrays):
+        raise ExportError('model.bin round-trip key mismatch')
+    for name, arr in arrays.items():
+        arr = np.asarray(arr)
+        if got[name].dtype.kind != arr.dtype.kind or got[name].shape != arr.shape or not np.array_equal(got[name], arr):
+            raise ExportError(f'model.bin round-trip mismatch for {name}')
+    first_day, last_day = map(str, model['days'])
+    info = {'format': INFO_FORMAT, 'matches': int(model['matches']), 'first_day': first_day,
+            'last_day': last_day, 'model_sha256': hashlib.sha256(packed).hexdigest()}
+    heroes_bytes = read_bytes(art.HEROES)
+    heroes = json.loads(heroes_bytes)
+    if not isinstance(heroes, dict) or not heroes:
+        raise ExportError('heroes.json is empty or invalid')
+    publish_files({
+        'info.json': json_bytes(info, indent=1),
+        'model.bin': packed,
+        'heroes.json': heroes_bytes,
+        'pictures.json': json_bytes(pictures, indent=1),
+    }, to, log)
 
 
 def half_gray(patches):
@@ -404,6 +467,8 @@ def main():
     parser.add_argument('--offline', action='store_true')
     parser.add_argument('--check', action='store_true')
     parser.add_argument('--publish', action='store_true')
+    parser.add_argument('--publish-from-assets', metavar='REPO')
+    parser.add_argument('--publish-to', default=PUBLISH)
     parser.add_argument('--check-prefilter', metavar='FOLDER')
     parser.add_argument('--out', default=OUT)
     args = parser.parse_args()
@@ -411,10 +476,12 @@ def main():
     try:
         if args.check_prefilter:
             check_prefilter(args.check_prefilter, print)
+        elif args.publish_from_assets:
+            publish_from_assets(args.publish_from_assets, args.publish_to, print)
         elif args.check or args.publish:
             check(args.out, print)
             if args.publish:
-                publish(args.out, PUBLISH, print)
+                publish(args.out, args.publish_to, print)
         else:
             export(args.out, args.offline, print)
     except ExportError as error:

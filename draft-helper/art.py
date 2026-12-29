@@ -71,11 +71,20 @@ def _hero_entry(h):
     return entry
 
 
-def update(log=print, progress=lambda part: None):
+def update_heroes(log=print):
     heroes = {h['code']: _hero_entry(h) for h in json.loads(fetch(HERO_URL))['en']}
+    if not heroes:
+        raise ValueError('empty hero list')
     os.makedirs(os.path.dirname(HEROES), exist_ok=True)
-    with open(HEROES, 'w', encoding='utf-8') as f:
+    with open(HEROES + '.part', 'w', encoding='utf-8') as f:
         json.dump(heroes, f, ensure_ascii=False, indent=1, sort_keys=True)
+    os.replace(HEROES + '.part', HEROES)
+    log(f'{len(heroes)} heroes')
+    return len(heroes)
+
+
+def update(log=print, progress=lambda part: None):
+    n_heroes = update_heroes(log=lambda _: None)
     jobs = []
     for node in json.loads(fetch(TREE_URL))['tree']:
         m = FILE_RE.match(node['path'])
@@ -91,7 +100,7 @@ def update(log=print, progress=lambda part: None):
         os.makedirs(os.path.join(ART, kind), exist_ok=True)
 
     get_all(jobs, lambda job: save_picture(*job), progress)
-    log(f'{len(heroes)} heroes, {len(jobs)} new pictures')
+    log(f'{n_heroes} heroes, {len(jobs)} new pictures')
     return len(jobs)
 
 
