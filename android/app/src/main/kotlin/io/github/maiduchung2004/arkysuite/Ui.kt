@@ -171,6 +171,11 @@ object Ui {
         setPadding(0, dp(ctx, 4f), 0, dp(ctx, 4f))
     }
 
+    fun pageNote(ctx: Context, text: CharSequence): TextView = note(ctx, text).apply {
+        val inset = dp(ctx, 8f)
+        setPaddingRelative(inset, paddingTop, inset, paddingBottom)
+    }
+
     fun button(ctx: Context, text: CharSequence, outlined: Boolean = false, onClick: () -> Unit): MaterialButton {
         val b = if (outlined) MaterialButton(ctx, null, com.google.android.material.R.attr.materialButtonOutlinedStyle)
         else MaterialButton(ctx)

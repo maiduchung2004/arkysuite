@@ -324,7 +324,7 @@
     <string name="btn_settings_short">Cài đặt</string>
     <string name="status_stopping_step">Đang làm nốt bước này...</string>
     <string name="forge_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro trong Arkysuite.</string>
-    <string name="forge_hint">Mở màn sự kiện Artena\'s Idle Forge trong game rồi bấm Bắt đầu trên bảng nổi. Tool làm việc tới khi bấm Dừng. Cần có nâng cấp Auto Forging trước: tool không bấm Strike và 3 kỹ năng bên phải.</string>
+    <string name="forge_hint">Vào sự kiện, bấm Bắt đầu trên bảng nổi. Cần nâng cấp Auto Forging.</string>
     <string name="forge_plan">Việc cần làm: %1$s</string>
     <string name="forge_tile_sold">Đã bán %1$s</string>
     <string name="forge_tile_upgrades">Nâng cấp %1$s</string>
@@ -465,7 +465,7 @@
     <string name="group_battle">Chiến đấu</string>
     <string name="desc_repeat_battle">Lặp bàn, Cốt truyện</string>
     <string name="battle_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro trong Arkysuite.</string>
-    <string name="battle_hint">Mở màn chuẩn bị vào ải hoặc màn xếp đội trong game rồi bấm Bắt đầu trên bảng nổi.</string>
+    <string name="battle_hint">Vào màn chuẩn bị ải hoặc xếp đội, bấm Bắt đầu trên bảng nổi.</string>
     <string name="battle_plan">Số trận: %1$s · %2$s</string>
     <string name="battle_mode_repeat">Lặp một bàn</string>
     <string name="battle_mode_story">Cốt truyện</string>
@@ -528,7 +528,7 @@
     <string name="laby_route_scope">Tirel Castle in Chaos · Area 1 (Hall of Silence)</string>
     <string name="log_laby_route_scope">Tirel Castle in Chaos · Area 1 (Hall of Silence)</string>
     <string name="laby_wip">Đang phát triển</string>
-    <string name="laby_hint">Mở Tirel Castle in Chaos, Khu 1 trong game và để ở màn có nút Select Team, rồi bấm Bắt đầu. Tool sẽ bật Auto trong mê cung.</string>
+    <string name="laby_hint">Mở khu vực trên đến màn Select Team, bấm Bắt đầu trên bảng nổi. Tool tự bật Auto.</string>
     <string name="opt_laby_camp">Cắm trại một lần khi Morale ≤</string>
     <string name="err_laby_camp_morale">Số nguyên từ -50 đến 50.</string>
     <string name="laby_tile_battles">Trận %1$s</string>
@@ -669,7 +669,7 @@
     <string name="draft_owned_count">%1$s / %2$s tướng</string>
     <string name="draft_auto_ticked">Đã tích thêm ở Tướng của tôi: %1$s.</string>
     <string name="desc_draft_helper">Gợi ý pick, ban</string>
-    <string name="draft_hint">Đặt ngôn ngữ game là English. Bấm Mở bảng nổi rồi vào World Arena. Tool chỉ xem màn hình và gợi ý, không bấm gì trong game.</string>
+    <string name="draft_hint">Chuyển game sang English, mở bảng nổi rồi vào World Arena. Tool chỉ xem và gợi ý, không tự bấm.</string>
     <string name="draft_card_match">Trận đấu</string>
     <string name="draft_card_pictures">Ảnh tướng</string>
     <string name="draft_card_data">Dữ liệu trận</string>

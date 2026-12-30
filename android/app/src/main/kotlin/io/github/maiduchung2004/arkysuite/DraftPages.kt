@@ -42,7 +42,7 @@ class DraftPages(
 
     fun addDraftTab() {
         startAfterCheck = false
-        column.addView(Ui.note(a, a.getString(R.string.draft_hint)), Ui.matchWrap(Ui.dp(a, 4f)))
+        column.addView(Ui.pageNote(a, a.getString(R.string.draft_hint)), Ui.matchWrap(Ui.dp(a, 4f)))
         val match = MatchCard()
         val preBans = PreBanCard()
         val pictures = DraftPicturesCard(a)
@@ -53,7 +53,7 @@ class DraftPages(
             preBans.show(loaded?.beforeDraft)
             data.show(loaded?.assets?.info)
         }
-        val panelIsOpen = Ui.note(a, a.getString(R.string.overlay_running)).apply { setTextColor(Ui.color(a, R.color.ok_green)) }
+        val panelIsOpen = Ui.pageNote(a, a.getString(R.string.overlay_running)).apply { setTextColor(Ui.color(a, R.color.ok_green)) }
         listOf(match.view, preBans.view, pictures.view, data.view).forEach { column.addView(it, Ui.matchWrap(Ui.dp(a, 8f))) }
         column.addView(Ui.mainButton(a, a.getString(R.string.btn_start_overlay)) { start() }, Ui.matchWrap(Ui.dp(a, 8f)))
         column.addView(panelIsOpen, Ui.matchWrap())

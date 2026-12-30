@@ -1005,7 +1005,7 @@ class MainActivity : AppCompatActivity() {
         }
         val start = Ui.mainButton(this, getString(R.string.btn_start_overlay)) { onStartTapped() }
         contentCol.addView(start, Ui.matchWrap(Ui.dp(this, 8f)))
-        overlayNote = if (!OverlayService.panelAttached || OverlayService.closing) null else Ui.note(this, getString(R.string.overlay_running)).apply {
+        overlayNote = if (!OverlayService.panelAttached || OverlayService.closing) null else Ui.pageNote(this, getString(R.string.overlay_running)).apply {
             setTextColor(Ui.color(this@MainActivity, R.color.ok_green))
         }
         val tool = Prefs.tool(this)
@@ -1015,8 +1015,8 @@ class MainActivity : AppCompatActivity() {
             Tool.REPEAT_BATTLE -> R.string.battle_hint
             Tool.LABYRINTH -> R.string.laby_hint
             Tool.SECRET_SHOP, Tool.DRAFT_HELPER -> null
-        }?.let { Ui.note(this, getString(it)) }
-        val lastRun = lastRunLocalized()?.let { text -> Ui.note(this, "").also { it.text = lastRunStyled(it, text) } }
+        }?.let { Ui.pageNote(this, getString(it)) }
+        val lastRun = lastRunLocalized()?.let { text -> Ui.pageNote(this, "").also { it.text = lastRunStyled(it, text) } }
         listOfNotNull(overlayNote, route, howToStart, lastRun).forEach { contentCol.addView(it, Ui.matchWrap()) }
 
         when (tool) {
@@ -1330,6 +1330,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun labyrinthRoute(): View = Ui.row(this).apply {
+        val inset = Ui.dp(context, 8f)
+        setPaddingRelative(inset, paddingTop, inset, paddingBottom)
         addView(Ui.body(context, getString(R.string.laby_route_scope)), Ui.weight())
         addView(Ui.pill(context, getString(R.string.laby_wip), R.color.arky_card, R.color.arky_muted),
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -1658,6 +1660,7 @@ class MainActivity : AppCompatActivity() {
             contentCol.addView(bar, Ui.matchWrap())
         }
         val actions = Ui.row(this)
+        val actionRadius = Ui.corner(this, R.dimen.corner_control).roundToInt()
         actions.addView(Ui.button(this, getString(R.string.btn_copy_log), outlined = true) {
             if (logLines.isEmpty()) {
                 Ui.toast(this, R.string.log_empty)
@@ -1666,11 +1669,11 @@ class MainActivity : AppCompatActivity() {
                 cm.setPrimaryClip(ClipData.newPlainText("Arkysuite log", logLines.joinToString("\n")))
                 Ui.toast(this, R.string.log_copied)
             }
-        }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
+        }.apply { cornerRadius = actionRadius }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
         actions.addView(Ui.button(this, getString(R.string.btn_share_report), outlined = true) {
             val id = shownRun() ?: RunFiles.latestRunId(this, Prefs.tool(this))
             showReportDialog(id?.let { ReportDialog.State(selectedRunId = it) })
-        }, Ui.weight())
+        }.apply { cornerRadius = actionRadius }, Ui.weight())
         for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
             setPaddingRelative(Ui.dp(this@MainActivity, 12f), paddingTop, Ui.dp(this@MainActivity, 12f), paddingBottom)
         }

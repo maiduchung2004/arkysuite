@@ -332,7 +332,7 @@
     <string name="btn_settings_short">Settings</string>
     <string name="status_stopping_step">Finishing the current step...</string>
     <string name="forge_locked_hint">Start unlocks after accepting the risk notice in Arkysuite.</string>
-    <string name="forge_hint">Open the Artena\'s Idle Forge event screen in the game, then tap Start on the floating panel. The tool keeps working until you tap Stop. Needs the Auto Forging upgrade first: the tool does not tap Strike or the three skills on the right.</string>
+    <string name="forge_hint">In the event, tap Start on the panel. Auto Forging upgrade required.</string>
     <string name="forge_plan">Tasks: %1$s</string>
     <string name="forge_tile_sold">Sold %1$s</string>
     <string name="forge_tile_upgrades">Upgrades %1$s</string>
@@ -474,7 +474,7 @@
     <string name="group_battle">Battle</string>
     <string name="desc_repeat_battle">Repeats stages, Story</string>
     <string name="battle_locked_hint">Start unlocks after accepting the risk notice in Arkysuite.</string>
-    <string name="battle_hint">Open the stage ready screen or team screen in the game, then tap Start on the floating panel.</string>
+    <string name="battle_hint">At the stage ready or team screen, tap Start on the panel.</string>
     <string name="battle_plan">Runs: %1$s · %2$s</string>
     <string name="battle_mode_repeat">Repeat stage</string>
     <string name="battle_mode_story">Story</string>
@@ -537,7 +537,7 @@
     <string name="laby_route_scope">Tirel Castle in Chaos · Area 1 (Hall of Silence)</string>
     <string name="log_laby_route_scope">Tirel Castle in Chaos · Area 1 (Hall of Silence)</string>
     <string name="laby_wip">Work in progress</string>
-    <string name="laby_hint">Open Tirel Castle in Chaos, Area 1 in the game and leave it on Select Team, then press Start. The tool turns Auto on in the maze.</string>
+    <string name="laby_hint">Open the area above to Select Team, tap Start on the panel. Tool turns Auto on.</string>
     <string name="opt_laby_camp">Camp once when Morale ≤</string>
     <string name="err_laby_camp_morale">Whole number from -50 to 50.</string>
     <string name="laby_tile_battles">Battles %1$s</string>
@@ -690,7 +690,7 @@
     <string name="draft_auto_ticked">Now ticked in My heroes: %1$s.</string>
     <string name="tool_draft_helper" translatable="false">Draft Helper</string>
     <string name="desc_draft_helper">Suggests picks, bans</string>
-    <string name="draft_hint">Set the game language to English. Tap Open floating panel, then enter World Arena. The tool only watches the screen and suggests; it never taps in the game.</string>
+    <string name="draft_hint">Set the game to English, open the panel, then enter World Arena. Only suggests; never taps.</string>
     <string name="draft_card_match">Match</string>
     <string name="draft_card_pictures">Hero pictures</string>
     <string name="draft_card_data">Match data</string>
