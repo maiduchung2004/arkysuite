@@ -267,9 +267,15 @@ class DraftAdvisor(private val model: DraftModel, private val heroes: HeroList) 
 
     private fun pairsWith(table: PairTable, hero: Int): List<List<String>> {
         val c = table.heroes
-        val pairs = c.indices.flatMap { i -> (i + 1 until c.size).map { j -> i to j } }
-            .filter { (i, j) -> (c[i] == hero || c[j] == hero) && table.score[i][j] > Double.NEGATIVE_INFINITY }
-            .sortedByDescending { (i, j) -> table.score[i][j] }.take(MATES)
+        val heroIndex = c.indexOf(hero)
+        if (heroIndex < 0) return emptyList()
+        // Scores use the upper triangle. Ascending partner indices preserve the tie order.
+        val pairs = c.indices.mapNotNull { other ->
+            if (other == heroIndex) return@mapNotNull null
+            val i = minOf(heroIndex, other)
+            val j = maxOf(heroIndex, other)
+            if (table.score[i][j] > Double.NEGATIVE_INFINITY) i to j else null
+        }.sortedByDescending { (i, j) -> table.score[i][j] }.take(MATES)
             .takeWhile { (i, j) -> table.joint[i][j] >= MIN_PAIR_SHARE }
         val guardAt = PickOrder.GUARD - table.card
         return pairs.map { (i, j) ->

@@ -2239,7 +2239,7 @@ def scan_once(window: GameWindow, auto_restore=False, log=None):
             continue
         marked = img.copy()
         parts = []
-        for key, tmpl in v.items.items():
+        for key in v.items:
             hits = v.find_item(img, key)
             state = (', '.join(f'{t("scan_in_stock") if a else t("scan_sold")} ({s:.2f})' for s, _, a in hits)
                      or t('scan_none'))

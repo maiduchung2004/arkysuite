@@ -647,12 +647,6 @@ class BattleBot(
         return true
     }
 
-    private fun isAnotherStage(img: Img, entered: ShortArray?): Boolean {
-        if (entered == null) return false
-        val title = vision.stageTitleGray(img)
-        return RealBattleVision.isStageChanged(title, entered, vision.meanAbsDiff(title, entered))
-    }
-
     private fun enterStage(point: Pair<Int, Int>, seen: ShortArray): ShortArray {
         var entered = seen
         var doubts = TITLE_DOUBTS
