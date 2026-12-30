@@ -2,7 +2,7 @@ name: Update Draft Helper match data
 
 on:
   schedule:
-    - cron: '0 3 * * *'
+    - cron: '42 2 * * *'
   workflow_dispatch:
     inputs:
       players:
@@ -34,10 +34,10 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.12'
 
@@ -51,7 +51,7 @@ jobs:
           pip install --no-cache-dir -r /tmp/dh-reqs.txt
 
       - name: Restore match database cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/draft-data-work/data/matches.db
           key: draft-matches-v1-${{ github.run_id }}-${{ github.run_attempt }}
@@ -142,7 +142,7 @@ jobs:
 
       - name: Save match database cache
         if: always() && steps.db_check.outputs.can_save == 'true'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/draft-data-work/data/matches.db
           key: draft-matches-v1-${{ github.run_id }}-${{ github.run_attempt }}
