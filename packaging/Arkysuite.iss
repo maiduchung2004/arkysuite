@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #error Pass the version: ISCC.exe /DAppVersion=x.y.z Arkysuite.iss
+  #error Pass the version: ISCC.exe /DAppVersion=x.y.z packaging\Arkysuite.iss
 #endif
 
 [Setup]
@@ -21,7 +21,8 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 AppMutex=E7Tools
 CloseApplications=yes
-OutputDir=dist
+SourceDir=..
+OutputDir=..\dist
 OutputBaseFilename=Arkysuite-Setup
 SetupIconFile=assets\arkysuite.ico
 UninstallDisplayIcon={app}\Arkysuite.exe

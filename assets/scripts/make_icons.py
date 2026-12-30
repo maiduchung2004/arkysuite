@@ -1,6 +1,6 @@
 """Light theme icons ({name}_light_{n}.png): the source shadow is replaced by one shared shadow, so silver
 icons do not fade on a light background.
-Needs OpenCV and Edge (renders SVG): draft-helper/.venv/Scripts/python.exe make_icons.py"""
+Needs OpenCV and Edge (renders SVG): draft-helper/.venv/Scripts/python.exe assets/scripts/make_icons.py"""
 import os
 import re
 
@@ -9,7 +9,7 @@ import numpy as np
 
 import make_logo
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SIZES = (28, 32, 40, 48)
 TOOLS = ('shop', 'repeat', 'draft', 'gear', 'forge', 'labyrinth', 'arena')
 SHARPEN = {28: 0.35, 32: 0.3, 40: 0.2, 48: 0.15}

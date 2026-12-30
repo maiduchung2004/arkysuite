@@ -1980,7 +1980,7 @@ class FrozenTest(unittest.TestCase):
             self.assertTrue(os.path.exists(os.path.join(hub.HERE, script)), script)
 
     def test_precompiled_code(self):
-        """The .exe runs tools from __pycache__ bytecode (Arkysuite.spec) when it matches the .py file, like
+        """The .exe runs tools from __pycache__ bytecode (packaging/Arkysuite.spec) when it matches the .py file, like
         runpy.run_path: __name__ '__main__', __file__ = the .py. A changed .py runs the new code."""
         import importlib.util
         import py_compile

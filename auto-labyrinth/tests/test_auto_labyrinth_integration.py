@@ -44,7 +44,7 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.hub = parsed('hub.py')
-        cls.spec = parsed('Arkysuite.spec')
+        cls.spec = parsed('packaging/Arkysuite.spec')
 
     def test_hub_registration_warning_and_launch(self):
         entries = [

@@ -1,12 +1,12 @@
 """Windows sound guidance (learn.microsoft.com/windows/win32/uxguide/vis-sound): under 1 s, 600 Hz - 2 kHz,
 soft attack and release, peak about -12 dBFS. Each sound must differ by ear (direction, rhythm, register).
-Run: python make_sounds.py"""
+Run: python assets/scripts/make_sounds.py"""
 import os
 import wave
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 SR = 44100
 MALLET = ((1, 1.0, 1.0), (2, 0.18, 0.5), (4, 0.06, 0.25))
 WARM = ((1, 1.0, 1.0), (2, 0.30, 0.6), (3, 0.10, 0.4))

@@ -7,6 +7,9 @@ import py_compile
 import shutil
 import sys
 
+ROOT = os.path.dirname(os.path.abspath(SPECPATH))
+os.chdir(ROOT)
+
 TOOLS = {'secret-shop': ('app.py', 'shop.py', 'i18n.py', 'ocr.py', 'planner.py'),
          'auto-repeat-battle': ('app.py', 'i18n.py', 'arb.py'),
          'draft-helper': ('advisor.py', 'app.py', 'art.py', 'doubts.py', 'gamewin.py', 'i18n.py', 'mask.py', 'record.py', 'screens.py',
@@ -50,10 +53,11 @@ for path, _ in code:
 wanted = sorted(n for n in wanted if n.split('.')[0] not in own)
 
 shared_modules = sorted(os.path.splitext(os.path.basename(f))[0] for f in glob.glob('shared/*.py'))
-a = Analysis(['hub.py'], datas=datas, hiddenimports=wanted, excludes=['matplotlib', 'PIL', 'pytest', 'pyflakes'] + shared_modules)
+a = Analysis([os.path.join(ROOT, 'hub.py')], datas=[(os.path.join(ROOT, src), dst) for src, dst in datas],
+             hiddenimports=wanted, excludes=['matplotlib', 'PIL', 'pytest', 'pyflakes'] + shared_modules)
 a.binaries = [b for b in a.binaries if 'opencv_videoio_ffmpeg' not in b[0]]
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Arkysuite', icon='assets/arkysuite.ico', console=False, upx=False)
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name='Arkysuite', icon=os.path.join(ROOT, 'assets', 'arkysuite.ico'), console=False, upx=False)
 coll = COLLECT(exe, a.binaries, a.datas, name='Arkysuite', upx=False)
 for name in ('assets/heroes.json', 'assets/items.json', 'data/model.npz', 'data/gear.json', 'data/speed.json'):
     shutil.copystat(f'draft-helper/{name}', os.path.join(coll.name, '_internal', 'draft-helper', name))

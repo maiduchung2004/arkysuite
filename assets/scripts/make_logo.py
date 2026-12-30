@@ -1,4 +1,4 @@
-"""Needs OpenCV and Edge (headless): draft-helper/.venv/Scripts/python.exe make_logo.py"""
+"""Needs OpenCV and Edge (headless): draft-helper/.venv/Scripts/python.exe assets/scripts/make_logo.py"""
 import os
 import pathlib
 import struct
@@ -9,7 +9,7 @@ import time
 import cv2
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..'))
 EDGE = os.path.join(os.environ['ProgramFiles(x86)'], 'Microsoft', 'Edge', 'Application', 'msedge.exe')
 SIZES, S = (16, 20, 24, 32, 40, 48, 64, 128, 256), 1024
 ANDROID_RES = os.path.join(HERE, 'android', 'app', 'src', 'main', 'res')
