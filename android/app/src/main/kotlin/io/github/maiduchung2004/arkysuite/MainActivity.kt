@@ -281,6 +281,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        clearThemeFadeOverlay()
         askSending.close()
         if (isChangingConfigurations) askedToReport?.let { (tool, message) -> Prefs.setPendingErrorReport(this, tool, message) }
         errorPrompt?.dismiss()
@@ -743,7 +744,24 @@ class MainActivity : AppCompatActivity() {
         if (next) SoundAlert.play(this, false)
     }
 
+    private var themeFadeOverlay: ImageView? = null
+    private var themeFadeBitmap: Bitmap? = null
+    private var themeSwitching = false
+
+    private fun clearThemeFadeOverlay() {
+        themeFadeOverlay?.let { v ->
+            v.animate().cancel()
+            (v.parent as? ViewGroup)?.removeView(v)
+        }
+        themeFadeOverlay = null
+        themeFadeBitmap?.takeUnless { it.isRecycled }?.recycle()
+        themeFadeBitmap = null
+    }
+
     private fun toggleTheme() {
+        if (themeSwitching) return
+        themeSwitching = true
+        clearThemeFadeOverlay()
         val next = if (Ui.isDark(this)) "light" else "dark"
         val decor = window.decorView
         if (ValueAnimator.areAnimatorsEnabled() && decor.width > 0 && decor.height > 0) {
@@ -767,6 +785,7 @@ class MainActivity : AppCompatActivity() {
     private fun applyThemeFadeOverlay() {
         val snap = themeTransitionBitmap ?: return
         themeTransitionBitmap = null
+        clearThemeFadeOverlay()
         if (snap.isRecycled || !ValueAnimator.areAnimatorsEnabled()) {
             if (!snap.isRecycled) snap.recycle()
             return
@@ -782,16 +801,15 @@ class MainActivity : AppCompatActivity() {
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
         }
+        themeFadeOverlay = overlay
+        themeFadeBitmap = snap
         rootView.addView(overlay, ViewGroup.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         overlay.animate()
             .alpha(0f)
             .setDuration(250L)
             .setInterpolator(PathInterpolator(0.2f, 0f, 0f, 1f))
-            .withEndAction {
-                (overlay.parent as? ViewGroup)?.removeView(overlay)
-                if (!snap.isRecycled) snap.recycle()
-            }
+            .withEndAction { clearThemeFadeOverlay() }
             .start()
     }
 
@@ -1660,7 +1678,6 @@ class MainActivity : AppCompatActivity() {
             contentCol.addView(bar, Ui.matchWrap())
         }
         val actions = Ui.row(this)
-        val actionRadius = Ui.corner(this, R.dimen.corner_control).roundToInt()
         actions.addView(Ui.button(this, getString(R.string.btn_copy_log), outlined = true) {
             if (logLines.isEmpty()) {
                 Ui.toast(this, R.string.log_empty)
@@ -1669,11 +1686,11 @@ class MainActivity : AppCompatActivity() {
                 cm.setPrimaryClip(ClipData.newPlainText("Arkysuite log", logLines.joinToString("\n")))
                 Ui.toast(this, R.string.log_copied)
             }
-        }.apply { cornerRadius = actionRadius }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
+        }.apply { cornerRadius = Ui.corner(this@MainActivity, R.dimen.corner_control).roundToInt() }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
         actions.addView(Ui.button(this, getString(R.string.btn_share_report), outlined = true) {
             val id = shownRun() ?: RunFiles.latestRunId(this, Prefs.tool(this))
             showReportDialog(id?.let { ReportDialog.State(selectedRunId = it) })
-        }.apply { cornerRadius = actionRadius }, Ui.weight())
+        }.apply { cornerRadius = Ui.corner(this@MainActivity, R.dimen.corner_control).roundToInt() }, Ui.weight())
         for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
             setPaddingRelative(Ui.dp(this@MainActivity, 12f), paddingTop, Ui.dp(this@MainActivity, 12f), paddingBottom)
         }
