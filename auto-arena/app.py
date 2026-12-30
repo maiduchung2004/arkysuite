@@ -669,10 +669,12 @@ class App:
             value.pack(anchor='w')
             self.card_values[key] = value
 
+        self.progress = ttk.Progressbar(right, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
+        self.progress.pack(fill='x', pady=(px(CARD_GAP), 0))
         self.status = ttk.Label(right, text=self.t(self.status_message), style='Muted.TLabel',
                                 wraplength=300, justify='left')
         right.bind('<Configure>', lambda e: self.status.configure(wraplength=max(200, e.width - px(INSET))))
-        self.status.pack(anchor='w', padx=(px(INSET), 0), pady=(px(CARD_GAP), 0))
+        self.status.pack(anchor='w', padx=(px(INSET), 0))
 
         self.right_body = ttk.Frame(right)
         self.right_body.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
@@ -1119,6 +1121,34 @@ class App:
             val = self.totals[key]
             show_value(self.card_values[key], NO_DATA if val is None else number(val))
         show_value(self.card_values['time'], NO_DATA if self.elapsed is None else duration(self.elapsed))
+        self.update_progress()
+
+    def update_progress(self):
+        def _pos(var):
+            try:
+                v = int(var.get().strip())
+                return v if v > 0 else None
+            except (ValueError, tk.TclError):
+                return None
+
+        parts = []
+        max_b = _pos(self.battles)
+        if max_b:
+            parts.append(min(1.0, (self.totals['battles'] or 0) / max_b))
+        max_m = _pos(self.minutes)
+        if max_m:
+            parts.append(min(1.0, (self.elapsed or 0) / (max_m * 60)))
+        if self.mode.get() == 'battle':
+            max_l = _pos(self.losses)
+            if max_l:
+                parts.append(min(1.0, (self.totals['losses'] or 0) / max_l))
+        if self.state in ('running', 'stopping') and parts:
+            val = max(parts)
+        elif self.state == 'done' and parts:
+            val = 1.0
+        else:
+            val = 0.0
+        self.progress.configure(value=val)
 
     def _apply_slot_style(self, c):
         s, px = self.style, self.skin.px
@@ -1198,6 +1228,8 @@ class App:
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
+        s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
+                    thickness=6)
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
@@ -1666,6 +1698,7 @@ class App:
         self.state = 'running'
         self.render_status_pill()
         self.render_tiles()
+        self.progress.configure(value=0.0)
         self.set_status('Looking for game…')
         self.stop.clear()
         platform = self.emu.source_var.get()
@@ -1957,6 +1990,7 @@ class App:
         if self.worker is not None and self.run_started is not None:
             self.elapsed = monotonic() - self.run_started
             show_value(self.card_values['time'], duration(self.elapsed))
+            self.update_progress()
         try:
             while True:
                 event, payload = self.events.get_nowait()

@@ -4,6 +4,7 @@ enum class ToolGroup(val titleRes: Int) {
     SHOP(R.string.group_shop),
     EVENT(R.string.group_event),
     BATTLE(R.string.group_battle),
+    GEAR(R.string.group_gear),
 }
 
 enum class Tool(
@@ -34,3 +35,10 @@ enum class Tool(
         fun of(key: String?): Tool = entries.firstOrNull { it.key == key } ?: SECRET_SHOP
     }
 }
+
+data class PlannedTool(val nameRes: Int, val group: ToolGroup, val iconRes: Int)
+
+val PLANNED_TOOLS = listOf(
+    PlannedTool(R.string.tool_arena, ToolGroup.BATTLE, R.drawable.ic_tool_arena),
+    PlannedTool(R.string.tool_gear_check, ToolGroup.GEAR, R.drawable.ic_tool_gear),
+)

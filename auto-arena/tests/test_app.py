@@ -518,4 +518,31 @@ class ArenaAppTest(unittest.TestCase):
         finally:
             dlg.destroy()
 
+    def test_progress_bar_alignment_and_updates(self):
+        a = self.app
+        self.assertEqual(str(a.progress.cget('style')), 'Run.Horizontal.TProgressbar')
+        a.root.update_idletasks()
+        self.assertLess(a.progress.winfo_rooty(), a.status.winfo_rooty())
+        self.assertLess(a.status.winfo_rooty(), a.right_body.winfo_rooty())
+        a.battles.set('10')
+        a.minutes.set('')
+        a.losses.set('')
+        a.state = 'running'
+        a.totals = {'battles': 4, 'wins': 3, 'losses': 1}
+        a.elapsed = 0.0
+        a.update_progress()
+        self.assertAlmostEqual(float(a.progress['value']), 0.4)
+        a.minutes.set('1')
+        a.elapsed = 45.0
+        a.update_progress()
+        self.assertAlmostEqual(float(a.progress['value']), 0.75)
+        a.mode.set('battle')
+        a.losses.set('2')
+        a.totals['losses'] = 2
+        a.update_progress()
+        self.assertAlmostEqual(float(a.progress['value']), 1.0)
+        a.state = 'idle'
+        a.update_progress()
+        self.assertAlmostEqual(float(a.progress['value']), 0.0)
+
 

@@ -1,9 +1,6 @@
-"""Opening CR = 100 * speed / fastest speed + a small random part, so CR ratio = speed ratio, 100 = first.
-first_chance and sure_first ignore CR from skills, artifacts and exclusive gear; real-match data has it.
-data/speed.json is built by train.py (pair_stats) and shipped, so the Speed tab needs no matches.db."""
+"""Opening CR pair stats built by train.py (pair_stats) and shipped in data/speed.json for Before the battle order."""
 import datetime
 import json
-import math
 import os
 import sqlite3
 from array import array
@@ -12,60 +9,9 @@ import numpy as np
 
 import stove
 
-RANDOM_CR = 5.0
 MIN_PAIR = 30
 SPEED_DAYS = 30
 SPEED = os.path.join(stove.DATA, 'data', 'speed.json')
-
-
-def _bars(speeds, rng, size=None):
-    s = np.asarray(speeds, dtype=float)
-    if s.size == 0 or s.min() <= 0:
-        raise ValueError('speeds must be positive')
-    shape = s.shape if size is None else (size, s.size)
-    return 100 * s / s.max() + rng.uniform(0, RANDOM_CR, shape)
-
-
-def start_bars(speeds, rng):
-    return _bars(speeds, rng).tolist()
-
-
-def first_chance(mine, others):
-    """Exact, not simulated: 0 and 1 only when certain. P = 1/R * integral over u in 0..R of the product of
-    clip((d_j+u)/R, 0, 1), R = RANDOM_CR, d_j = my fixed CR - j's. Split at -d_j and R-d_j: factors are 0, 1 or
-    (a+v)/R with a >= 0, so no terms cancel and tiny odds (1e-25) stay positive."""
-    if not others:
-        return 1.0
-    speeds = [mine, *others]
-    top = max(speeds)
-    base = [100 * s / top for s in speeds]
-    gaps = [base[0] - b for b in base[1:]]
-    if all(d >= RANDOM_CR for d in gaps):
-        return 1.0
-    if any(d <= -RANDOM_CR for d in gaps):
-        return 0.0
-    r = RANDOM_CR
-    cuts = sorted({0.0, r, *(x for d in gaps for x in (-d, r - d) if 0 < x < r)})
-    total = 0.0
-    for lo, hi in zip(cuts, cuts[1:]):
-        mid = (lo + hi) / 2
-        if any(d + mid <= 0 for d in gaps):
-            continue
-        coef = [1.0]
-        for d in gaps:
-            if d + mid < r:
-                a = max(0.0, d + lo)
-                coef = [x * a + y for x, y in zip(coef + [0.0], [0.0] + coef)]
-        w = hi - lo
-        total += sum(c * w ** (k + 1) / (k + 1) for k, c in enumerate(coef)) / r ** (len(coef) - 1)
-    return total / r
-
-
-def sure_first(others):
-    """Lowest integer speed that always goes first. Worst case I get +0 and the fastest other (o) gets +RANDOM_CR,
-    so s >= o * 100 / (100 - RANDOM_CR), rounded up: o = 282, RANDOM_CR = 5 gives 296.8 -> 297."""
-    o = max(others)
-    return math.ceil(o * 100 / (100 - RANDOM_CR) - 1e-9)
 
 
 def pair_stats(db_path, min_n=MIN_PAIR, days=SPEED_DAYS):

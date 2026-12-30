@@ -161,6 +161,8 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('Log.TButton', background=c['panel'])
     s.configure('Ghost.Log.TButton', background=c['panel'], foreground=c['fg'], padding=BUTTON_PAD)
     s.map('Ghost.Log.TButton', foreground=[('disabled', c['disabled'])])
+    s.configure('Ghost.Card.TButton', background=c['card'], foreground=c['muted'], padding=BUTTON_PAD)
+    s.map('Ghost.Card.TButton', foreground=[('disabled', c['disabled']), ('active', c['fg']), ('pressed', c['fg'])])
     s.configure('DangerGhost.Log.TButton', background=c['panel'], foreground=c['bad'], padding=BUTTON_PAD)
     s.map('DangerGhost.Log.TButton', foreground=[('disabled', c['disabled'])])
     s.configure('Icon.TButton', padding=ICON_PAD)
@@ -1146,6 +1148,8 @@ class Skin:
                              border=radii[''], padding=px(2), width=0, height=0, sticky='nsew')
             s.layout(f'{prefix}Log.TButton', [(f'{prefix}button', {
                 'sticky': 'nsew', 'children': label('Pill.focus')})])
+        s.layout('Ghost.Card.TButton', [('Ghost.button', {
+            'sticky': 'nsew', 'children': label('Pill.focus')})])
         s.element_create('Seg.track', 'image', im['seg_track'], border=fr, padding=px(2), width=0, height=0,
                          sticky='nsew')
         s.layout('SegTrack.TFrame', [('Seg.track', {'sticky': 'nsew'})])

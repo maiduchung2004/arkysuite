@@ -459,8 +459,10 @@ class App:
             self.history.bind(f'<Control-{key}>', lambda e: self.undo_history_delete())
         self.history.bind('<Escape>', lambda e: self.history.selection_set(()))
         self.history.bind('<Button-3>', self.history_menu)
+        history_ui.clamp_columns(self.history)
         self.planner = planner.PlannerTab(self.tabs, self.skin.px, t, self.settings.get('planner', {}),
-                                          ticked=lambda: {k: v.get() for k, v in self.target_vars.items()})
+                                          ticked=lambda: {k: v.get() for k, v in self.target_vars.items()},
+                                          skin=self.skin, assets=shop.ASSETS)
         self.tabs.add(self.planner)
         for var in self.target_vars.values():
             var.trace_add('write', lambda *a: self.planner.schedule())
@@ -717,6 +719,8 @@ class App:
         s.configure('Help.TLabel', background=c['card'], foreground=c['accent'], font=font(FONT_BODY + ('underline',)))
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
+        s.configure('TileValue.TLabel', background=c['panel'], foreground=c['fg'], font=font(FONT_VALUE))
+        s.configure('Tile.TLabel', background=c['panel'], foreground=c['fg'])
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'])
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],

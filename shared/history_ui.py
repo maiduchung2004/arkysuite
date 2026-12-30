@@ -368,6 +368,66 @@ def build_footer(app, tab, *, open_data_cmd):
     return bottom
 
 
+def clamp_columns(tree):
+    """Keep interactive Treeview column dragging inside the widget width (never past the right border)."""
+    drag = None
+
+    def on_press(event):
+        nonlocal drag
+        if tree.identify_region(event.x, event.y) != 'separator':
+            return None
+        col_str = tree.identify_column(event.x)
+        if not col_str.startswith('#'):
+            return 'break'
+        cols = list(tree['columns'])
+        idx = int(col_str[1:]) - 1
+        if idx < 0 or idx >= len(cols) - 1:
+            return 'break'
+        widths = [int(tree.column(c, 'width')) for c in cols]
+        mins = [int(tree.column(c, 'minwidth')) for c in cols]
+        drag = (idx, event.x, widths, mins, tree.winfo_width())
+        return 'break'
+
+    def on_motion(event):
+        if drag is None:
+            return None
+        idx, start_x, orig, mins, avail = drag
+        cols = list(tree['columns'])
+        dx = event.x - start_x
+        new_w = list(orig)
+        slack = max(0, avail - sum(orig))
+        if dx > 0:
+            avail_right = slack + sum(max(0, orig[j] - mins[j]) for j in range(idx + 1, len(cols)))
+            grow = min(dx, avail_right)
+            new_w[idx] = orig[idx] + grow
+            need = max(0, grow - slack)
+            for j in range(idx + 1, len(cols)):
+                if need <= 0:
+                    break
+                take = min(need, max(0, new_w[j] - mins[j]))
+                new_w[j] -= take
+                need -= take
+        elif dx < 0:
+            shrink = min(-dx, max(0, orig[idx] - mins[idx]))
+            new_w[idx] = orig[idx] - shrink
+            new_w[idx + 1] = orig[idx + 1] + shrink
+        for c, w in zip(cols, new_w):
+            tree.column(c, width=w)
+        return 'break'
+
+    def on_release(_event):
+        nonlocal drag
+        if drag is None:
+            return None
+        drag = None
+        return 'break'
+
+    tree.bind('<Button-1>', on_press, add='+')
+    tree.bind('<B1-Motion>', on_motion, add='+')
+    tree.bind('<ButtonRelease-1>', on_release, add='+')
+    return on_press, on_motion, on_release
+
+
 def bind_tree(app):
     """Bind standard History Treeview shortcuts and right-click menu."""
     tree = app.history
@@ -379,6 +439,7 @@ def bind_tree(app):
         tree.bind(f'<Control-{key}>', lambda _e: app.undo_history_delete())
     tree.bind('<Escape>', lambda _e: tree.selection_set(()))
     tree.bind('<Button-3>', app.history_menu)
+    clamp_columns(tree)
 
 
 def update_report(app, count, report_tip, select_tip):
@@ -451,8 +512,10 @@ def show_reason_with_undo(app, busy, prompt, translate):
 def show_menu(app, event, report_label, add_actions=None):
     tree = app.history
     row = tree.identify_row(event.y)
+    if not row:
+        return 'break'
     selected = tree.selection()
-    if row and row not in selected:
+    if row not in selected:
         tree.selection_set(row)
         tree.focus(row)
         selected = tree.selection()

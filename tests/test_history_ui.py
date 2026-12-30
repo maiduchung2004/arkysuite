@@ -126,6 +126,88 @@ class HistoryUiTest(unittest.TestCase):
             self.assertEqual(history_ui.snapshot_file(path), orig_main)
             self.assertEqual(history_ui.snapshot_file(pending), orig_pending)
 
+    def test_clamp_columns_never_exceeds_tree_width(self):
+        import tkinter as tk
+        from tkinter import ttk
+        from types import SimpleNamespace
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            cols = ('c1', 'c2', 'c3', 'c4', 'c5')
+            tree = ttk.Treeview(root, columns=cols, show='headings')
+            widths = (100, 80, 90, 80, 90)
+            for c, w in zip(cols, widths):
+                tree.column(c, width=w, minwidth=w, stretch=False)
+            tree.place(x=0, y=0, width=600, height=200)
+            root.update()
+            on_press, on_motion, on_release = history_ui.clamp_columns(tree)
+            with mock.patch.object(tree, 'identify_region', return_value='separator'), \
+                    mock.patch.object(tree, 'identify_column', return_value='#3'):
+                self.assertEqual(on_press(SimpleNamespace(x=270, y=10)), 'break')
+            self.assertEqual(on_motion(SimpleNamespace(x=770, y=10)), 'break')
+            got = [int(tree.column(c, 'width')) for c in cols]
+            self.assertLessEqual(sum(got), tree.winfo_width())
+            for w, m in zip(got, widths):
+                self.assertGreaterEqual(w, m)
+            self.assertEqual(on_release(SimpleNamespace(x=770, y=10)), 'break')
+            with mock.patch.object(tree, 'identify_region', return_value='separator'), \
+                    mock.patch.object(tree, 'identify_column', return_value='#3'):
+                on_press(SimpleNamespace(x=270, y=10))
+            on_motion(SimpleNamespace(x=-230, y=10))
+            got = [int(tree.column(c, 'width')) for c in cols]
+            self.assertGreaterEqual(got[2], widths[2])
+            self.assertLessEqual(sum(got), tree.winfo_width())
+            on_release(SimpleNamespace(x=-230, y=10))
+            before = [int(tree.column(c, 'width')) for c in cols]
+            with mock.patch.object(tree, 'identify_region', return_value='separator'), \
+                    mock.patch.object(tree, 'identify_column', return_value='#5'):
+                self.assertEqual(on_press(SimpleNamespace(x=600, y=10)), 'break')
+            on_motion(SimpleNamespace(x=800, y=10))
+            self.assertEqual([int(tree.column(c, 'width')) for c in cols], before)
+        finally:
+            root.destroy()
+
+    def test_show_menu_only_opens_on_history_row(self):
+        import tkinter as tk
+        from tkinter import ttk
+        from types import SimpleNamespace
+        root = tk.Tk()
+        root.withdraw()
+        try:
+            tree = ttk.Treeview(root, columns=('started',), show='headings')
+            r1 = tree.insert('', 'end', values=('2026-12-30 10:00',))
+            r2 = tree.insert('', 'end', values=('2026-12-30 11:00',))
+            r3 = tree.insert('', 'end', values=('2026-12-30 12:00',))
+            tree.selection_set(r1)
+            fake_popup = SimpleNamespace(
+                config=lambda **kw: None,
+                delete=lambda *a: None,
+                add_command=lambda **kw: None,
+                tk_popup=mock.Mock(),
+                grab_release=mock.Mock(),
+            )
+            fake_app = SimpleNamespace(
+                history=tree,
+                history_popup=fake_popup,
+                report_selected_history=lambda: None,
+                skin=SimpleNamespace(colors={'card': '#312243', 'fg': '#f0e8ff', 'hover': '#46325e', 'disabled': '#888888'}),
+            )
+            ev = SimpleNamespace(y=150, x_root=100, y_root=200)
+            with mock.patch.object(tree, 'identify_row', return_value=''):
+                self.assertEqual(history_ui.show_menu(fake_app, ev, 'Report'), 'break')
+            fake_popup.tk_popup.assert_not_called()
+            with mock.patch.object(tree, 'identify_row', return_value=r2):
+                self.assertEqual(history_ui.show_menu(fake_app, ev, 'Report'), 'break')
+            self.assertEqual(tree.selection(), (r2,))
+            self.assertEqual(fake_popup.tk_popup.call_count, 1)
+            tree.selection_set((r1, r3))
+            with mock.patch.object(tree, 'identify_row', return_value=r3):
+                self.assertEqual(history_ui.show_menu(fake_app, ev, 'Report'), 'break')
+            self.assertEqual(set(tree.selection()), {r1, r3})
+            self.assertEqual(fake_popup.tk_popup.call_count, 2)
+        finally:
+            root.destroy()
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -29,11 +29,17 @@ CARD_W, CARD_H, CARD_GAP, MID_W, NAME_W = 192, 58, 4, 104, 106
 BOARD_W = 2 * CARD_W + MID_W
 WIN_W, STRIP_H, STRIP_UNREAD = 92, 52, 3
 DETAILS_W = 568
-LEAD_H, BEST_H, HEAD_H, ROW_H = 24, 92, 22, 46
+LEAD_H, BEST_H, HEAD_H, ROW_H, COMPACT_ROW_H = 24, 92, 22, 56, 46
 PAIR_H, PAIR_HEAD, MATES_H, RISK_H = 38, 24, 62, 76
 BAN_HEAD, BAN_H = 26, 106
 ROWS_WITH_PAIRS = 3
-MINE_H, PREPARE_H, ORDER_W, FIRST_W = 30, 80, 74, 52
+MINE_H, PREPARE_H, ORDER_W, FIRST_W = 40, 108, 74, 52
+PREPARE_LAYOUTS = {
+    (False, False): (40, 108, 28, 16, 34, 38, 30, 68, 92, 18),
+    (False, True): (32, 92, 26, 14, 28, 36, 25, 60, 79, 16),
+    (True, False): (36, 92, 26, 15, 30, 36, 25, 60, 79, 16),
+    (True, True): (30, 82, 24, 13, 26, 34, 22, 53, 71, 16),
+}
 FULL_H, COMPACT_H = 500, 432
 COLUMN_GAP, TIP_W = 12, 340
 FRAME_MS, GLOW_MS, LOCK_MS, SLIDE_MS = 16, 180, 150, 200
@@ -386,10 +392,10 @@ class Strip(DraftCanvas):
 
 
 class HeroCanvas(tk.Canvas):
-    def __init__(self, parent, pictures, px, on_click, on_info, **kw):
+    def __init__(self, parent, pictures, px, on_click, on_info, bg_role='card', **kw):
         super().__init__(parent, highlightthickness=0, **kw)
         self.pictures, self.px, self.colors, self.fonts = pictures, px, None, {}
-        self.on_click = on_click
+        self.on_click, self.bg_role = on_click, bg_role
         self.areas, self.looks, self.hot = [], {}, None
         self.bind('<Motion>', lambda e: self._light(self._at(e)))
         self.bind('<Leave>', lambda e: self._light(None))
@@ -416,15 +422,16 @@ class HeroCanvas(tk.Canvas):
     def clear(self, colors):
         self.delete('all')
         self.colors, self.areas, self.looks, self.hot = colors, [], {}, None
-        self.configure(bg=colors['card'], cursor='')
+        self.configure(bg=colors[self.bg_role], cursor='')
 
     def row(self, x0, y0, x1, y1, heroes, splits=()):
         bg = self.back(x0, y0, x1, y1)
         self.areas += [(left, y0, right, y1, bg, heroes, h) for left, right, h in zip((x0, *splits), (*splits, x1), heroes)]
 
     def back(self, x0, y0, x1, y1):
-        bg = self.create_rectangle(x0, y0, x1, y1, fill=self.colors['card'], outline='')
-        self.looks[bg] = {'fill': self.colors['card']}, {'fill': self.colors['hover']}
+        base = self.colors[self.bg_role]
+        bg = self.create_rectangle(x0, y0, x1, y1, fill=base, outline='')
+        self.looks[bg] = {'fill': base}, {'fill': self.colors['hover']}
         return bg
 
     def measure(self, text, size=TEXT, bold=False):
@@ -486,7 +493,7 @@ class Suggestions(HeroCanvas):
         self.on_ban, self.ban_cells = on_ban, {}
         self.tips = {name: Tip(self, '', wrap=px(TIP_W), tag='head_' + name)
                      for name in ('picked', 'banned', 'win', 'ban_risk', 'first', 'second', 'first_rate', 'threat', 'win_after', 'replies',
-                                  'order')}
+                                  'order', 'order_none')}
 
     def set_compact(self, compact):
         self.configure(height=self.px(COMPACT_H if compact else FULL_H))
@@ -502,7 +509,7 @@ class Suggestions(HeroCanvas):
         self.ban_cells = {}
         for name, tip in self.tips.items():
             tip._hide()
-            tip.text = t('tip_first_rate' if name == 'first_rate' else 'tip_col_' + name)
+            tip.text = t('tip_first_rate' if name == 'first_rate' else 'sample_none' if name == 'order_none' else 'tip_col_' + name)
 
     def _cells(self, kind, row):
         if kind == 'preban':
@@ -543,8 +550,8 @@ class Suggestions(HeroCanvas):
         self.label(0, px(8), v['lead'], 'muted', width=width)
         y, rest = px(LEAD_H), rows
         if kind == 'prepare':
-            self._prepare(rows, v['mine'], y)
-            y, rest = y + px(MINE_H) + len(rows) * px(PREPARE_H), []
+            y = self._prepare(rows, v['mine'], y, compact, has_note=bool(v.get('note')))
+            rest = []
         if kind == 'pick':
             self._best(rows[0], y, colors)
             y, rest = y + px(BEST_H) + px(4), rows[1:]
@@ -553,9 +560,10 @@ class Suggestions(HeroCanvas):
             columns = self._columns(kind)
             self._heads(y + px(11), [(t('col_' + name), right, name) for name, right in columns])
             y += px(HEAD_H)
+        row_h = px(COMPACT_ROW_H if compact else ROW_H)
         for n, row in enumerate(rest):
-            self._row(kind, row, y, columns, line=n > 0)
-            y += px(ROW_H)
+            self._row(kind, row, y, columns, line=n > 0, row_h=row_h, compact=compact)
+            y += row_h
         if pairs:
             self.label(0, y + px(PAIR_HEAD) - px(10), t('card_pairs'), 'muted')
             self._pairs(kind, pairs, y + px(PAIR_HEAD), y + px(PAIR_HEAD) - px(10))
@@ -575,7 +583,8 @@ class Suggestions(HeroCanvas):
                 known = advisor.sample_key(row['matches']) != 'sample_none'
                 self.label(x + px(26), y + px(52), f"{row['risk']:.0%}" if known else NO_DATA, 'fg' if known else 'muted', STRONG, True)
             y += px(RISK_H)
-        self._note(y + px(8), v['note'], warn)
+        if v['note']:
+            self._note(y + px(8), v['note'], warn)
 
     def _columns(self, kind):
         out, x = [], int(self['width']) - self.px(8)
@@ -617,23 +626,25 @@ class Suggestions(HeroCanvas):
             facts.append((t('own_rate', won=row['own'][0], n=row['own'][1]), 'fg', ()))
         self.segments(left, mid + px(27), facts, right)
 
-    def _row(self, kind, row, y, columns, line):
+    def _row(self, kind, row, y, columns, line, row_h=None, compact=False):
         px, width = self.px, int(self['width'])
-        self.row(0, y, width, y + px(ROW_H), (row['hero'],))
+        row_h = px(ROW_H) if row_h is None else row_h
+        self.row(0, y, width, y + row_h, (row['hero'],))
         if line:
             self._line(y)
-        self.create_image(px(22), y + px(ROW_H) / 2, image=self.pictures.icon(row['hero'], px(38)))
+        self.create_image(px(22), y + row_h / 2, image=self.pictures.icon(row['hero'], px(34 if compact else 38)))
         if kind == 'preban':
             why = [(t('lost_to', won=row['lost_to'][0], n=row['lost_to'][1]), 'bad', ())] if row['lost_to'] else []
         else:
             reason = (advisor.ban_reason if kind == 'ban' else advisor.top_reason)(self.adviser, row)
             why = self._sample(row) + ([(reason, 'muted', ())] if reason else [])
-        at = y + (px(14) if why else px(ROW_H) / 2)
+        name_off, why_off = (14, 33) if compact else (19, 39)
+        at = y + (px(name_off) if why else row_h / 2)
         end = columns[0][1] - px(self.COLUMNS[kind][0][1])
         self.label(px(50), at, self.adviser.name(row['hero']), size=STRONG, bold=True, width=end - px(50))
         for (_, right), (text, color) in zip(columns, self._cells(kind, row)):
             self.label(right, at, text, color, STRONG, True, 'e')
-        self.segments(px(50), y + px(33), why, width - px(8))
+        self.segments(px(50), y + px(why_off), why, width - px(8))
 
     def _strip(self, title, cells, y, tags=()):
         """cells: [(heroes placed on the board on click, hero shown)]; () = click only opens details."""
@@ -666,41 +677,49 @@ class Suggestions(HeroCanvas):
                                  anchor='n', justify='center', fill=self.colors['bad' if card == banned else 'fg'], font=face(px))
             y += px(BAN_H + 8)
 
-    def _prepare(self, rows, mine, y):
-        px, width, w, h = self.px, int(self['width']), self.px(ORDER_W), self.px(PREPARE_H)
+    def _prepare(self, rows, mine, y, compact=False, has_note=False):
+        px, width, w = self.px, int(self['width']), self.px(ORDER_W)
+        mine_h, h, ally_icon, icon_y, head_h, portrait, y_main_off, sets_off, arts_off, item_size = (
+            px(n) for n in PREPARE_LAYOUTS[compact, has_note])
+        start_x = 50
         left = width - 4 * w
         first = left - px(FIRST_W) / 2
-        self.label(first, y + px(14), t('col_moves_first'), 'muted', anchor='center', tags='head_first_rate')
+        icon_y = y + icon_y
+        self.label(first, icon_y, t('col_moves_first'), 'muted', anchor='center', tags='head_first_rate')
         for n, hero in enumerate(mine):
             x = left + n * w
-            self.areas.append((x, y, x + w, y + px(28), self.back(x, y, x + w, y + px(28)), (), hero))
-            self.create_image(x + w / 2, y + px(14), image=self.pictures.icon(hero, px(26)), tags='head_order')
-        y += px(MINE_H)
+            self.areas.append((x, y, x + w, y + head_h, self.back(x, y, x + w, y + head_h), (), hero))
+            self.create_image(x + w / 2, icon_y, image=self.pictures.icon(hero, ally_icon), tags='head_order')
+        y += mine_h
+        divider = mix(self.colors['card'], self.colors['border'], 0.4 if compact else 0.52)
         for n, row in enumerate(rows):
             top = y + n * h
+            y_main = top + y_main_off
             self.row(0, top, width, top + h, (row['hero'],))
-            self._line(top)
-            self.create_image(px(22), top + px(22), image=self.pictures.icon(row['hero'], px(38)))
-            self.create_text(px(50), top + px(21), text=self.adviser.name(row['hero']), width=left - px(FIRST_W + 52), anchor='w',
-                             fill=self.colors['fg'], font=face(px, bold=True))
+            self.create_line(0, top, width, top, fill=divider)
+            self.create_image(px(22), y_main, image=self.pictures.icon(row['hero'], portrait))
+            self.create_text(px(start_x), y_main, text=self.adviser.name(row['hero']),
+                             width=left - px(FIRST_W + start_x + 2), anchor='w', fill=self.colors['fg'],
+                             font=face(px, bold=True))
             rate = row['first']
-            self.label(first, top + px(21), NO_DATA if rate is None else f'{rate:.0%}',
+            self.label(first, y_main, NO_DATA if rate is None else f'{rate:.0%}',
                        'muted' if rate is None else 'warn' if rate >= advisor.OFTEN_FIRST else 'fg', bold=True, anchor='center')
             if any(row['order']):
                 for i, got in enumerate(row['order']):
-                    self._order(got, left + (i + 0.5) * w, top + px(21))
+                    self._order(got, left + (i + 0.5) * w, y_main)
             else:
-                self.label(left + 2 * w, top + px(21), t('sample_none'), 'warn', anchor='center')
+                self.label(left + 2 * w, y_main, t('sample_none'), 'warn', anchor='center')
             if row['sets'] or row['artifacts']:
-                self._used('sets', row['sets'], top + px(51), self._sample(row))
-                self._used('artifacts', row['artifacts'], top + px(69), ())
+                self._used('sets', row['sets'], top + sets_off, self._sample(row), icon_size=item_size, start_x=start_x)
+                self._used('artifacts', row['artifacts'], top + arts_off, (), icon_size=item_size, start_x=start_x)
             else:
-                self.label(px(50), top + px(51), t('gear_short'), 'muted')
+                self.label(px(start_x), top + sets_off + (px(4) if not compact and not has_note else 0), t('gear_short'), 'muted')
+        return y + len(rows) * h
 
     def _order(self, got, x, y):
         px = self.px
         if got is None:
-            self.create_text(x, y, text=t('sample_none'), width=px(ORDER_W - 4), justify='center', fill=self.colors['muted'], font=face(px))
+            self.label(x, y, NO_DATA, 'muted', anchor='center', tags='head_order_none')
             return
         key, share, n = got
         few = advisor.sample_key(n)
@@ -709,20 +728,21 @@ class Suggestions(HeroCanvas):
         if few:
             self.label(x, y + px(8), t(few), 'warn', anchor='center')
 
-    def _used(self, kind, rows, y, notes):
-        px, x, right = self.px, self.px(50), int(self['width']) - self.px(8)
+    def _used(self, kind, rows, y, notes, icon_size=17, start_x=50):
+        px, x, right = self.px, self.px(start_x), int(self['width']) - self.px(8)
+        step = px(icon_size + 2)
         for text, color, tags in notes:
             self.label(x, y, text, color, tags=tags)
             x += self.measure(text) + px(12)
         for n, row in enumerate(rows):
             codes, text = item_codes(row['code']), f"{item_name(row['code'], self.items[kind])} {row['share']:.0%}"
-            start = x + len(codes) * px(18) + px(4)
+            start = x + len(codes) * step + px(4)
             if n and start + self.measure(text) > right:
                 return
             for i, code in enumerate(codes):
-                self.create_image(x + px(8) + i * px(18), y, image=self.pictures.item(kind, code, px(17)))
+                self.create_image(x + px(icon_size // 2) + i * step, y, image=self.pictures.item(kind, code, px(icon_size)))
             self.label(start, y, text, 'fg' if n == 0 else 'muted', width=right - start)
-            x = start + self.measure(text) + px(14)
+            x = start + self.measure(text) + px(16)
 
     def _note(self, y, text, color):
         item = self.create_text(0, y, text=text, anchor='nw', width=int(self['width']), fill=self.colors[color], font=face(self.px))
@@ -769,22 +789,84 @@ class Pairs(Suggestions):
         self._pairs(v['kind'], pairs, self.px(20), self.px(10))
 
 
+class BottomInfo(HeroCanvas):
+    STAGE_TIPS = {
+        'preban': 'tip_stage_preban',
+        'pick': 'tip_stage_guard',
+        'opp_pick': 'tip_stage_guard',
+        'ban': 'tip_stage_ban',
+        'prepare': 'tip_stage_ban_unread',
+    }
+
+    def __init__(self, parent, pictures, px, on_info):
+        super().__init__(parent, pictures, px, lambda heroes, hero: on_info(hero), on_info,
+                         width=px(BOARD_W), height=px(20) + 3 * px(PAIR_H))
+
+    def render(self, d, v, adviser, names, colors):
+        self.clear(colors)
+        px, width = self.px, int(self['width'])
+        if v['kind'] == 'prepare' and v.get('rows'):
+            half = width / 2
+            col_w = half - px(8)
+            xs = (0, half + px(8))
+            for s_idx, side in enumerate(SIDES):
+                bx = xs[s_idx]
+                self.label(bx, px(8), t('summary_banned_' + side), 'muted')
+                slot = d.banned[side]
+                hero = d.picks[side][slot] if slot is not None else None
+                if hero:
+                    self.row(bx, px(18), bx + col_w, px(52), (hero,))
+                    self.create_image(bx + px(16), px(35), image=self.pictures.icon(hero, px(28), dim=True))
+                    self.create_text(bx + px(36), px(35), text=names.get(hero, hero), width=col_w - px(40),
+                                     anchor='w', fill=colors['muted'], font=face(px, bold=True))
+                else:
+                    self.label(bx, px(35), NO_DATA, 'muted')
+            self.create_line(0, px(56), width, px(56), fill=mix(colors['card'], colors['border'], 0.4))
+            for s_idx, side in enumerate(SIDES):
+                bx = xs[s_idx]
+                self.label(bx, px(66), t('summary_fastest_' + side), 'muted')
+                rem = [h for i, h in enumerate(d.picks[side]) if i != d.banned[side] and h]
+                ranked = [(adviser.first_rate(h), h) for h in rem] if adviser else []
+                ranked = [p for p in ranked if p[0] is not None]
+                if ranked:
+                    rate, hero = max(ranked, key=lambda p: p[0])
+                    pct = f'{rate:.0%}'
+                    pct_w = self.measure(pct, STRONG, True) + px(10)
+                    self.row(bx, px(76), bx + col_w, px(110), (hero,))
+                    self.create_image(bx + px(16), px(93), image=self.pictures.icon(hero, px(28)))
+                    self.create_text(bx + px(36), px(93), text=names.get(hero, hero), width=col_w - px(40) - pct_w,
+                                     anchor='w', fill=colors['fg'], font=face(px))
+                    self.label(bx + col_w - px(4), px(93), pct, 'warn' if rate >= advisor.OFTEN_FIRST else 'fg', STRONG, True, 'e')
+                else:
+                    self.label(bx, px(93), NO_DATA, 'muted')
+            self.label(0, px(124), t('summary_hint'), 'muted', width=width)
+            return
+        stage_key = self.STAGE_TIPS.get(v['kind'], 'tip_stage_wait')
+        y = px(6)
+        for key in ('tip_draft_edit', 'tip_draft_details', stage_key):
+            self.create_text(px(2), y, text='•', anchor='nw', fill=colors['accent'], font=face(px, bold=True))
+            item = self.create_text(px(14), y, text=t(key), anchor='nw', width=width - px(16),
+                                    fill=colors['fg'] if key == stage_key else colors['muted'], font=face(px))
+            y = self.bbox(item)[3] + px(12)
+
+
 class HeroTable(ttk.Frame):
     """columns: [(name, width)], name is the col_<name> i18n key; rows: [(hero, [(text, colour)])]."""
 
-    def __init__(self, parent, pictures, px, names, on_info, columns, width, height):
-        super().__init__(parent, style='CardInner.TFrame')
+    def __init__(self, parent, pictures, px, names, on_info, columns, width, height, bg_role='panel'):
+        super().__init__(parent, style='Log.TFrame' if bg_role == 'panel' else 'CardInner.TFrame')
         self.names, self.columns, self.px = names, columns, px
-        self.canvas = HeroCanvas(self, pictures, px, lambda heroes, hero: on_info(hero), on_info, width=px(width) - px(14),
-                                 height=px(height))
+        self.canvas = HeroCanvas(self, pictures, px, lambda heroes, hero: on_info(hero), on_info, bg_role=bg_role,
+                                 width=px(width) - px(14), height=px(height))
         self.canvas.pack(side='left', fill='both', expand=True)
-        scroll = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview)
+        scroll = ttk.Scrollbar(self, orient='vertical', command=self.canvas.yview,
+                               **({'style': 'Pane.Vertical.TScrollbar'} if bg_role == 'panel' else {}))
         scroll.pack(side='right', fill='y')
         self.canvas.configure(yscrollcommand=scroll.set, yscrollincrement=1)
         self.canvas.bind('<MouseWheel>', lambda e: self.canvas.yview_scroll(-e.delta // 120 * px(40), 'units'))
 
     def render(self, title, rows, colors, empty=''):
-        c, px, width, h = self.canvas, self.px, int(self.canvas['width']), self.px(30)
+        c, px, width, h = self.canvas, self.px, int(self.canvas['width']), self.px(38)
         c.clear(colors)
         right, x = [], width - px(4)
         for name, w in reversed(self.columns):
@@ -792,16 +874,20 @@ class HeroTable(ttk.Frame):
             c.label(x, px(10), t('col_' + name), 'muted', anchor='e')
             x -= max(px(w), c.measure(t('col_' + name)) + px(COLUMN_GAP))
         c.label(0, px(10), title, bold=True, width=x)
+        c.create_line(0, px(24), width, px(24), fill=mix(colors[c.bg_role], colors['border'], 0.45))
+        line = mix(colors[c.bg_role], colors['border'], 0.3)
         for n, (hero, cells) in enumerate(rows):
-            y = px(22) + n * h
+            y = px(26) + n * h
             c.row(0, y, width, y + h, (hero,))
-            c.create_image(px(14), y + h / 2, image=c.pictures.icon(hero, px(24)))
-            c.label(px(32), y + h / 2, self.names.get(hero, hero), width=x - px(34))
+            if n:
+                c.create_line(0, y, width, y, fill=line)
+            c.create_image(px(16), y + h / 2, image=c.pictures.icon(hero, px(26)))
+            c.label(px(36), y + h / 2, self.names.get(hero, hero), width=x - px(38))
             for at, (text, color) in zip(right, cells):
                 c.label(at, y + h / 2, text, color, bold=True, anchor='e')
         if not rows and empty:
-            c.create_text(0, px(28), text=empty, anchor='nw', width=width, fill=colors['muted'], font=face(px))
-        c.configure(scrollregion=(0, 0, width, px(22) + len(rows) * h))
+            c.create_text(0, px(34), text=empty, anchor='nw', width=width, fill=colors['muted'], font=face(px))
+        c.configure(scrollregion=(0, 0, width, px(26) + len(rows) * h))
         c.yview_moveto(0)
 
 

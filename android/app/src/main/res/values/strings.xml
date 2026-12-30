@@ -210,7 +210,7 @@
     <string name="usage_stats_details">• Sends only: a random install ID, date, tool name, platform, and app version.\n• Never sends: your account, device name, screenshots, logs, or game actions.\n• You can turn this off at any time.</string>
     <string name="menu_send_errors">Send errors automatically</string>
     <string name="send_errors_desc">Helps the developer fix the most common errors first.</string>
-    <string name="send_errors_details">• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.10.3\n• You can turn this off at any time.</string>
+    <string name="send_errors_details">• Sent only when a tool hits a program error: error type, place in the code, tool name, platform, and app version.\n• Never sent: the error message, an install ID, your account, device name, screenshots, logs, or game actions.\n• Example: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.11.0\n• You can turn this off at any time.</string>
     <string name="btn_turn_on">Turn on</string>
     <string name="menu_download_page">Open the download page</string>
     <string name="menu_language">Language</string>
@@ -327,6 +327,7 @@
     <string name="desc_plays_the_event">Plays the event</string>
     <string name="cd_tool_running">running</string>
     <string name="msg_tool_busy">A run is in progress: stop it before switching tools.</string>
+    <string name="msg_tool_wip">This version does not have this tool yet.</string>
     <string name="msg_close_panel_first">Close the floating panel first, then choose Draft Helper.</string>
     <string name="onb_missing">Some required steps are not done yet: tap Finish to go back to the first one.</string>
     <string name="btn_settings_short">Settings</string>
@@ -472,6 +473,9 @@
     <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
     <string name="tab_battle">Battle</string>
     <string name="group_battle">Battle</string>
+    <string name="group_gear">Gear</string>
+    <string name="tool_arena" translatable="false">Auto Arena</string>
+    <string name="tool_gear_check" translatable="false">Gear Check</string>
     <string name="desc_repeat_battle">Repeats stages, Story</string>
     <string name="battle_locked_hint">Start unlocks after accepting the risk notice in Arkysuite.</string>
     <string name="battle_hint">At the stage ready or team screen, tap Start on the panel.</string>

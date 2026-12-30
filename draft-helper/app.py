@@ -38,20 +38,19 @@ import report
 import run_records
 import screens
 import stove
-import support
 import usage_stats
 import vision
 import watch
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, single_instance
 from i18n import t
-from numfmt import NO_DATA, number, percent
-from speed import MIN_PAIR, RANDOM_CR, SPEED, first_chance, head_to_head, load_table, sure_first
+from numfmt import NO_DATA, number
+from speed import SPEED, load_table
 from tracker import GUARD, SIDES, Draft, same_match, same_turn, time_left, time_low
-from ui_style import (BTN_GAP, CARD_PAD, FONT_BODY, INFO_GAP, MARGIN, PALETTES, PICTURE_ICON, THEME_ICON, TITLE_GAP, Expander,
-                      IconBar, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, flash_taskbar, info_button, on_screen, play_file, play_sound, slide_switch,
+from ui_style import (BTN_GAP, CARD_PAD, FONT_BODY, INFO_GAP, MARGIN, PALETTES, THEME_ICON, TITLE_GAP, Expander,
+                      IconBar, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, flash_taskbar, info_button, on_screen, play_file, play_sound, show_help, slide_switch,
                       theme_transition, title_note)
 from watch import status_text
-from widgets import (BOARD_W, FONT, LARGE, STRONG, TIP_W, Board, Glow, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Strip,
+from widgets import (BOARD_W, FONT, LARGE, STRONG, TIP_W, Board, BottomInfo, Glow, HeroDetails, HeroGrid, HeroTable, Pairs, Pictures, Strip,
                      Suggestions)
 
 APP_TITLE = 'Draft Helper'
@@ -82,7 +81,7 @@ PLAYERS = {300: 15, 1000: 40, 2000: 80}
 SOURCES = gamewin.source_names()
 FIRST_STATUS = {'steam': 'no_game', 'emulator': 'emu_wait', 'iphone': 'iphone_wait'}
 DRAFT_FOLDER_END = {'iphone': '-iphone'}
-TABS = ('draft', 'heroes', 'speed', 'record', 'data')
+TABS = ('draft', 'heroes', 'record', 'data')
 TITLE_STYLES = {'opp_pick': 'Opp.Section.TLabel', 'ban': 'Ban.Section.TLabel'}
 HELP = (('col_picked', 'tip_col_picked'), ('col_banned', 'tip_col_banned'), ('col_win', 'tip_col_win'), ('col_ban_risk', 'tip_col_ban_risk'),
         ('sample_low', 'help_sample'), ('help_reason', 'help_reason_text'), ('card_pairs', 'help_pairs_text'),
@@ -445,7 +444,6 @@ class App:
         self.kind, self.time_shown = None, ('', False)
         self.record_fresh, self.record_busy, self.season = False, False, None
         self.record_late = False
-        self.h2h = {'a': None, 'b': None, 'busy': False, 'got': None, 'error': None, 'matches': None, 'days': None}
         self.warm_job, self._icons_warmed, self.auto_job, self.auto_off, self.art_busy = None, False, None, False, False
         self.art_checked_draft = None
         self.status, self.shown, self.save_job = ('loading', None), None, None
@@ -667,12 +665,11 @@ class App:
         self.tabs = ttk.Notebook(main, takefocus=False)
         self.tabs.pack(fill='both', expand=True)
         tabs = [ttk.Frame(self.tabs, padding=(0, px(8), 0, 0)) for _ in TABS]
-        self.tab_draft, self.tab_heroes, self.tab_speed, self.tab_record, self.tab_data = self.tab_frames = tabs
+        self.tab_draft, self.tab_heroes, self.tab_record, self.tab_data = self.tab_frames = tabs
         for tab, key in zip(tabs, TABS):
             self.tabs.add(tab, text=t('tab_' + key))
         self.build_draft(px)
         self.build_heroes(px)
-        self.build_speed(px)
         self.build_record(px)
         self.build_data(px)
         self.tabs.bind('<<NotebookTabChanged>>', self.tab_changed)
@@ -710,13 +707,21 @@ class App:
         self.draft_left = ttk.Frame(self.tab_draft)
         self.draft_left.pack(side='left', fill='y')
         self.draft_card, head, _, body = self.card(self.draft_left, 'card_draft')
-        self.clear_btn = self._tr(ttk.Button(head, style='Card.TButton', command=self.clear_board), 'btn_clear')
+        self.clear_btn = self._tr(ttk.Button(head, style='Ghost.Card.TButton', command=self.clear_board), 'btn_clear')
         self.clear_btn.pack(side='right')
-        self.first_btn = ttk.Button(head, style='Card.TButton', command=self.first_menu)
-        self.first_btn.pack(side='right', padx=px(BTN_GAP))
-        self.first_tip = Tip(self.first_btn, t('tip_first'))
+        self.first_var = tk.StringVar(self.root)
+        self.first_row = self.skin.segments(head)
+        self.first_row.pack(side='right', padx=(px(BTN_GAP), px(BTN_GAP)))
+        self.first_buttons = {}
+        for choice, key in (('auto', 'seg_first_auto'), ('me', 'first_me'), ('opp', 'first_opp')):
+            btn = self._tr(ttk.Radiobutton(self.first_row, variable=self.first_var, value=choice, style='Seg.TRadiobutton',
+                                           command=lambda c=choice: self.choose_first(c)), key)
+            btn.pack(side='left')
+            self.first_buttons[choice] = btn
+        self.first_auto_tip = Tip(self.first_buttons['auto'], t('first_auto'))
+        self.first_tips = [Tip(self.first_buttons[s], t('tip_first')) for s in SIDES]
         row = ttk.Frame(body, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(0, px(10)))
+        row.pack(fill='x', pady=(0, px(12)))
         self.context_boxes = {}
         for key, label, width, r, c in (('my_grade', 'my_rank', 14, 0, 0), ('opp_grade', 'opp_rank', 14, 0, 2),
                                          ('rule', 'warfare', 26, 1, 0)):
@@ -735,6 +740,10 @@ class App:
         self.pairs_card, _, _, body = self.card(self.draft_left, 'card_pairs')
         self.pairs = Pairs(body, self.pictures, px, self.adviser, self.take, self.show_hero)
         self.pairs.pack(fill='both', expand=True)
+        self.pairs_card.pack_forget()
+        self.bottom_card, _, self.bottom_title, body = self.card(self.draft_left, 'card_quick_tips')
+        self.bottom_info = BottomInfo(body, self.pictures, px, self.show_hero)
+        self.bottom_info.pack(fill='both', expand=True)
         self.advice_card, head, self.advice_title, body = self.card(self.tab_draft, '', side='left', expand=True,
                                                                     padx=(px(8), 0))
         self.help_btn = info_button(head, self.skin, self.show_help, i18n.get_language)
@@ -776,65 +785,22 @@ class App:
                                   on_filter=self.show_tick_buttons)
         self.hero_grid.pack(fill='both', expand=True)
 
-    def build_speed(self, px):
-        holders = [ttk.Frame(self.tab_speed) for _ in range(2)]
-        for n, holder in enumerate(holders):
-            self.tab_speed.columnconfigure(n, weight=1, uniform='speed')
-            holder.grid(row=0, column=n, sticky='nsew', padx=(0, px(4)) if n == 0 else (px(4), 0))
-        _, _, _, body = self.card(holders[0], 'speed_first', expand=True)
-        check = (self.root.register(lambda text: text == '' or (text.isdecimal() and len(text) <= 4)), '%P')
-        self.speed_vars = [tk.StringVar(self.root) for _ in range(6)]
-        self._tr(ttk.Label(body, style='Card.TLabel'), 'speed_mine').pack(anchor='w')
-        self.speed_boxes = [ttk.Entry(body, textvariable=self.speed_vars[0], width=5, justify='right', validate='key',
-                                      validatecommand=check)]
-        self.speed_boxes[0].pack(anchor='w', pady=(px(2), px(8)))
-        self._tr(ttk.Label(body, style='Card.TLabel'), 'speed_enemies').pack(anchor='w')
-        row = ttk.Frame(body, style='CardInner.TFrame')
-        row.pack(anchor='w', pady=(px(2), px(12)))
-        for var in self.speed_vars[1:]:
-            self.speed_boxes.append(ttk.Entry(row, textvariable=var, width=5, justify='right', validate='key', validatecommand=check))
-            self.speed_boxes[-1].pack(side='left', padx=(0, px(6)))
-        for var in self.speed_vars:
-            var.trace_add('write', lambda *_: self.show_speed())
-        self.speed_result = ttk.Label(body, style='Big.TLabel')
-        self.speed_result.pack(anchor='w')
-        self.speed_sure = ttk.Label(body, style='Card.TLabel')
-        self.speed_sure.pack(anchor='w', pady=(px(2), 0))
-        self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(470)), 'speed_note',
-                 cr=f'{RANDOM_CR:g}').pack(anchor='w', pady=(px(12), 0))
-        _, _, _, body = self.card(holders[1], 'speed_real', expand=True)
-        row = ttk.Frame(body, style='CardInner.TFrame')
-        row.pack(anchor='w', pady=(0, px(10)))
-        self.h2h_btns = {}
-        for side in ('a', 'b'):
-            if side == 'b':
-                ttk.Label(row, text='vs', style='CardMuted.TLabel').pack(side='left', padx=(0, px(8)))
-            btn = ttk.Button(row, style='Card.TButton', compound='left', command=lambda side=side: self.choose_h2h(side))
-            btn.pack(side='left', padx=(0, px(8)))
-            btn.bind('<Button-3>', lambda e, side=side: self.show_hero(self.h2h[side]))
-            self.h2h_btns[side] = btn
-        self.h2h_head = ttk.Label(body, style='Card.TLabel', justify='left', wraplength=px(470))
-        self.h2h_head.pack(anchor='w')
-        self.h2h_line = ttk.Label(body, style='Card.TLabel', justify='left', wraplength=px(470))
-        self.h2h_source = ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(470))
-        self.h2h_source.pack(anchor='w', pady=(px(12), 0))
-        self.show_speed()
-        self.show_h2h()
-
     def build_record(self, px):
-        _, _, _, body = self.card(self.tab_record, 'my_account')
+        _, head, _, body = self.card(self.tab_record, 'my_account')
+        info_button(head, self.skin,
+                    lambda: show_help(self.root, self.palette(), t('my_account'), t('account_hint'), i18n.get_language()),
+                    i18n.get_language).pack(side='left', padx=(px(INFO_GAP), 0))
         row = ttk.Frame(body, style='CardInner.TFrame')
         row.pack(fill='x')
         self.account_box = ttk.Entry(row, width=36)
-        self.account_box.pack(side='left')
+        self.account_box.pack(side='left', fill='x', expand=True)
         self.account_box.bind('<Return>', lambda e: self.load_record())
-        self.server_box = ttk.Combobox(row, values=list(record.SERVERS), state='readonly', width=9, style='Card.TCombobox')
+        self.server_box = ttk.Combobox(row, values=list(record.SERVERS), state='readonly', width=10, style='Card.TCombobox')
         self.server_box.bind('<<ComboboxSelected>>', lambda e: self.server_box.selection_clear())
         self.server_box.pack(side='left', padx=px(8))
         self.record_btn = self._tr(ttk.Button(row, style='Accent.TButton', command=self.load_record), 'btn_load')
         self.record_btn.pack(side='left')
-        self._tr(ttk.Label(body, style='CardMuted.TLabel'), 'account_hint').pack(anchor='w', pady=(px(6), 0))
-        self.record_label = ttk.Label(body, style='Card.TLabel', justify='left', wraplength=px(BOARD_W))
+        self.record_label = ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(2 * BOARD_W))
         self.record_label.pack(anchor='w', pady=(px(6), 0))
         account = self.cfg['account']
         self.server_box.set(next(k for k, v in record.SERVERS.items() if v == (account or {}).get('world', 'world_steam')))
@@ -844,49 +810,74 @@ class App:
         self.used_btn = ttk.Button(head, style='Card.TButton', command=self.tick_used)
         self.used_label = ttk.Label(head, style='CardMuted.TLabel')
         row = ttk.Frame(body, style='CardInner.TFrame')
-        row.pack(fill='x', pady=(0, px(8)))
-        self.record_stats = {}
+        row.pack(fill='x', pady=(0, px(10)))
+        self.record_stats, self.record_sub = {}, {}
         for n, (key, text) in enumerate((('all', 'all_matches'), ('first', 'when_first'), ('second', 'when_second'))):
             row.columnconfigure(n, weight=1, uniform='stats')
-            self._tr(ttk.Label(row, style='CardMuted.TLabel'), text).grid(row=0, column=n, sticky='w')
-            self.record_stats[key] = ttk.Label(row, style='Big.TLabel')
-            self.record_stats[key].grid(row=1, column=n, sticky='w')
-        row = ttk.Frame(body, style='CardInner.TFrame')
-        row.pack(fill='both', expand=True)
-        self.my_table = HeroTable(row, self.pictures, px, self.names, self.show_hero,
-                                  (('picked', 42), ('banned', 48), ('win', 36)), 512, 300)
-        self.my_table.pack(side='left', fill='y')
-        self.opp_table = HeroTable(row, self.pictures, px, self.names, self.show_hero,
-                                   (('met', 36), ('you_won', 52)), 512, 300)
-        self.opp_table.pack(side='right', fill='y')
+            tile = self.skin.pane(row, 'Card.Pane.TFrame')
+            tile.grid(row=0, column=n, sticky='ew', padx=(0 if n == 0 else px(4), 0 if n == 2 else px(4)))
+            inner = ttk.Frame(tile, style='Log.TFrame', padding=(px(10), px(6)))
+            inner.pack(fill='both', expand=True)
+            self._tr(ttk.Label(inner, style='Log.Muted.TLabel'), text).pack(anchor='w')
+            vals = ttk.Frame(inner, style='Log.TFrame')
+            vals.pack(fill='x', pady=(px(2), 0))
+            self.record_stats[key] = ttk.Label(vals, style='TileBig.TLabel')
+            self.record_stats[key].pack(side='left')
+            self.record_sub[key] = ttk.Label(vals, style='Log.Muted.TLabel')
+            self.record_sub[key].pack(side='left', padx=(px(8), 0), pady=(px(4), 0))
+        tables = ttk.Frame(body, style='CardInner.TFrame')
+        tables.pack(fill='both', expand=True)
+        tables.columnconfigure((0, 1), weight=1, uniform='rec')
+        tables.rowconfigure(0, weight=1)
+        left_pane = self.skin.pane(tables, 'Card.Pane.TFrame')
+        left_pane.grid(row=0, column=0, sticky='nsew', padx=(0, px(6)))
+        self.my_table = HeroTable(left_pane, self.pictures, px, self.names, self.show_hero,
+                                  (('picked', 42), ('banned', 48), ('win', 36)), 490, 300)
+        self.my_table.pack(fill='both', expand=True)
+        right_pane = self.skin.pane(tables, 'Card.Pane.TFrame')
+        right_pane.grid(row=0, column=1, sticky='nsew', padx=(px(6), 0))
+        self.opp_table = HeroTable(right_pane, self.pictures, px, self.names, self.show_hero,
+                                   (('met', 36), ('you_won', 52)), 490, 300)
+        self.opp_table.pack(fill='both', expand=True)
 
     def build_data(self, px):
-        self.data_card, _, _, body = self.card(self.tab_data, 'match_data')
-        self.data_label = ttk.Label(body, style='Card.TLabel', justify='left')
-        self.data_label.pack(anchor='w')
-        self._tr(ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(BOARD_W)), 'data_hint').pack(
-            anchor='w', pady=(px(4), px(6)))
+        self.tab_data.columnconfigure((0, 1), weight=1, uniform='data')
+        self.tab_data.rowconfigure(0, weight=1)
+        left_col = ttk.Frame(self.tab_data)
+        left_col.grid(row=0, column=0, sticky='nsew', padx=(0, px(4)))
+        right_col = ttk.Frame(self.tab_data)
+        right_col.grid(row=0, column=1, sticky='nsew', padx=(px(4), 0))
+        self.data_card, head, _, body = self.card(left_col, 'match_data', expand=True)
+        info_button(head, self.skin,
+                    lambda: show_help(self.root, self.palette(), t('match_data'), t('data_hint'), i18n.get_language()),
+                    i18n.get_language).pack(side='left', padx=(px(INFO_GAP), 0))
+        tiles = ttk.Frame(body, style='CardInner.TFrame')
+        tiles.pack(fill='x', pady=(0, px(12)))
+        self.data_stats = {}
+        for n, (key, title, style) in enumerate((('matches', 'stat_matches', 'TileBig.TLabel'),
+                                                 ('period', 'data_period', 'TileStrong.TLabel'),
+                                                 ('updated', 'data_updated', 'TileStrong.TLabel'))):
+            tiles.columnconfigure(n, weight=1, uniform='dstat')
+            tile = self.skin.pane(tiles, 'Card.Pane.TFrame')
+            tile.grid(row=0, column=n, sticky='nsew', padx=(0 if n == 0 else px(4), 0 if n == 2 else px(4)))
+            inner = ttk.Frame(tile, style='Log.TFrame', padding=(px(10), px(6)))
+            inner.pack(fill='both', expand=True)
+            self._tr(ttk.Label(inner, style='Log.Muted.TLabel'), title).pack(anchor='w')
+            self.data_stats[key] = ttk.Label(inner, style=style, justify='left')
+            self.data_stats[key].pack(anchor='w', pady=(px(2), 0))
+        self.data_label = ttk.Label(body, style='CardMuted.TLabel', justify='left', wraplength=px(460))
+        ttk.Frame(body, style='PaneLine.TFrame', height=1).pack(fill='x', pady=(0, px(12)))
         self.auto_var = tk.BooleanVar(self.root, self.cfg['auto_update'])
         self.auto_switch = ttk.Checkbutton(body, variable=self.auto_var, style='Switch.TCheckbutton', command=self.toggle_auto)
         self._tr(self.auto_switch, 'auto_update', days=AUTO_DAYS).pack(anchor='w', pady=(0, px(8)))
         self.ask_var = tk.BooleanVar(self.root, self.cfg['ask_pictures'])
         self.ask_switch = ttk.Checkbutton(body, variable=self.ask_var, style='Switch.TCheckbutton', command=self.toggle_ask)
-        self._tr(self.ask_switch, 'ask_pictures_switch').pack(anchor='w', pady=(0, px(8)))
+        self._tr(self.ask_switch, 'ask_pictures_switch').pack(anchor='w', pady=(0, px(12)))
         row = ttk.Frame(body, style='CardInner.TFrame')
-        row.pack(fill='x')
+        row.pack(fill='x', pady=(0, px(10)))
         self.update_btn = ttk.Button(row, text=t('btn_update'), style='Accent.TButton', command=self.toggle_update)
         self.update_btn.pack(side='left')
         self._tr(ttk.Button(row, style='Card.TButton', command=self.open_drafts), 'btn_drafts').pack(side='left', padx=(px(8), 0))
-        self.update_label = ttk.Label(body, style='CardMuted.TLabel')
-        self.update_label.pack(anchor='w', pady=(px(6), 0))
-        self.update_view = ttk.Frame(body, style='CardInner.TFrame')
-        self.bar = ttk.Progressbar(self.update_view, style='Run.Horizontal.TProgressbar', maximum=100)
-        self.bar.pack(fill='x', pady=(px(6), px(4)))
-        pane = self.skin.pane(self.update_view, 'Card.Pane.TFrame')
-        pane.pack(fill='both', expand=True, pady=(px(6), 0))
-        self.log_box = tk.Text(pane, height=10, width=10, state='disabled', relief='flat', font=('Consolas', 9),
-                               wrap='word', padx=px(4), pady=px(2), highlightthickness=0)
-        self.log_box.pack(fill='both', expand=True)
         self.data_more = Expander(body, self.skin)
         self._tr(self.data_more.label, 'advanced')
         grid = ttk.Frame(self.data_more.body, style='CardInner.TFrame')
@@ -902,6 +893,20 @@ class App:
         if not self.hub:
             lang_label.grid(row=1, column=0, sticky='w', padx=(0, px(6)), pady=(px(6), 0))
             self.lang_box.grid(row=1, column=1, sticky='w', pady=(px(6), 0))
+        self.log_card, _, _, log_body = self.card(right_col, 'data_log_title', expand=True)
+        self.update_label = ttk.Label(log_body, style='CardMuted.TLabel', justify='left', wraplength=px(460))
+        self.update_label.configure(text=t('update_idle_hint'))
+        self.update_label.pack(anchor='w')
+        self.bar = ttk.Progressbar(log_body, style='Run.Horizontal.TProgressbar', maximum=100)
+        self.bar.pack(fill='x', pady=(px(8), px(8)))
+        pane = self.skin.pane(log_body, 'Card.Pane.TFrame')
+        pane.pack(fill='both', expand=True)
+        self.log_box = tk.Text(pane, height=10, width=10, state='disabled', relief='flat', font=('Consolas', 9),
+                               wrap='word', padx=px(4), pady=px(2), highlightthickness=0)
+        self.log_box.pack(side='left', fill='both', expand=True)
+        log_scroll = ttk.Scrollbar(pane, orient='vertical', style='Pane.Vertical.TScrollbar', command=self.log_box.yview)
+        log_scroll.pack(side='right', fill='y')
+        self.log_box.configure(yscrollcommand=log_scroll.set)
         self.show_players()
         self.show_data()
 
@@ -915,6 +920,9 @@ class App:
         s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         for name, size in (('Big', LARGE), ('Strong', STRONG)):
             s.configure(f'{name}.TLabel', background=c['card'], foreground=c['fg'], font=font((FONT + ' Semibold', -size)))
+            s.configure(f'Tile{name}.TLabel', background=c['panel'], foreground=c['fg'], font=font((FONT + ' Semibold', -size)))
+        s.configure('Pane.Vertical.TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
+                    lightcolor=c['panel'], darkcolor=c['panel'])
         s.configure('Low.Strong.TLabel', foreground=c['warn'])
         s.configure('Opp.Section.TLabel', foreground=c['opp'])
         s.configure('Ban.Section.TLabel', foreground=c['warn'])
@@ -988,7 +996,9 @@ class App:
         for key, tip in self.icons.tips.items():
             tip.text = self.bar_tip(key)
         self.show_size()
-        self.first_tip.text = t('tip_first')
+        self.first_auto_tip.text = t('first_auto')
+        for tip in self.first_tips:
+            tip.text = t('tip_first')
         self.context_tip.text = t('tip_context')
         self.time_tip.text = t('tip_time_left')
         self.auto_compact_tip.text = t('tip_auto_compact')
@@ -998,10 +1008,10 @@ class App:
         self.show_players()
         self.show_owned()
         self.show_used()
-        self.show_speed()
-        self.show_h2h()
         self.show_record()
         self.show_data()
+        if not self.updater and not self.log_box.get('1.0', 'end-1c').strip():
+            self.update_label.configure(text=t('update_idle_hint'))
         self.show_offer()
         if self.picker and self.picker.winfo_exists():
             self.picker.destroy()
@@ -1302,16 +1312,6 @@ class App:
                 self.show_page('next')
             self.render()
 
-    def first_menu(self):
-        d = self.board_draft
-        from_game = self.in_match or self.page == 'last'
-        self.first_var = tk.StringVar(self.root, d.fixed.get('first_pick', 'auto') if from_game else d.first_pick)
-        menu = support.popup_menu(self.first_btn, self.palette())
-        for choice in (('auto', *SIDES) if from_game else SIDES):
-            menu.add_radiobutton(label=t('first_' + choice), variable=self.first_var, value=choice,
-                                 command=lambda choice=choice: self.choose_first(choice))
-        support.show_menu(menu, self.first_btn)
-
     def choose_first(self, choice):
         self.correct('first_pick', None if choice == 'auto' else choice)
 
@@ -1452,7 +1452,7 @@ class App:
                     self.note('game window: ' + self.status_line())
                 else:
                     {'update': self.show_progress, 'updated': self.update_finished, 'art': self.art_finished,
-                     'record': self.record_loaded, 'facts': self.facts_loaded, 'speed': self.h2h_loaded,
+                     'record': self.record_loaded, 'facts': self.facts_loaded,
                      'doubts': self.draft_kept, 'shots': self.shots_ready}[kind](*data)
         except queue.Empty:
             pass
@@ -1530,10 +1530,11 @@ class App:
             win = advisor.win_chance(self.adviser, d) if self.adviser else None
             first = {h: self.adviser.first_rate(h) for h in d.picks['opp'] if h} if self.adviser else {}
             missing = advisor.unread(d)
-            state = (d.stage, d.first_pick, d.prebans, {s: list(d.picks[s]) for s in SIDES}, {s: list(d.held[s]) for s in SIDES},
-                     dict(d.banned), turn, v, self.status, live is None, win, first, missing)
-            return state, turn, v, win, first, missing
-        state, turn, v, win, first, missing = self.locked(look)
+            from_game = live is not None or d.upcoming or self.page == 'last'
+            state = (d.stage, d.first_pick, d.fixed.get('first_pick'), from_game, d.prebans, {s: list(d.picks[s]) for s in SIDES},
+                     {s: list(d.held[s]) for s in SIDES}, dict(d.banned), turn, v, self.status, live is None, win, first, missing)
+            return state, turn, v, win, first, missing, from_game
+        state, turn, v, win, first, missing, from_game = self.locked(look)
         if state == self.shown:
             return
         self.shown = state
@@ -1549,7 +1550,13 @@ class App:
                   else '' if self.status[0] in ('no_game', 'hidden', 'idle')
                   else status_text(*self.status))
         self.detail.configure(text=detail)
-        self.first_btn.configure(text=t('first_' + (d.first_pick or 'none')))
+        auto_btn = self.first_buttons['auto']
+        if from_game:
+            if not auto_btn.winfo_manager():
+                auto_btn.pack(side='left', before=self.first_buttons['me'])
+        else:
+            auto_btn.pack_forget()
+        self.first_var.set(d.fixed.get('first_pick', 'auto') if from_game else (d.first_pick or ''))
         self.clear_btn.state(['disabled' if live is not None or d.upcoming else '!disabled'])
         if self.compact:
             self.locked(lambda: self.strip.render(d, c, win, missing))
@@ -1561,7 +1568,11 @@ class App:
             self.trace(lambda: self.advice_line(d, v, missing))
         self.advice.render(v, c, self.compact)
         self.show_pairs(bool(v.get('pairs')))
-        self.pairs.render(v, c)
+        if v.get('pairs'):
+            self.pairs.render(v, c)
+        else:
+            self.bottom_title.configure(text=t('card_match_summary' if v['kind'] == 'prepare' and v.get('rows') else 'card_quick_tips'))
+            self.bottom_info.render(d, v, self.adviser, self.names, c)
         if (live is not None and d.stage in ('my_turn', 'opp_turn') and d.last - d.start >= 3.0
                 and any(h is None for s in SIDES for h in d.prebans[s])
                 and self.art_checked_draft is not d and not self.art_busy and not self.updater):
@@ -1586,11 +1597,13 @@ class App:
         return line if d.upcoming else f'{line} | {(self.now() - d.last) * 1000:.0f} ms after the picture'
 
     def show_pairs(self, needed):
-        self.draft_card.pack_configure(expand=not needed)
+        self.draft_card.pack_configure(expand=False)
         if needed:
+            self.bottom_card.pack_forget()
             self.pairs_card.pack(fill='both', expand=True, pady=(self.skin.px(8), 0))
         else:
             self.pairs_card.pack_forget()
+            self.bottom_card.pack(fill='both', expand=True, pady=(self.skin.px(8), 0))
 
     def warm_icons(self, todo=None):
         """Builds the icons in slices of about 8 ms so the first click also opens at once."""
@@ -1669,90 +1682,6 @@ class App:
                 self.hero_grid.refresh(code)
         self.owned_changed()
 
-    def show_speed(self):
-        mine, *others = [int(var.get()) if var.get() and int(var.get()) > 0 else None for var in self.speed_vars]
-        others = [s for s in others if s]
-        if mine and others:
-            self.speed_result.configure(text=t('speed_chance', pct=percent(first_chance(mine, others))), style='Big.TLabel')
-        else:
-            self.speed_result.configure(text=t('speed_empty_hint'), style='CardMuted.TLabel')
-        self.speed_sure.configure(text=t('speed_sure', speed=sure_first(others)) if others else '')
-
-    def choose_h2h(self, side):
-        other = self.h2h['b' if side == 'a' else 'a']
-
-        def choose(code):
-            self.h2h[side] = code
-            self.start_h2h()
-        if self.picker and self.picker.winfo_exists():
-            self.picker.destroy()
-        self.picker = Picker(self, t('choose_hero'), [(c, n) for c, n in self.heroes() if c != other], choose)
-
-    def start_h2h(self):
-        h = self.h2h
-        h.update(got=None, error=None, busy=bool(h['a'] and h['b']))
-        if h['busy']:
-            threading.Thread(target=self.fetch_h2h, args=(h['a'], h['b']), daemon=True).start()
-        self.show_h2h()
-
-    def fetch_h2h(self, a, b):
-        """Runs on a worker thread."""
-        try:
-            if os.path.exists(self.speed_file):
-                table = load_table(self.speed_file)
-                got, matches, days, error = head_to_head(table, a, b), table['matches'], table['days'], None
-            else:
-                got, matches, days, error = None, None, None, 'data_none'
-        except Exception:
-            log_error(traceback.format_exc())
-            got, matches, days, error = None, None, None, 'h2h_error'
-        self.post('speed', (a, b, got, matches, days, error))
-
-    def h2h_loaded(self, a, b, got, matches, days, error):
-        h = self.h2h
-        if (a, b) != (h['a'], h['b']):
-            return
-        h.update(busy=False, got=got, error=error, matches=matches, days=days)
-        self.show_h2h()
-
-    def show_h2h(self):
-        h, px = self.h2h, self.skin.px
-        name = lambda code: self.names.get(code, code)
-        for side, btn in self.h2h_btns.items():
-            code = h[side]
-            btn.configure(text=name(code) if code else t('choose_hero'), style='Card.Picture.TButton' if code else 'Card.TButton',
-                          image=self.pictures.icon(code, px(PICTURE_ICON)) if code else '')
-        got, a, b = h['got'], name(h['a']), name(h['b'])
-        head, line = '', ''
-        if not (h['a'] and h['b']):
-            head = t('h2h_hint')
-        elif h['busy']:
-            head = t('h2h_loading')
-        elif h['error']:
-            head = t(h['error'])
-        elif got['n'] < MIN_PAIR:
-            head = t('h2h_few', n=MIN_PAIR)
-        else:
-            n = got['n']
-            head = t('h2h_ahead', a=a, b=b, pct=percent(got['b_ahead'] / n), pct_a=percent(got['a_ahead'] / n), n=number(n))
-            x = round((got['ratio'] - 1) * 100) if got['ratio'] else 0
-            if x >= 100:
-                line = t('h2h_times', a=a, b=b, k=f"{got['ratio']:.1f}")
-            else:
-                line = t('h2h_same', a=a, b=b) if x == 0 else t('h2h_faster' if x > 0 else 'h2h_slower', a=a, b=b, x=abs(x))
-            if got['ties']:
-                line = t('h2h_ties', pct=percent(got['ties'] / n)) + '\n' + line
-        self.h2h_head.configure(text=head, style='Strong.TLabel' if line else 'Card.TLabel')
-        self.h2h_line.configure(text=line)
-        if line:
-            self.h2h_line.pack(anchor='w', pady=(px(4), 0), after=self.h2h_head)
-        else:
-            self.h2h_line.pack_forget()
-        days = h['days']
-        period = {'start': day_text(days[0]), 'end': day_text(days[-1])} if days else {}
-        self.h2h_source.configure(text=t('h2h_source_days' if days else 'h2h_source', matches=number(h['matches']), **period)
-                                  if h['matches'] else '')
-
     def tab_changed(self, _=None):
         self.hero_grid.close_filter_popup()
         current = self.tabs.select()
@@ -1814,10 +1743,14 @@ class App:
         self.record_late = False
         account, c = self.cfg['account'], self.palette()
         s = record.summary(account['no'], account['world'], self.record_db) if account else None
-        rate = lambda n, won: t('record_rate', rate=f'{won / n:.0%}', won=number(won), n=number(n)) if n else t('no_matches')
         for key, label in self.record_stats.items():
-            label.configure(text=NO_DATA if not s else rate(s['games'], s['won']) if key == 'all' else rate(*s[key]),
-                            foreground=c['muted'] if not s else '')
+            n, won = (s['games'], s['won']) if s and key == 'all' else s[key] if s else (0, 0)
+            if not s or not n:
+                label.configure(text=NO_DATA, foreground=c['muted'])
+                self.record_sub[key].configure(text=t('no_matches') if s else '')
+            else:
+                label.configure(text=f'{won / n:.0%}', foreground=c['fg'])
+                self.record_sub[key].configure(text=t('record_count', won=number(won), n=number(n)))
         if s:
             text = t('record_saved', games=number(s['games']), start=day_text(s['days'][0]), end=day_text(s['days'][1]))
             if self.season:
@@ -1837,13 +1770,21 @@ class App:
         self.opp_table.render(t('hardest'), hard, c, t('hardest_empty', n=record.MIN_MET))
 
     def show_data(self):
+        c = self.palette()
         if self.adviser:
             m = self.adviser.m
             learned = self.model_time or datetime.datetime.fromtimestamp(os.path.getmtime(advisor.MODEL))
             self.data_label.configure(text=t('data_summary', matches=f"{int(m['matches']):,}", start=day_text(m['days'][0]),
                                              end=day_text(m['days'][1]), when=f'{day_text(learned.date())}, {learned:%H:%M}'))
+            self.data_label.pack_forget()
+            self.data_stats['matches'].configure(text=f"{int(m['matches']):,}", foreground=c['fg'])
+            self.data_stats['period'].configure(text=f"{day_text(m['days'][0])}\n{day_text(m['days'][1])}", foreground=c['fg'])
+            self.data_stats['updated'].configure(text=f"{day_text(learned.date())}\n{learned:%H:%M}", foreground=c['fg'])
         else:
             self.data_label.configure(text=t('data_none'))
+            self.data_label.pack(anchor='w', pady=(0, self.skin.px(10)), before=self.auto_switch)
+            for label in self.data_stats.values():
+                label.configure(text=NO_DATA, foreground=c['muted'])
 
     def show_players(self):
         self.players_box.configure(values=[t('players', n=number(n), minutes=m) for n, m in PLAYERS.items()])
@@ -2113,8 +2054,6 @@ class App:
         self.log_box.configure(state='disabled')
         self.update_btn.configure(text=t('btn_stop'), style='Danger.TButton')
         self.players_box.state(['disabled'])
-        self.data_card.pack_configure(expand=True)
-        self.update_view.pack(fill='both', expand=True, after=self.update_label)
         self.updater = Updater(self.post, self.cfg['players'], state['since'], auto, self.trace)
         self.updater.start()
 
@@ -2133,8 +2072,6 @@ class App:
         self.updater = None
         self.tabs.tab(self.tab_data, text=t('tab_data'))
         self.show_progress(100 if ok else 0, text)
-        self.update_view.pack_forget()
-        self.data_card.pack_configure(expand=False)
         self.update_btn.configure(text=t('btn_update'), style='Accent.TButton')
         self.update_btn.state(['!disabled'])
         self.players_box.state(['!disabled', 'readonly'])
@@ -2161,7 +2098,6 @@ class App:
         self.show_owned()
         self.show_data()
         self.render()
-        self.start_h2h()
         self.start_watcher('new_data')
 
     def open_drafts(self):

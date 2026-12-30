@@ -584,7 +584,8 @@ class MainActivity : AppCompatActivity() {
         val running = if (OverlayService.sessionActive) current else null
         for (group in ToolGroup.entries) {
             val tools = Tool.shown.filter { it.group == group }
-            if (tools.isEmpty()) continue
+            val planned = PLANNED_TOOLS.filter { it.group == group }
+            if (tools.isEmpty() && planned.isEmpty()) continue
             drawerCol.addView(TextView(this).apply {
                 setText(group.titleRes)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
@@ -594,12 +595,41 @@ class MainActivity : AppCompatActivity() {
                     Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 8f))
                 ViewCompat.setAccessibilityHeading(this, true)
             }, Ui.matchWrap())
-            for (tool in tools) drawerCol.addView(drawerItem(tool, tool == current, tool == running))
+            val rows = (tools.map { it.nameRes to { drawerItem(it, it == current, it == running) } } +
+                planned.map { it.nameRes to { plannedDrawerItem(it) } })
+                .sortedBy { getString(it.first) }
+            for ((_, makeRow) in rows) drawerCol.addView(makeRow())
         }
         drawerCol.addView(Ui.spacer(this, 12f))
     }
 
-    private fun drawerItem(tool: Tool, selected: Boolean, running: Boolean): View {
+    private fun drawerItem(tool: Tool, selected: Boolean, running: Boolean): View =
+        drawerRow(tool.iconRes, tool.nameRes, tool.descRes, tool.isInDevelopment, selected, running) {
+            pickTool(tool)
+        }
+
+    private fun plannedDrawerItem(tool: PlannedTool): View =
+        drawerRow(tool.iconRes, tool.nameRes, R.string.laby_wip, inDevelopment = true, selected = false, running = false) {
+            showPlannedTool(tool)
+        }
+
+    private fun showPlannedTool(tool: PlannedTool) {
+        AlertDialog.Builder(this)
+            .setTitle(tool.nameRes)
+            .setMessage(R.string.msg_tool_wip)
+            .setPositiveButton(R.string.btn_ok, null)
+            .show()
+    }
+
+    private fun drawerRow(
+        iconRes: Int,
+        nameRes: Int,
+        descRes: Int,
+        inDevelopment: Boolean,
+        selected: Boolean,
+        running: Boolean,
+        onClick: () -> Unit,
+    ): View {
         val item = Ui.row(this).apply {
             minimumHeight = Ui.dp(this@MainActivity, 56f)
             setPadding(Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 8f),
@@ -619,10 +649,10 @@ class MainActivity : AppCompatActivity() {
                 marginStart = Ui.dp(this@MainActivity, 12f)
                 marginEnd = Ui.dp(this@MainActivity, 12f)
             }
-            setOnClickListener { pickTool(tool) }
+            setOnClickListener { onClick() }
         }
         item.addView(ImageView(this).apply {
-            setImageResource(tool.iconRes)
+            setImageResource(iconRes)
             setColorFilter(Ui.color(this@MainActivity, if (selected) R.color.arky_primary else R.color.arky_muted))
             layoutParams = LinearLayout.LayoutParams(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 24f))
                 .apply { marginEnd = Ui.dp(this@MainActivity, 12f) }
@@ -630,14 +660,14 @@ class MainActivity : AppCompatActivity() {
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val nameRow = Ui.row(this)
         nameRow.addView(TextView(this).apply {
-            setText(tool.nameRes)
+            setText(nameRes)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             setTextColor(Ui.color(this@MainActivity, R.color.arky_fg))
             typeface = if (selected) Ui.medium else Typeface.DEFAULT
         }, Ui.weight())
         texts.addView(nameRow, Ui.matchWrap())
-        texts.addView(Ui.note(this, getString(tool.descRes)).apply {
-            if (tool.isInDevelopment) setTextColor(Ui.color(this@MainActivity, R.color.warn_amber))
+        texts.addView(Ui.note(this, getString(descRes)).apply {
+            if (inDevelopment) setTextColor(Ui.color(this@MainActivity, R.color.warn_amber))
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
             setAutoSizeTextTypeUniformWithConfiguration((textSize * DRAWER_NOTE_MIN_SCALE).toInt(), textSize.toInt(), 1,

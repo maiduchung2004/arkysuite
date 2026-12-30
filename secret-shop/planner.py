@@ -45,8 +45,8 @@ PER_PULL = {'covenant_wanted': BOOKMARKS_PER_PULL, 'mystic_wanted': MEDALS_PER_P
 
 TAB_W = TOOL_SIZE[0] - MARGIN[0] - MARGIN[2] - LEFT_COL - COL_GAP - 2 - 10
 PAD = 8
-CARD_PAD = (12, 8, 12, 10)
-TEXT_W = (TAB_W - 3 * PAD) // 2 - CARD_PAD[0] - CARD_PAD[2]
+CARD_PAD = (8, 8, 8, 10)
+TEXT_W = (TAB_W - PAD) // 2 - CARD_PAD[0] - CARD_PAD[2]
 PULLS_W = 72
 PULLS_PAD = 4
 
@@ -59,6 +59,7 @@ STRINGS = {
     'gold': {'en': 'Gold', 'vi': 'Vàng'},
     'want_pulls': {'en': '= {n} pulls', 'vi': '= {n} lượt'},
     'want_pull': {'en': '= {n} pull', 'vi': '= {n} lượt'},
+    'btn_clear': {'en': 'Clear', 'vi': 'Xoá'},
     'presets': {'en': 'Goal presets', 'vi': 'Mục tiêu có sẵn'},
     'preset_limited': {'en': 'Limited guarantee ({pulls} pulls)', 'vi': 'Chắc chắn ra tướng giới hạn ({pulls} lượt)'},
     'preset_mystic': {'en': 'Mystic guarantee ({pulls} pulls)', 'vi': 'Chắc chắn ra tướng Mystic ({pulls} lượt)'},
@@ -208,10 +209,13 @@ class PlannerTab(ttk.Frame):
     `ticked()` returns {'covenant', 'mystic', 'friendship': bool} (None: all ticked).
     The app calls schedule() whenever a tick box changes."""
 
-    def __init__(self, parent, skin_px=None, t=None, settings=None, ticked=None):
-        super().__init__(parent, padding=PAD)
+    def __init__(self, parent, skin_px=None, t=None, settings=None, ticked=None, skin=None, assets=None):
+        super().__init__(parent)
         self.px = skin_px or (lambda n: n)
         self.t = t
+        self.skin = skin
+        self.assets = assets
+        self._sky_tone = None
         self.ticked = ticked or (lambda: {'covenant': True, 'mystic': True, 'friendship': True})
         saved = settings if isinstance(settings, dict) else {}
         keys = {key for key, _, _ in FIELDS}
@@ -227,13 +231,18 @@ class PlannerTab(ttk.Frame):
         self.columnconfigure(0, weight=1, uniform='card')
         self.columnconfigure(1, weight=1, uniform='card')
         self.rowconfigure(0, weight=1)
-        card, sec = self._card(0, 'sec_inputs')
+        card, head, sec = self._card(0, 'sec_inputs')
         card.grid(padx=(0, PAD // 2))
-        self._build_inputs(sec)
-        card, sec = self._card(1, 'sec_plan')
+        self._build_inputs(head, sec)
+        card, _, sec = self._card(1, 'sec_plan')
         card.grid(padx=(PAD - PAD // 2, 0))
         self._build_plan(sec)
         self.recalculate()
+
+    def _icon(self, name):
+        if self.skin and self.assets:
+            return self.skin.item_icon(self.assets, name, 16, gap=4, box=16)
+        return ''
 
     def _tr(self, widget, key, **kw):
         self._texts.append((widget, key, kw))
@@ -248,28 +257,32 @@ class PlannerTab(ttk.Frame):
         self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
         content = ttk.Frame(frame, style='CardInner.TFrame')
         content.pack(fill='both', expand=True, pady=(TITLE_GAP, 0))
-        return frame, content
+        return frame, head, content
 
-    def _build_inputs(self, sec):
+    def _build_inputs(self, head, sec):
+        self.clear_btn = self._tr(ttk.Button(head, style='Ghost.Card.TButton' if self.skin else 'Card.TButton',
+                                             command=self.clear_inputs), 'btn_clear')
+        self.clear_btn.pack(side='right')
         sec.columnconfigure(0, weight=1)
         sec.columnconfigure(3, minsize=self.px(PULLS_W) + 2 * 2 + PULLS_PAD)
         for col, key in ((1, 'col_have'), (2, 'col_want')):
             self._tr(ttk.Label(sec, style='CardMuted.TLabel'), key).grid(row=0, column=col, sticky='e',
-                                                                         padx=(6, 0))
-        for row, name in enumerate(ROW_NAMES):
-            label = ttk.Label(sec, style='Card.TLabel')
+                                                                         padx=(4, 0))
+        for row, (name, icon_name) in enumerate(zip(ROW_NAMES, ('covenant', 'mystic', 'skystone', 'gold'))):
+            icon = self._icon(icon_name)
+            label = ttk.Label(sec, style='Card.TLabel', **({'image': icon, 'compound': 'left'} if icon else {}))
             if name:
                 label.config(text=name)
             else:
                 self._tr(label, 'gold')
-            label.grid(row=row + 1, column=0, sticky='w', pady=1)
+            label.grid(row=row + 1, column=0, sticky='w', pady=self.px(3))
         digits = sec.register(lambda text: re.fullmatch(r'[\d,. ]*', text) is not None)
         amounts = sec.register(lambda text: re.fullmatch(r'[\d,. kKmMbB]*', text) is not None)
         for key, col, row in FIELDS:
             var = tk.StringVar(sec, value=amount_text(self._saved.get(key, 0)))
-            entry = ttk.Entry(sec, textvariable=var, width=9 if col == 0 else 7, justify='right', validate='key',
+            entry = ttk.Entry(sec, textvariable=var, width=8 if col == 0 else 7, justify='right', validate='key',
                               validatecommand=(amounts if key == 'gold_owned' else digits, '%P'))
-            entry.grid(row=row + 1, column=col + 1, padx=(6, 0), pady=1)
+            entry.grid(row=row + 1, column=col + 1, padx=(4, 0), pady=self.px(3))
             var.trace_add('write', lambda *a, e=entry: (e.config(style='TEntry'), self.schedule()))
             self.vars[key], self.entries[key] = var, entry
             if key in PER_PULL:
@@ -277,55 +290,108 @@ class PlannerTab(ttk.Frame):
                 pulls.grid(row=row + 1, column=col + 2, sticky='w', padx=(PULLS_PAD, 0))
                 self.pull_labels[key] = pulls
 
-        self._tr(ttk.Label(sec, style='CardMuted.TLabel'), 'presets').grid(row=5, column=0, columnspan=4, sticky='w',
-                                                                           pady=(8, 2))
+        ttk.Frame(sec, style='PaneLine.TFrame', height=1).grid(row=5, column=0, columnspan=4, sticky='ew',
+                                                               pady=(self.px(10), self.px(8)))
+        self._tr(ttk.Label(sec, style='CardMuted.TLabel'), 'presets').grid(row=6, column=0, columnspan=4, sticky='w',
+                                                                           pady=(0, self.px(4)))
         presets = ttk.Frame(sec, style='CardInner.TFrame')
-        presets.grid(row=6, column=0, columnspan=4, sticky='ew')
+        presets.grid(row=7, column=0, columnspan=4, sticky='ew')
         presets.columnconfigure(0, weight=1, uniform='preset')
         presets.columnconfigure(1, weight=1, uniform='preset')
         self.preset_buttons = {}
-        for key, field, amount, grid in (
-                ('preset_limited', 'covenant_wanted', LIMITED_GUARANTEE_PULLS * BOOKMARKS_PER_PULL,
+        for key, field, amount, icon_name, grid in (
+                ('preset_limited', 'covenant_wanted', LIMITED_GUARANTEE_PULLS * BOOKMARKS_PER_PULL, 'covenant',
                  dict(row=0, column=0, columnspan=2)),
-                ('preset_mystic', 'mystic_wanted', MYSTIC_GUARANTEE_PULLS * MEDALS_PER_PULL,
+                ('preset_mystic', 'mystic_wanted', MYSTIC_GUARANTEE_PULLS * MEDALS_PER_PULL, 'mystic',
                  dict(row=1, column=0, columnspan=2)),
-                ('preset_cov10', 'covenant_wanted', 10 * BOOKMARKS_PER_PULL, dict(row=2, column=0)),
-                ('preset_mys10', 'mystic_wanted', 10 * MEDALS_PER_PULL, dict(row=2, column=1))):
+                ('preset_cov10', 'covenant_wanted', 10 * BOOKMARKS_PER_PULL, 'covenant', dict(row=2, column=0)),
+                ('preset_mys10', 'mystic_wanted', 10 * MEDALS_PER_PULL, 'mystic', dict(row=2, column=1))):
             kw = {'preset_limited': {'pulls': LIMITED_GUARANTEE_PULLS},
                   'preset_mystic': {'pulls': MYSTIC_GUARANTEE_PULLS}}.get(key, {})
+            icon = self._icon(icon_name)
             btn = self._tr(ttk.Button(presets, style='Card.TButton',
+                                      **({'image': icon, 'compound': 'left'} if icon else {}),
                                       command=lambda f=field, n=amount: self.apply_preset(f, n)), key, **kw)
-            btn.grid(sticky='ew', pady=(0, 4), padx=(0 if grid['column'] == 0 else 4, 0), **grid)
+            btn.grid(sticky='ew', pady=(0, self.px(5)), padx=(0 if grid['column'] == 0 else self.px(5), 0), **grid)
             self.preset_buttons[key] = btn
 
     def _build_plan(self, sec):
         wrap = self.px(TEXT_W)
-        self.big = ttk.Label(sec, style='CardValue.TLabel', text='', wraplength=wrap)
-        self.big.pack(anchor='w')
-        self.lines = {}
-        self._pady = {}
-        for key, style, pady in (('p90', 'CardMuted.TLabel', (0, 6)), ('warn', 'Card.TLabel', (0, 6)),
-                                 ('sky', 'Card.TLabel', 0), ('sky_enough', 'Card.TLabel', 0),
-                                 ('gold', 'Card.TLabel', 0), ('rates', 'CardMuted.TLabel', (8, 0))):
-            label = ttk.Label(sec, style=style, text='', justify='left', wraplength=wrap)
-            label.pack(anchor='w', fill='x', pady=pady)
-            self.lines[key] = label
-            self._pady[key] = pady
-        self.lines['warn'].pack_forget()
+        wrap_inner = self.px(TEXT_W - 24) if self.skin else wrap
+        wrap_icon = self.px(TEXT_W - 44) if self.skin else wrap
+        use_tiles = self.skin is not None
+        self.lines, self._pady = {}, {}
+        if use_tiles:
+            hero_pane = self.skin.pane(sec, 'Card.Pane.TFrame')
+            hero_pane.pack(fill='x')
+            hero_body = ttk.Frame(hero_pane, style='Log.TFrame', padding=(self.px(10), self.px(8)))
+            hero_body.pack(fill='both', expand=True)
+            self.big = ttk.Label(hero_body, style='TileValue.TLabel', text='', wraplength=wrap_inner)
+            self.big.pack(anchor='w')
+            self.lines['p90'] = ttk.Label(hero_body, style='Log.Muted.TLabel', text='', justify='left', wraplength=wrap_inner)
+            self._pady['p90'] = (self.px(3), 0)
+            self.lines['p90'].pack(anchor='w', fill='x', pady=self._pady['p90'])
+        else:
+            self.big = ttk.Label(sec, style='CardValue.TLabel', text='', wraplength=wrap)
+            self.big.pack(anchor='w')
+            self.lines['p90'] = ttk.Label(sec, style='CardMuted.TLabel', text='', justify='left', wraplength=wrap)
+            self._pady['p90'] = (0, self.px(6))
+            self.lines['p90'].pack(anchor='w', fill='x', pady=self._pady['p90'])
+        self.lines['warn'] = ttk.Label(sec, style='Card.TLabel', text='', justify='left', wraplength=wrap)
+        self._pady['warn'] = (self.px(8), 0) if use_tiles else (0, self.px(6))
         self.lines['warn'].bind('<<ThemeChanged>>', self._paint_warning)
+
+        if use_tiles:
+            self.res_pane = self.skin.pane(sec, 'Card.Pane.TFrame')
+            res_body = ttk.Frame(self.res_pane, style='Log.TFrame', padding=(self.px(10), self.px(8)))
+            res_body.pack(fill='both', expand=True)
+            sky_icon, gold_icon = self._icon('skystone'), self._icon('gold')
+            self.lines['sky'] = ttk.Label(res_body, style='Tile.TLabel', text='', justify='left', wraplength=wrap_icon,
+                                          **({'image': sky_icon, 'compound': 'left'} if sky_icon else {}))
+            self.lines['sky_enough'] = ttk.Label(res_body, style='Tile.TLabel', text='', justify='left', wraplength=wrap_inner)
+            self.sky_bar = ttk.Progressbar(res_body, style='Run.Horizontal.TProgressbar', maximum=100)
+            self.res_sep = ttk.Frame(res_body, style='PaneLine.TFrame', height=1)
+            self.lines['gold'] = ttk.Label(res_body, style='Tile.TLabel', text='', justify='left', wraplength=wrap_icon,
+                                           **({'image': gold_icon, 'compound': 'left'} if gold_icon else {}))
+        else:
+            self.res_pane = self.sky_bar = self.res_sep = None
+            for key in ('sky', 'sky_enough', 'gold'):
+                self.lines[key] = ttk.Label(sec, style='Card.TLabel', text='', justify='left', wraplength=wrap)
+        for key in ('sky', 'sky_enough', 'gold'):
+            self._pady[key] = 0
+
+        footer = ttk.Frame(sec, style='CardInner.TFrame')
+        footer.pack(side='bottom', fill='x', pady=(self.px(8), 0))
+        ttk.Frame(footer, style='PaneLine.TFrame', height=1).pack(fill='x', pady=(0, self.px(6)))
+        self.lines['rates'] = ttk.Label(footer, style='CardMuted.TLabel', text='', justify='left', wraplength=wrap)
+        self._pady['rates'] = 0
+        self.lines['rates'].pack(anchor='w', fill='x')
         sec.bind('<Configure>', self._wrap)
 
     def _wrap(self, event):
-        width = max(self.px(120), event.width - self.px(12))
-        for label in (self.big, *self.lines.values()):
-            label.config(wraplength=width)
+        outer = max(self.px(120), event.width - self.px(12))
+        inner = max(self.px(120), event.width - self.px(36)) if self.skin else outer
+        icon_w = max(self.px(120), event.width - self.px(56)) if self.skin else outer
+        self.big.config(wraplength=inner)
+        for key, label in self.lines.items():
+            label.config(wraplength=outer if key in ('warn', 'rates') else icon_w if key in ('sky', 'gold') else inner)
 
     def _paint_warning(self, event=None):
         """A theme switch sends <<ThemeChanged>> after the app restyles, so the colour is read again here."""
         try:
-            self.lines['warn'].config(foreground=ttk.Style(self).lookup('warn.Pill.TLabel', 'foreground') or '')
+            style = ttk.Style(self)
+            self.lines['warn'].config(foreground=style.lookup('warn.Pill.TLabel', 'foreground') or '')
+            if self._sky_tone:
+                self.lines['sky_enough'].config(foreground=style.lookup(f'{self._sky_tone}.Pill.TLabel', 'foreground') or '')
+            else:
+                self.lines['sky_enough'].config(foreground='')
         except tk.TclError:
             pass
+
+    def clear_inputs(self):
+        for var in self.vars.values():
+            var.set('')
+        self.recalculate()
 
     def values(self):
         out = dict(self._saved)
@@ -362,6 +428,8 @@ class PlannerTab(ttk.Frame):
         for key, entry in self.entries.items():
             entry.config(style='Bad.TEntry' if key in bad else 'TEntry')
         self.show_pulls(nums)
+        empty = all(not v.get().strip() for v in self.vars.values())
+        self.clear_btn.state(['disabled' if empty else '!disabled'])
         self._ticks = self.ticks()
         self.result = None
         if not bad:
@@ -415,14 +483,40 @@ class PlannerTab(ttk.Frame):
             lines['gold'] = self.gold_text(r)
             lines['warn'] = self.unticked_text(r)
         self.big.config(text=big)
+        self._sky_tone = None
+        if not bad and r['status'] == 'ok' and r['sky_chance'] is not None:
+            sc = r['sky_chance']
+            self._sky_tone = 'ok' if sc >= 0.8 else 'warn' if sc >= 0.4 else 'bad'
         for key, label in self.lines.items():
             label.config(text=lines[key])
-            label.pack_forget()
-        for key, label in self.lines.items():
-            if lines[key]:
-                label.pack(anchor='w', fill='x', pady=self._pady[key])
+            if key != 'rates':
+                label.pack_forget()
+        if lines['p90']:
+            self.lines['p90'].pack(anchor='w', fill='x', pady=self._pady['p90'])
         if lines['warn']:
-            self._paint_warning()
+            self.lines['warn'].pack(anchor='w', fill='x', pady=self._pady['warn'])
+        if self.res_pane is not None:
+            self.res_pane.pack_forget()
+            self.sky_bar.pack_forget()
+            self.res_sep.pack_forget()
+            if lines['sky'] or lines['gold']:
+                self.res_pane.pack(fill='x', pady=(self.px(8), 0))
+                if lines['sky']:
+                    self.lines['sky'].pack(anchor='w', fill='x')
+                if lines['sky_enough']:
+                    self.lines['sky_enough'].pack(anchor='w', fill='x', pady=(self.px(3), 0))
+                    if not bad and r['status'] == 'ok' and r['sky_chance'] is not None:
+                        self.sky_bar.configure(value=round(r['sky_chance'] * 100))
+                        self.sky_bar.pack(fill='x', pady=(self.px(4), 0))
+                if lines['sky'] and lines['gold']:
+                    self.res_sep.pack(fill='x', pady=(self.px(8), self.px(8)))
+                if lines['gold']:
+                    self.lines['gold'].pack(anchor='w', fill='x')
+        else:
+            for key in ('sky', 'sky_enough', 'gold'):
+                if lines[key]:
+                    self.lines[key].pack(anchor='w', fill='x', pady=self._pady[key])
+        self._paint_warning()
 
     def gold_text(self, r):
         kw = dict(gold=fmt_gold(r['gold']), cov=numfmt.number(r['cov_buys']), mys=numfmt.number(r['mys_buys']))

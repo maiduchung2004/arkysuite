@@ -3,7 +3,7 @@
 Auto Arena hỗ trợ chế độ **NPC** (NPC Challenge) và **Người chơi** (Opponents) trên Steam / STOVE và BlueStacks 5. Chọn chế độ trong Auto Arena, mở tab tương ứng trong Epic Seven, đặt giới hạn rồi bấm **Bắt đầu**.
 
 - **NPC:** chạy ở tab NPC Challenge (luôn đánh ô thứ 3) và tự bật Auto khi vào trận.
-- **Người chơi:** chọn ngẫu nhiên trong các ô còn hợp lệ thuộc các ô đã chọn (đánh số 1 đến 3, từ trên xuống dưới), bỏ qua đối thủ đã thua, tự làm mới khi thắng và chỉ bấm Refresh khi đã xác minh miễn phí.
+- **Người chơi:** chọn ngẫu nhiên trong các ô còn hợp lệ thuộc các ô đã chọn (đánh số 1 đến 3, từ trên xuống dưới), bỏ qua đối thủ đã thua, tự làm mới khi thắng, hỗ trợ tuỳ chọn lọc tướng đối thủ (Chọn hoặc Né tối đa 4 tướng theo số trận khớp và Giữ chuỗi thắng), và dùng Refresh miễn phí hoặc tuỳ chọn Refresh Gold / thời gian hồi.
 
 Để trống số trận hoặc số phút nếu không muốn giới hạn. **Dừng sau khi thua (trận)** chỉ tính các trận thua liên tiếp trong chế độ Người chơi. Để trống để bỏ giới hạn này.
 

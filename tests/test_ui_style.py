@@ -392,6 +392,12 @@ class UiStyleTest(unittest.TestCase):
             self.assertEqual(style.lookup('DangerGhost.Log.TButton', 'foreground', ('!disabled',)), c['bad'])
             self.assertEqual(style.lookup('DangerGhost.Log.TButton', 'foreground', ('disabled',)), c['disabled'])
             self.assertEqual(style.lookup('Ghost.Log.TButton', 'foreground', ('disabled',)), c['disabled'])
+            self.assertEqual(style.lookup('Ghost.Card.TButton', 'background'), c['card'])
+            self.assertEqual(style.lookup('Ghost.Card.TButton', 'foreground', ('!disabled',)), c['muted'])
+            self.assertGreaterEqual(contrast(c['muted'], c['card']), 4.5)
+            self.assertEqual(style.lookup('Ghost.Card.TButton', 'foreground', ('active',)), c['fg'])
+            self.assertEqual(style.lookup('Ghost.Card.TButton', 'foreground', ('pressed',)), c['fg'])
+            self.assertEqual(style.lookup('Ghost.Card.TButton', 'foreground', ('disabled',)), c['disabled'])
 
     def test_skin_disk_cache_matches_drawn_and_skips_cv2(self):
         import tempfile

@@ -15,8 +15,8 @@ Set the game language to English. Select **Steam / STOVE** or **Emulator** at th
 - **Steam / STOVE:** Keep the game window at 16:9 or wider and leave it open. Other windows may cover it.
 - **Emulator:** Open Epic Seven in BlueStacks and enable Android Debug Bridge (ADB) in BlueStacks settings.
   Use a landscape screen. Tested with pictures at 16:9 and with a real draft recorded at 20:9 (2400x1080).
-- **Android phone:** Use the [Android app](../README.md#install). It suggests picks and bans on a floating panel; the *Speed* and
-  *My record* tabs are only on PC.
+- **Android phone:** Use the [Android app](../README.md#install). It suggests picks and bans on a floating panel; the *My record*
+  tab is only on PC.
 
 **Draft tab**
 
@@ -77,9 +77,6 @@ Set the game language to English. Select **Steam / STOVE** or **Emulator** at th
 - **My heroes:** tick the heroes you own; only those are suggested for your turns. The funnel button beside the search box
   filters the list by element, class and grade (base stars), here and in the window that opens when you click a card. While you search or filter, the tick buttons change
   only the heroes shown. After a finished draft the heroes you picked are ticked for you, unless the list is still empty.
-- **Speed:** type your speed and up to five enemy speeds to see your chance of moving first and the speed that always moves first.
-  Each battle adds a random push of up to 5% combat readiness; skills, artifacts and exclusive equipment that add it at the start
-  are not counted. On the right, compare which of two heroes starts ahead in real matches of the last 30 days.
 - **My record:** enter your player name, account number or official match history address to see your win rate per hero and the
   heroes you struggle against. The tool adds new matches each time you open the tab (the official page keeps only 100).
   New matches can take a few days to appear there.
@@ -138,7 +135,7 @@ usually one third to one half too high.
 | `doubts.py` | Remember which pictures show an unsure reading |
 | `app.py`, `widgets.py`, `i18n.py` | Window, board, lists, data update; interface text in English and Vietnamese |
 | `stove.py`, `train.py`, `advisor.py` | Collect matches; learn from them and write `data/model.npz`, `data/gear.json` and `data/speed.json` (`train.py --evaluate` repeats the test above); compute suggestions |
-| `speed.py`, `art.py`, `record.py` | Speed tab; names and pictures; your own record |
+| `speed.py`, `art.py`, `record.py` | Match speed-order table (*Before the battle*); names and pictures; your own record |
 | `watch.py`, `verify.py` | Run in the console; compare recorded drafts with the official history |
 | `phone_export.py` | Write the model, label pictures and test cases as files for the Android app |
 | `iphone_check.py` | Read a folder of iPhone pictures and show what the draft reader sees (in development) |

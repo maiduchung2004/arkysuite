@@ -229,9 +229,11 @@ class App:
             self.card_values[key] = ttk.Label(card)
             show_value(self.card_values[key], NO_DATA)
             self.card_values[key].pack(anchor='w')
+        self.progress = ttk.Progressbar(right, mode='determinate', maximum=1.0, style='Run.Horizontal.TProgressbar')
+        self.progress.pack(fill='x', pady=(px(CARD_GAP), 0))
         self.progress_label = ttk.Label(right, style='Muted.TLabel', wraplength=300, justify='left')
         right.bind('<Configure>', lambda e: self.progress_label.config(wraplength=max(200, e.width - px(INSET))))
-        self.progress_label.pack(anchor='w', padx=(px(INSET), 0), pady=(px(CARD_GAP), 0))
+        self.progress_label.pack(anchor='w', padx=(px(INSET), 0))
 
         self.tabs = ttk.Notebook(right)
         self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
@@ -464,6 +466,8 @@ class App:
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
+        s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
+                    thickness=6)
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
@@ -860,8 +864,10 @@ class App:
             self.tr_expand_tip.text = t('tip_expand')
         if self.rec is not None and self.state in ('recording', 'stopping'):
             self.progress_label.configure(text=t('reason_rec') if self.state == 'recording' else '')
+            self.progress.configure(value=0.0)
             return
         if not bot:
+            self.progress.configure(value=0.0)
             return
         running = self.state in ('running', 'stopping')
         if running:
@@ -872,9 +878,11 @@ class App:
         show_value(self.card_values['time'], duration(self.elapsed))
         if running:
             self.progress_label.config(text=t('exiting') if bot.exiting else t('exploring', steps=bot.steps))
+            self.progress.configure(value=1.0 if bot.exiting else 0.0)
         else:
             marker = t('image', path='').rstrip()
             self.progress_label.config(text=(bot.result or '').split(marker)[0])
+            self.progress.configure(value=1.0 if self.state == 'done' else 0.0)
         if self.tracker:
             self.tr_status.config(text=status, style=f'{STATUS[shown]}.Pill.TLabel')
             self.tr_battles.config(text=f'{t("card_battles")} {bot.battles:,}')

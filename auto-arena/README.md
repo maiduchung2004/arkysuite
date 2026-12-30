@@ -3,7 +3,7 @@
 Auto Arena supports **NPC** (NPC Challenge) and **Players** (Opponents) modes on the Steam / STOVE client and BlueStacks 5. Choose a mode in Auto Arena, open the matching tab in Epic Seven, set the limits, then press **Start**.
 
 - **NPC:** runs the NPC Challenge tab (always fights slot 3) and enables Auto on battle entry.
-- **Players:** picks randomly from your selected eligible opponent slots (numbered 1 to 3, top to bottom), skips lost opponents, resets after a win, and uses Refresh only when it is verified Free.
+- **Players:** picks randomly from your selected eligible opponent slots (numbered 1 to 3, top to bottom), skips lost opponents, resets after a win, supports an optional opponent hero filter (Pick or Avoid up to 4 heroes with match count and Keep win streak), and uses free Refresh or optional Gold / cooldown refresh.
 
 Leave a battle or time limit blank for no limit. **Stop after losing (battles)** counts consecutive losses in Players mode only. Leave it blank to disable it.
 

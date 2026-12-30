@@ -4,9 +4,9 @@
 
 <img src="docs/logo.png" width="96" align="right" alt="Arkysuite logo">
 
-Six free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
+Seven free, open-source *Epic Seven* (Epic 7, E7) tools for Windows in one window: **Secret Shop auto refresh**,
 **auto repeat battle**, an **RTA (World Arena) draft helper**, a **gear score checker**, **Artena's Idle Forge**
-for the event of the same name, and **Auto Labyrinth**. The **Android app** offers every tool except Gear Check; the **iPhone app** offers Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth. The tools are available in English and **Vietnamese**.
+for the event of the same name, **Auto Arena**, and **Auto Labyrinth**. The **Android app** offers every tool except Gear Check and Auto Arena; the **iPhone app** offers Secret Shop, Auto Repeat Battle, Artena's Idle Forge and Auto Labyrinth. The tools are available in English and **Vietnamese**.
 
 **Website:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -21,7 +21,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, roll quality, role fit, Speed check, Mod Gem preview, score after reforge and the chance that enhancing it further reaches your target score. Can also read items from Steam / STOVE and BlueStacks 5 (Inventory, Bulk Enhancement and Enhance Equipment) | No |
 | [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Needs the Auto Forging upgrade | Yes |
-| [Auto Arena](auto-arena/README.md) | Runs NPC and Players modes (3 opponent slots, skips lost opponents, free-only Refresh) with optional Quick Battle on Steam / STOVE and BlueStacks 5 | Yes |
+| [Auto Arena](auto-arena/README.md) | Runs NPC and Players modes (3 opponent slots, skips lost opponents, opponent hero filter, optional Gold / cooldown refresh) with optional Quick Battle on Steam / STOVE and BlueStacks 5 | Yes |
 | [Auto Labyrinth](auto-labyrinth/README.md) (work in progress) | Plays Tirel Castle in Chaos, Area 1 on a fixed route: starts on the Area 1 screen (with **Select Team**) or the team screen (with **Start**), turns Auto on, takes each junction, talks to Aither, fights the battles and leaves through the Clear Portal. After a lost battle it presses Retry only when it shows Free, then leaves | Yes |
 
 ## Supported platforms
@@ -33,6 +33,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 | Draft Helper | ✓ | ✓ | ✓ | — |
 | Gear Check | ✓¹ | ✓¹ | — | — |
 | Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
+| Auto Arena | ✓ | ✓ | — | — |
 | Auto Labyrinth (work in progress) | ✓ | ✓ | ✓ | ✓ |
 
 - **Steam / STOVE:** the game in English and in windowed mode.

@@ -1391,64 +1391,6 @@ class Stove(unittest.TestCase):
 
 
 class Speed(unittest.TestCase):
-    R = speed.RANDOM_CR
-
-    def test_start_bars(self):
-        bars = speed.start_bars([300, 150], np.random.default_rng(1))
-        self.assertTrue(100 <= bars[0] <= 100 + self.R and 50 <= bars[1] <= 50 + self.R, bars)
-        self.assertRaises(ValueError, speed.start_bars, [0, 100], np.random.default_rng(1))
-
-    def test_first_chance(self):
-        self.assertEqual(speed.first_chance(250, [250]), 0.5)
-        self.assertAlmostEqual(speed.first_chance(250, [250, 250, 250]), 0.25, places=12)
-        self.assertEqual((speed.first_chance(400, [250, 300]), speed.first_chance(200, [300, 100])), (1.0, 0.0))
-        for mine in (270, 276, 280, 282, 285, 290, 296):
-            top = max(mine, 282)
-            d = 100 * (mine - 282) / top
-            exact = 1 - (self.R - d) ** 2 / (2 * self.R ** 2) if d >= 0 else max(0, self.R + d) ** 2 / (2 * self.R ** 2)
-            self.assertAlmostEqual(speed.first_chance(mine, [282]), exact, places=12, msg=mine)
-        rng = np.random.default_rng(3)
-        for mine, others in ((300, [295, 296, 290, 299, 300]), (277, [282, 270]), (290, [282, 300, 287])):
-            bars = speed._bars([mine, *others], rng, 1_000_000)
-            rolled = float((bars[:, 0] > bars[:, 1:].max(1)).mean())
-            self.assertAlmostEqual(speed.first_chance(mine, others), rolled, delta=0.002, msg=(mine, others))
-
-    def test_only_a_sure_result_shows_0_or_100(self):
-        def check(mine, others):
-            text, top = app.percent(speed.first_chance(mine, others)), max(mine, *others)
-            if text == '100%':
-                self.assertGreaterEqual(mine, speed.sure_first(others), (mine, others))
-            elif text == '0%':
-                self.assertTrue(any(100 * (o - mine) / top >= self.R for o in others), (mine, others))
-        for mine in range(100, 451):
-            for enemy in range(100, 401):
-                check(mine, [enemy])
-        rng = np.random.default_rng(7)
-        for _ in range(20_000):
-            mine = int(rng.integers(100, 400))
-            check(mine, [int(s) for s in rng.integers(int(mine * 0.9), int(mine * 1.1) + 1, rng.integers(1, 6))])
-        self.assertEqual([app.percent(speed.first_chance(*x)) for x in ((241, [229]), (134, [141]), (317, [332]), (9500, [9999]))],
-                         ['>99%', '<1%', '<1%', '<1%'])
-        self.assertGreater(speed.first_chance(9500, [9999] * 5), 0)
-
-    def test_exact_shortcuts_agree_with_rolling(self):
-        rng = np.random.default_rng(5)
-        for mine, others, sure in ((297, [282, 250], True), (250, [282, 270], False)):
-            bars = speed._bars([mine, *others], rng, 50_000)
-            ahead = bars[:, 0] > bars[:, 1:].max(1)
-            self.assertTrue(ahead.all() if sure else not ahead.any())
-            self.assertEqual(speed.first_chance(mine, others), 1.0 if sure else 0.0)
-
-    def test_sure_first(self):
-        s = speed.sure_first([282, 250])
-        self.assertEqual(s, 297)
-        self.assertEqual(speed.first_chance(s, [282, 250]), 1.0)
-        self.assertLess(speed.first_chance(s - 2, [282, 250]), 1.0)
-        for o in range(100, 400):
-            s = speed.sure_first([o])
-            self.assertLessEqual(100 * o / s + self.R, 100 + 1e-9)
-            self.assertGreater(100 * o / (s - 1) + self.R, 100)
-
     def test_percent(self):
         self.assertEqual([app.percent(p) for p in (0, 0.001, 0.005, 0.734, 0.996, 1)], ['0%', '<1%', '<1%', '73%', '>99%', '100%'])
 
@@ -1593,7 +1535,8 @@ class Interface(unittest.TestCase):
         a.picker._done('ban')
         self.assertEqual(a.board_draft.banned['opp'], 4)
         a.choose_first('opp')
-        self.assertEqual((a.board_draft.first_pick, a.first_btn['text']), ('opp', 'Opponent picks first'))
+        self.assertEqual((a.board_draft.first_pick, a.first_var.get(), a.first_buttons['opp']['text']),
+                         ('opp', 'opp', 'Opponent picks first'))
         a.clear_board()
         self.assertEqual(a.advice_title['text'], 'Pre-ban suggestions')
         a.close()
@@ -2602,7 +2545,7 @@ class Interface(unittest.TestCase):
                     a.set_language(lang)
                     folder = self.unsure(count)
                     self.idle(a, 1000)
-                    a.tabs.select(a.tab_speed)
+                    a.tabs.select(a.tab_heroes)
                     a.root.update()
                     place = lambda: [(w.winfo_x(), w.winfo_y(), w.winfo_width()) for w in (a.advice_card, a.advice, a.draft_left, a.board)]
                     a.tabs.select(a.tab_draft)
@@ -2909,7 +2852,8 @@ class Interface(unittest.TestCase):
             a.account_box.insert(0, 'Someone')
             a.load_record()
             self.wait(a, lambda: not a.record_busy)
-            self.assertIn('1 of 1' if b['iswin'] == 1 else '0 of 1', a.record_stats['all']['text'])
+            self.assertEqual(a.record_stats['all']['text'], '100%' if b['iswin'] == 1 else '0%')
+            self.assertEqual(a.record_sub['all']['text'], '1 of 1' if b['iswin'] == 1 else '0 of 1')
             self.assertEqual(len(a.my_table.canvas.areas), 5)
             a.close()
             a = self.open(start=False)
@@ -2929,8 +2873,9 @@ class Interface(unittest.TestCase):
         a.lang_box.event_generate('<<ComboboxSelected>>')
         a.root.update()
         self.assertEqual((a.cfg['language'], a.advice_title['text'], a.tabs.tab(a.tab_data, 'text')), ('vi', 'Gợi ý pre-ban', 'Dữ liệu'))
-        self.assertEqual((a.first_btn['text'], a.players_box.get(), a.data_more.label['text']),
-                         ('Bạn pick trước', '1,000 người chơi, khoảng 40 phút', 'Nâng cao'))
+        self.assertEqual((a.first_buttons['me']['text'], a.first_buttons['opp']['text'], a.first_buttons['auto']['text'],
+                          a.players_box.get(), a.data_more.label['text']),
+                         ('Bạn pick trước', 'Đối thủ pick trước', 'Tự động', '1,000 người chơi, khoảng 40 phút', 'Nâng cao'))
         a.correct(('preban', 'me', 0), self.hero(a, 'Lisette'))
         a.correct(('preban', 'opp', 0), self.hero(a, 'Notos'))
         self.assertEqual(a.advice_title['text'], 'Tới lượt bạn · Pick #1')
@@ -3225,119 +3170,34 @@ class Interface(unittest.TestCase):
             a.close()
         self.assertEqual(self.errors, [])
 
-    def test_speed_tab(self):
-        db, table = self.path('matches.db'), self.path('speed.json')
-        a = self.open(start=False, speed_file=table)
-        self.assertEqual([a.tabs.tab(tab, 'text') for tab in a.tabs.tabs()], ['Draft', 'My heroes', 'Speed', 'My record', 'Data'])
-        a.tabs.select(a.tab_speed)
-        a.root.update()
-        look = lambda: (a.speed_result['text'], a.speed_sure['text'])
-        note = next(widget for widget, key, _ in a._texts if key == 'speed_note')
-        self.assertEqual(note['text'], 'Battles start with a small random push (up to 5%), so with close speeds either one may move first. '
-                                       'Skills, artifacts or exclusive equipment that add combat readiness at the start are not counted.')
-        self.assertEqual(look(), ('Type your speed and at least one enemy speed.', ''))
-        for text in ('3x0', '3²', '①'):
-            a.speed_boxes[0].insert(0, text)
-            self.assertEqual(a.speed_boxes[0].get(), '')
-        a.speed_boxes[0].insert(0, '300')
-        self.assertEqual(look(), ('Type your speed and at least one enemy speed.', ''))
-        a.speed_boxes[2].insert(0, '282')
-        self.assertEqual(look(), ('You move first: 100%', 'Speed for a sure first turn: 297'))
-        a.speed_boxes[0].delete(0, 'end')
-        a.speed_boxes[0].insert(0, '282')
-        self.assertEqual(look(), ('You move first: 50%', 'Speed for a sure first turn: 297'))
-        a.speed_boxes[3].insert(0, '400')
-        self.assertEqual(look(), ('You move first: 0%', 'Speed for a sure first turn: 422'))
-        a.speed_boxes[3].delete(0, 'end')
-        for box, value in ((0, '241'), (2, '229')):
-            a.speed_boxes[box].delete(0, 'end')
-            a.speed_boxes[box].insert(0, value)
-        self.assertEqual(look(), ('You move first: >99%', 'Speed for a sure first turn: 242'))
-        for box in (0, 2):
-            a.speed_boxes[box].delete(0, 'end')
-            a.speed_boxes[box].insert(0, '282')
-        self.assertEqual(a.h2h_head['text'], 'Choose two heroes to see which one usually starts with more combat readiness.')
-        for side, name in (('a', 'Arbiter Vildred'), ('b', 'Lone Crescent Bellona')):
-            a.choose_h2h(side)
-            self.assertEqual(a.picker.title(), 'Choose a hero')
-            a.picker.grid_.query.set(name.lower())
-            a.picker.grid_.on_click(a.picker.grid_.shown[0])
-            self.assertEqual(a.h2h_btns[side]['text'], name)
-        self.wait(a, lambda: not a.h2h['busy'])
-        self.assertEqual(a.h2h_head['text'], 'No match data yet. Press Update data.')
-        x, y = self.hero(a, 'Arbiter Vildred'), self.hero(a, 'Lone Crescent Bellona')
-        row = lambda day, bar_x, bar_y: (day, f'{x} c2001 c2002 c2003 c2004', f'c3001 {y} c3002 c3003 c3004', [bar_x] * 5, [bar_y] * 5)
-        speed_db(db, [row('2026-11-20', 100, 95)] * 10)
-        speed.save_table(db, table)
-        a.start_h2h()
-        self.assertEqual(a.h2h_head['text'], 'Looking through the matches...')
-        self.wait(a, lambda: not a.h2h['busy'])
-        self.assertEqual(a.h2h_head['text'], 'Not enough matches with both heroes (fewer than 30)')
-        speed_db(db, [row('2026-11-21', 90, 100)] * 30 + [row('2026-11-21', 90, 90)] * 10)
-        speed.save_table(db, table)
-        a.start_h2h()
-        self.wait(a, lambda: not a.h2h['busy'])
-        texts = lambda: (a.h2h_head['text'], a.h2h_line['text'], a.h2h_source['text'])
-        self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 60% of 50 matches, Arbiter Vildred in 20%',
-                                   'In 20% both start with equal combat readiness, so they may move in either order\n'
-                                   'Lone Crescent Bellona usually starts with about 11% more combat readiness than Arbiter Vildred',
-                                   'From 50 World Arena matches with gear data, 20 Nov 2026 to 21 Nov 2026'))
-        self.assertEqual(a.h2h_head['style'], 'Strong.TLabel')
-        self.assertEqual({str(box['justify']) for box in a.speed_boxes}, {'right'})
-        a.h2h_loaded(x, y, {'n': 277, 'a_ahead': 111, 'b_ahead': 120, 'ties': 46, 'ratio': 1.03}, 35382, ['2026-11-01', '2026-11-29'],
-                     None)
-        self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 43% of 277 matches, Arbiter Vildred in 40%',
-                                   'In 17% both start with equal combat readiness, so they may move in either order\n'
-                                   'Lone Crescent Bellona usually starts with about 3% more combat readiness than Arbiter Vildred',
-                                   'From 35,382 World Arena matches with gear data, 1 Nov 2026 to 29 Nov 2026'))
-        a.h2h_loaded(x, y, {'n': 1200, 'a_ahead': 600, 'b_ahead': 600, 'ties': 0, 'ratio': 1.001}, 1200, [], None)
-        self.assertEqual(texts(), ('Lone Crescent Bellona starts ahead of Arbiter Vildred in 50% of 1,200 matches, Arbiter Vildred in 50%',
-                                   'Lone Crescent Bellona usually starts with about the same combat readiness as Arbiter Vildred',
-                                   'From 1,200 World Arena matches with gear data'))
-        a.h2h_loaded(x, y, {'n': 300, 'a_ahead': 30, 'b_ahead': 270, 'ties': 0, 'ratio': 2.07}, 300, [], None)
-        self.assertEqual(a.h2h_line['text'],
-                         'Lone Crescent Bellona usually starts with about 2.1 times as much combat readiness as Arbiter Vildred')
-        a.h2h_loaded(x, y, {'n': 300, 'a_ahead': 270, 'b_ahead': 30, 'ties': 0, 'ratio': 1 / 2.07}, 300, [], None)
-        self.assertEqual(a.h2h_line['text'], 'Lone Crescent Bellona usually starts with about 52% less combat readiness than Arbiter Vildred')
-        with open(table, 'w') as f:
-            f.write('{"matches": 5')
-        with mock.patch.object(app, 'LOGS', self.path('logs')):
-            a.start_h2h()
-            self.wait(a, lambda: not a.h2h['busy'])
-        self.assertEqual(texts(), ('The match data could not be read. Details: logs/app_error.log', '', ''))
-        self.assertTrue(os.path.exists(self.path('logs', 'app_error.log')))
-        speed.save_table(db, table)
-        a.start_h2h()
-        self.wait(a, lambda: not a.h2h['busy'])
-        a.set_language('vi')
-        self.assertEqual(a.tabs.tab(a.tab_speed, 'text'), 'Tốc độ')
-        self.assertEqual(look(), ('Bạn đi trước: 50%', 'Tốc độ để chắc chắn đi trước: 297'))
-        self.assertEqual(note['text'], 'Lúc vào trận, thanh lượt được cộng thêm một chút ngẫu nhiên (tới 5%), nên tốc độ sát nhau thì ai '
-                                       'cũng có thể đi trước. Không tính kỹ năng, artifact hay trang bị độc quyền cộng thanh lượt lúc vào trận.')
-        self.assertEqual(texts(), ('Lone Crescent Bellona vào trận với thanh lượt cao hơn Arbiter Vildred ở 60% trong số 50 trận, '
-                                   'Arbiter Vildred cao hơn ở 20%',
-                                   'Ở 20% số trận đó, hai tướng vào trận với thanh lượt bằng nhau, nên tướng nào cũng có thể đi trước tướng kia\n'
-                                   'Lone Crescent Bellona thường vào trận với thanh lượt cao hơn Arbiter Vildred khoảng 11%',
-                                   'Từ 50 trận World Arena có dữ liệu trang bị, trong khoảng 20/11/2026 tới 21/11/2026'))
-        a.toggle_theme()
-        a.toggle_compact()
-        self.assertEqual(a.tabs.select(), str(a.tab_draft))
-        a.toggle_compact()
-        a.close()
-        self.assertEqual(self.errors, [])
-
-    def test_tie_line_fits_one_line(self):
-        """h2h_ties must stay on one line at 100-175% with at least 5% spare width (464/470 px is too tight);
-        if longer, ttk wraps a short leftover right above the next line."""
-        a = self.open(start=False)
-        font = tkfont.Font(root=a.root, font=a.style.lookup('Card.TLabel', 'font'))
-        wrap = a.root.winfo_pixels(a.h2h_line['wraplength']) / a.skin.scale
-        for scale in (1, 1.25, 1.5, 1.75):
-            sized = tkfont.Font(root=a.root, family=font.actual('family'), size=-round(font.actual('size') * 96 / 72 * scale))
-            for pct in ('100%', '>99%'):
-                width = sized.measure(i18n.STRINGS['h2h_ties']['en'].format(pct=pct))
-                self.assertLessEqual(width, 0.95 * round(wrap * scale), (scale, pct))
-        a.close()
+    def test_record_and_data_tab_layout(self):
+        self.assertEqual(app.TABS, ('draft', 'heroes', 'record', 'data'))
+        for scaling in (96 / 72, 144 / 72):
+            a = self.open(start=False, scaling=scaling)
+            px = a.skin.px
+            for lang, titles in (('en', ['Draft', 'My heroes', 'My record', 'Data']),
+                                 ('vi', ['Draft', 'Tướng của tôi', 'Thành tích', 'Dữ liệu'])):
+                a.set_language(lang)
+                self.assertEqual([a.tabs.tab(tab, 'text') for tab in a.tabs.tabs()], titles)
+                a.tabs.select(a.tab_record)
+                a.root.update_idletasks()
+                self.assertLessEqual(a.tab_record.winfo_reqheight(), a.tabs.winfo_height(), (scaling, lang, 'record_h'))
+                self.assertLessEqual(a.tab_record.winfo_reqwidth(), px(app.TOOL_SIZE[0]), (scaling, lang, 'record_w'))
+                a.tabs.select(a.tab_data)
+                a.root.update_idletasks()
+                self.assertTrue(a.log_card.winfo_ismapped())
+                self.assertTrue(a.log_box.winfo_ismapped())
+                self.assertEqual(a.update_label['text'], i18n.t('update_idle_hint'))
+                self.assertNotEqual(a.data_stats['matches']['text'], app.NO_DATA)
+                self.assertLessEqual(a.tab_data.winfo_reqheight(), a.tabs.winfo_height(), (scaling, lang, 'data_h'))
+                self.assertLessEqual(a.tab_data.winfo_reqwidth(), px(app.TOOL_SIZE[0]), (scaling, lang, 'data_w'))
+            a.my_table.render('Your heroes', [(list(a.names)[0], [('1', 'fg'), ('0%', 'muted'), ('100%', 'ok')])], a.palette())
+            self.assertEqual(int(a.my_table.canvas['scrollregion'].split()[3]), px(26 + 38))
+            a.adviser = None
+            a.show_data()
+            self.assertEqual({k: v['text'] for k, v in a.data_stats.items()},
+                             {k: app.NO_DATA for k in ('matches', 'period', 'updated')})
+            a.close()
         self.assertEqual(self.errors, [])
 
     def test_missing_preban_highlight_and_art_check(self):
@@ -3904,29 +3764,23 @@ class Interface(unittest.TestCase):
         self.assertEqual(self.errors, [])
 
     def test_who_picks_first_menu(self):
-        shown = []
-
-        def open_menu(a):
-            a.first_btn.invoke()
-            menu = shown.pop()
-            return menu, [menu.entrycget(n, 'label') for n in range(menu.index('end') + 1)]
-        with mock.patch.object(support, 'show_menu', lambda menu, button: shown.append(menu)):
-            a = self.open(start=False)
-            sides = ['You pick first', 'Opponent picks first']
-            self.assertEqual(open_menu(a)[1], sides)
-            d = self.play(a, 5, 'my_turn')
-            menu, labels = open_menu(a)
-            self.assertEqual((labels, a.first_var.get()), (['Automatic (read from the game)', *sides], 'opp'))
-            menu.invoke(1)
-            self.assertEqual((d.first_pick, d.fixed['first_pick']), ('me', 'me'))
-            open_menu(a)[0].invoke(0)
-            self.assertNotIn('first_pick', d.fixed)
-            open_menu(a)
-            self.assertEqual(a.first_var.get(), 'auto')
-            self.follow(a, None)
-            self.assertEqual(len(open_menu(a)[1]), 3)
-            a.page_row.winfo_children()[1].invoke()
-            self.assertEqual(open_menu(a)[1], sides)
+        a = self.open(start=False)
+        self.assertEqual(a.first_buttons['auto'].winfo_manager(), '')
+        self.assertEqual(a.first_buttons['me'].winfo_manager(), 'pack')
+        self.assertEqual(a.first_buttons['opp'].winfo_manager(), 'pack')
+        self.assertEqual(a.first_var.get(), 'me')
+        d = self.play(a, 5, 'my_turn')
+        self.assertEqual(a.first_buttons['auto'].winfo_manager(), 'pack')
+        self.assertEqual(a.first_var.get(), 'opp')
+        a.first_buttons['me'].invoke()
+        self.assertEqual((d.first_pick, d.fixed['first_pick'], a.first_var.get()), ('me', 'me', 'me'))
+        a.first_buttons['auto'].invoke()
+        self.assertNotIn('first_pick', d.fixed)
+        self.assertEqual(a.first_var.get(), 'auto')
+        self.follow(a, None)
+        self.assertEqual(a.first_buttons['auto'].winfo_manager(), 'pack')
+        a.page_row.winfo_children()[1].invoke()
+        self.assertEqual(a.first_buttons['auto'].winfo_manager(), '')
         a.close()
         self.assertEqual(self.errors, [])
 
@@ -4087,19 +3941,81 @@ class Interface(unittest.TestCase):
     def test_pairs_card_only_on_two_pick_turns(self):
         for scaling in (96 / 72, 144 / 72):
             a = self.open(start=False, scaling=scaling)
-            px, sizes = a.skin.px, set()
+            px, sizes, draft_heights = a.skin.px, set(), set()
             for picks, stage, pairs in ((0, None, False), (5, 'my_turn', True), (6, 'my_turn', False), (7, 'opp_turn', True),
                                         (9, 'my_turn', False), (10, 'ban', False)):
                 self.play(a, picks, stage)
                 self.assertEqual(bool(a.pairs_card.winfo_manager()), pairs, picks)
-                for lang in ('vi', 'en') if pairs else ():
+                self.assertEqual(bool(a.bottom_card.winfo_manager()), not pairs, picks)
+                for lang in ('vi', 'en'):
                     a.set_language(lang)
-                    self.assertNotIn('…', ' '.join(self.words(a.pairs)), (scaling, lang, picks))
+                    if pairs:
+                        self.assertNotIn('…', ' '.join(self.words(a.pairs)), (scaling, lang, picks))
+                    a.root.update_idletasks()
+                    draft_heights.add(a.draft_card.winfo_height())
+                    self.assertLessEqual(a.tab_draft.winfo_reqheight(), a.tabs.winfo_height(), (scaling, lang, picks))
+                    self.assertLessEqual(a.root.winfo_reqheight(), px(app.TOOL_SIZE[1]), (scaling, lang, picks))
                 sizes.add((a.root.winfo_width(), a.root.winfo_height()))
-                self.assertLessEqual(a.tab_draft.winfo_reqheight(), a.tabs.winfo_height(), (scaling, picks))
-                self.assertLessEqual(a.root.winfo_reqheight(), px(app.TOOL_SIZE[1]), (scaling, picks))
+            self.assertEqual(len(draft_heights), 1, (scaling, draft_heights))
             self.assertEqual(sizes, {tuple(px(n) for n in app.TOOL_SIZE)})
             a.watcher = None
+            a.close()
+        self.assertEqual(self.errors, [])
+
+    def test_prepare_layout_and_match_summary(self):
+        for scaling in (96 / 72, 144 / 72):
+            a = self.open(start=False, scaling=scaling)
+            px = a.skin.px
+            codes = [c for c in a.adviser.codes if c in a.names][:10]
+            d = Draft(0)
+            for s, i, code in zip(['me'] * 5 + ['opp'] * 5, list(range(5)) * 2, codes):
+                d.correct(('pick', s, i), code)
+            d.correct(('banned', 'me'), 0)
+            d.correct(('banned', 'opp'), 0)
+            d.correct('first_pick', 'me')
+            a.board_draft = d
+            a.shown = None
+            a.render()
+            v = copy.deepcopy(a.view)
+            v['kind'] = 'prepare'
+            v['rows'][0]['order'] = [None, None, ('moves_before', 0.94, 40), None]
+            v['rows'][-1]['order'] = [None, None, None, None]
+            for lang in ('en', 'vi'):
+                a.set_language(lang)
+                a.root.update_idletasks()
+                self.assertLess(a.first_row.winfo_reqwidth() + a.clear_btn.winfo_reqwidth(),
+                                px(widgets.BOARD_W) - px(40), (scaling, lang))
+                self.assertEqual(a.bottom_title['text'], i18n.t('card_match_summary'))
+                self.assertEqual(a.bottom_card.winfo_manager(), 'pack')
+                self.assertEqual(a.pairs_card.winfo_manager(), '')
+                a.bottom_info.render(d, v, a.adviser, a.names, a.palette())
+                self.assertLessEqual(a.bottom_info.bbox('all')[3], int(a.bottom_info['height']), (scaling, lang))
+                summary_words = self.words(a.bottom_info)
+                self.assertIn(a.names[codes[0]], summary_words)
+                self.assertIn(a.names[codes[5]], summary_words)
+                v['note'] = ''
+                for compact in (False, True):
+                    a.advice.set_compact(compact)
+                    a.advice.render(v, a.palette(), compact=compact)
+                    words = self.words(a.advice)
+                    self.assertIn(widgets.NO_DATA, words, (scaling, lang, compact))
+                    self.assertIn(i18n.t('sample_none'), words, (scaling, lang, compact))
+                    self.assertLessEqual(a.advice.bbox('all')[3], int(a.advice['height']), (scaling, lang, compact))
+                    if not compact:
+                        mine_h, h, _, _, _, portrait, y_main, _, _, _ = (px(n) for n in widgets.PREPARE_LAYOUTS[False, False])
+                        self.assertEqual((mine_h, h), (px(40), px(108)))
+                        self.assertGreaterEqual(y_main - portrait / 2, px(9), (scaling, lang))
+                v_note = {**v, 'note': i18n.t('note_unknown')}
+                for compact in (False, True):
+                    a.advice.set_compact(compact)
+                    a.advice.render(v_note, a.palette(), compact=compact)
+                    self.assertFalse(self.words(a.advice)[-1].endswith('…'), (scaling, lang, compact))
+                    self.assertLessEqual(a.advice.bbox('all')[3], int(a.advice['height']), (scaling, lang, compact))
+                a.advice.set_compact(False)
+            hero_area = next(area for area in a.bottom_info.areas if area[6] == codes[0])
+            a.bottom_info._press(hero_area)
+            self.assertIsNotNone(a.hero_win)
+            self.assertEqual(a.hero_win.hero, codes[0])
             a.close()
         self.assertEqual(self.errors, [])
 
@@ -4157,13 +4073,13 @@ class Interface(unittest.TestCase):
         self.follow(a, None)
         a.auto_compact_switch.invoke()
         self.assertTrue(saved()['auto_compact'])
-        a.tabs.select(a.tab_speed)
+        a.tabs.select(a.tab_data)
         self.play(a, 2, 'my_turn')
         self.assertEqual((a.compact, a.cfg['compact'], saved()['compact']), (True, False, False))
         self.play(a, 3, 'opp_turn')
         self.assertTrue(a.compact)
         self.follow(a, None)
-        self.assertEqual((a.compact, a.tabs.select()), (False, str(a.tab_speed)))
+        self.assertEqual((a.compact, a.tabs.select()), (False, str(a.tab_data)))
 
         self.play(a, 2, 'my_turn')
         a.toggle_compact()
@@ -4289,9 +4205,8 @@ class Interface(unittest.TestCase):
         writes, real = [], app.save_settings
         with mock.patch.object(app, 'save_settings', lambda cfg, to: (writes.append(1), real(cfg, to))):
             a.hero_grid.query.set('vil')
-            a.speed_boxes[0].insert(0, '250')
             a.account_box.insert(0, 'Someone')
-            a.tabs.select(a.tab_speed)
+            a.tabs.select(a.tab_data)
             a.root.geometry('+60+60')
             a.root.update()
             self.assertEqual(writes, [])

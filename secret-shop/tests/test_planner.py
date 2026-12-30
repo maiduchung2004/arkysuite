@@ -554,20 +554,22 @@ class UiTest(unittest.TestCase):
         self.root.update()
         self.assertEqual(str(tab.lines['warn'].cget('foreground')), '#ffb766')
 
-    def test_cards_padded_from_pane_border(self):
+    def test_cards_flush_with_tab_edges(self):
         tab = self.build()
         self.root.update_idletasks()
         left, right = tab.grid_slaves(row=0, column=0)[0], tab.grid_slaves(row=0, column=1)[0]
         half = planner.PAD // 2
         column = max(left.winfo_reqwidth() + half, right.winfo_reqwidth() + planner.PAD - half)
-        self.assertEqual(tab.winfo_reqwidth(), 2 * column + 2 * planner.PAD)
-        self.assertEqual(tab.winfo_reqheight(), max(left.winfo_reqheight(), right.winfo_reqheight()) + 2 * planner.PAD)
+        self.assertEqual(tab.winfo_reqwidth(), 2 * column)
+        self.assertEqual(tab.winfo_reqheight(), max(left.winfo_reqheight(), right.winfo_reqheight()))
         tab.pack_forget()
         tab.place(x=0, y=0, width=tab.winfo_reqwidth(), height=tab.winfo_reqheight())
         self.root.update_idletasks()
         self.assertEqual(left.winfo_width(), right.winfo_width())
+        self.assertEqual((left.winfo_y(), right.winfo_y()), (0, 0))
+        self.assertEqual((left.winfo_height(), right.winfo_height()), (tab.winfo_height(), tab.winfo_height()))
         self.assertEqual((left.winfo_x(), right.winfo_x() - left.winfo_x() - left.winfo_width(),
-                          tab.winfo_width() - right.winfo_x() - right.winfo_width()), (planner.PAD,) * 3)
+                          tab.winfo_width() - right.winfo_x() - right.winfo_width()), (0, planner.PAD, 0))
 
     def test_pull_count_fits_one_line(self):
         """PULLS_W 64 is too narrow: the text is about 66 px in the app font and wraps."""
@@ -674,6 +676,34 @@ class UiTest(unittest.TestCase):
                 tab.recalculate()
                 self.root.update_idletasks()
                 self.assertLessEqual(tab.winfo_reqwidth(), share, (lang, values, tab.big.cget('text')))
+            tab.destroy()
+
+    def test_clear_button_and_skinned_layout(self):
+        skin = style_like_app(self.root)
+        style = ttk.Style(self.root)
+        c = style.lookup('Card.TFrame', 'background')
+        style.configure('TileValue.TLabel', background=c, foreground=style.lookup('CardValue.TLabel', 'foreground'))
+        style.configure('Tile.TLabel', background=c, foreground=style.lookup('CardValue.TLabel', 'foreground'))
+        assets = os.path.join(TOOL, 'assets')
+        share = skin.px(TOOL_SIZE[0] - 2 * 14 - 272 - (2 * 14 + 2) - 2)
+        for lang in ('en', 'vi'):
+            i18n.set_language(lang)
+            tab = planner.PlannerTab(self.root, skin.px, i18n.t, {}, ticked=lambda: NONE_TICKED,
+                                     skin=skin, assets=assets)
+            tab.pack(fill='both', expand=True)
+            self.root.update_idletasks()
+            self.assertTrue(tab.clear_btn.instate(['disabled']))
+            self.assertFalse(tab.sky_bar.winfo_manager())
+            tab.preset_buttons['preset_limited'].invoke()
+            self.root.update_idletasks()
+            self.assertFalse(tab.clear_btn.instate(['disabled']))
+            self.assertTrue(tab.sky_bar.winfo_manager())
+            self.assertGreater(tab.lines['rates'].winfo_rooty(), tab.lines['gold'].winfo_rooty())
+            self.assertLessEqual(tab.winfo_reqwidth(), share, lang)
+            tab.clear_btn.invoke()
+            self.root.update_idletasks()
+            self.assertTrue(tab.clear_btn.instate(['disabled']))
+            self.assertEqual([v.get() for v in tab.vars.values()], [''] * len(tab.vars))
             tab.destroy()
 
 

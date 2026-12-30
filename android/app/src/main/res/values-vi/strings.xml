@@ -203,7 +203,7 @@
     <string name="usage_stats_details">• Chỉ gửi: mã cài đặt ngẫu nhiên, ngày dùng, tên tool, nền tảng và phiên bản.\n• Không gửi: tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Bạn có thể tắt bất cứ lúc nào.</string>
     <string name="menu_send_errors">Gửi lỗi tự động</string>
     <string name="send_errors_desc">Giúp tác giả biết lỗi nào nhiều người gặp để sửa trước.</string>
-    <string name="send_errors_details">• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.\n• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Ví dụ: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.10.3\n• Bạn có thể tắt bất cứ lúc nào.</string>
+    <string name="send_errors_details">• Chỉ gửi khi tool gặp lỗi chương trình: loại lỗi, vị trí trong mã, tên tool, nền tảng và phiên bản.\n• Không gửi: nội dung lỗi, mã cài đặt, tài khoản, tên thiết bị, ảnh chụp, log hay thao tác game.\n• Ví dụ: IllegalStateException · fx:b:2 · Secret Shop · Android · 1.11.0\n• Bạn có thể tắt bất cứ lúc nào.</string>
     <string name="btn_turn_on">Bật</string>
     <string name="menu_download_page">Mở trang tải về</string>
     <string name="menu_language">Ngôn ngữ</string>
@@ -319,6 +319,7 @@
     <string name="desc_plays_the_event">Tự chơi sự kiện</string>
     <string name="cd_tool_running">đang chạy</string>
     <string name="msg_tool_busy">Đang chạy: hãy dừng trước khi đổi tool.</string>
+    <string name="msg_tool_wip">Bản này chưa có tool này.</string>
     <string name="msg_close_panel_first">Hãy đóng bảng nổi trước rồi chọn Draft Helper.</string>
     <string name="onb_missing">Còn bước bắt buộc chưa xong: bấm Hoàn tất để quay lại bước đầu tiên còn thiếu.</string>
     <string name="btn_settings_short">Cài đặt</string>
@@ -463,6 +464,7 @@
     <string name="panel_title_battle">Arkysuite · Auto Repeat Battle</string>
     <string name="tab_battle">Trận đấu</string>
     <string name="group_battle">Chiến đấu</string>
+    <string name="group_gear">Trang bị</string>
     <string name="desc_repeat_battle">Lặp bàn, Cốt truyện</string>
     <string name="battle_locked_hint">Bắt đầu sẽ mở khi đã chấp nhận cảnh báo rủi ro trong Arkysuite.</string>
     <string name="battle_hint">Vào màn chuẩn bị ải hoặc xếp đội, bấm Bắt đầu trên bảng nổi.</string>

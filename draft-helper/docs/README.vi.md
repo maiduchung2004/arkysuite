@@ -15,8 +15,8 @@ Tool chỉ chụp ảnh cửa sổ: không bấm gì, không đọc bộ nhớ h
 - **Steam / STOVE:** Giữ cửa sổ game ở tỉ lệ 16:9 trở lên và tránh thu nhỏ. Cửa sổ khác có thể che game.
 - **Giả lập:** Mở Epic Seven trong BlueStacks và bật Android Debug Bridge (ADB) trong cài đặt BlueStacks.
   Dùng màn hình ngang. Đã thử bằng ảnh 16:9 và ảnh quay một trận thật ở 20:9 (2400x1080).
-- **Điện thoại Android:** Dùng [ứng dụng Android](../../docs/README.vi.md#cài-đặt). Tool gợi ý pick và ban trên bảng nổi; tab *Tốc độ* và
-  *Thành tích* chỉ có trên PC.
+- **Điện thoại Android:** Dùng [ứng dụng Android](../../docs/README.vi.md#cài-đặt). Tool gợi ý pick và ban trên bảng nổi; tab *Thành tích*
+  chỉ có trên PC.
 
 **Tab Draft**
 
@@ -77,9 +77,6 @@ tướng khắc chế.
 - **Tướng của tôi:** tích những tướng bạn có; tool chỉ gợi ý các tướng đó cho lượt của bạn. Nút hình phễu cạnh ô tìm lọc danh sách theo Element, Class,
   Grade (sao ban đầu) ở tab này và ở cửa sổ mở ra khi bấm vào một thẻ. Khi đang tìm hoặc lọc, các nút tích chỉ đổi những tướng đang hiện. Draft xong,
   các tướng bạn đã pick được tự tích, trừ khi danh sách còn trống.
-- **Tốc độ:** nhập tốc độ của bạn và tối đa năm tốc độ đối thủ để xem khả năng bạn đi trước và tốc độ để chắc chắn đi trước. Lúc vào
-  trận, thanh lượt được cộng thêm ngẫu nhiên tới 5%; không tính kỹ năng, artifact hay trang bị độc quyền cộng thanh lượt lúc vào
-  trận. Bên phải, so xem tướng nào trong hai tướng vào trận với thanh lượt cao hơn trong các trận thật 30 ngày gần nhất.
 - **Thành tích:** nhập tên người chơi, mã số tài khoản hoặc địa chỉ trang lịch sử đấu chính thức để xem tỉ lệ thắng theo từng tướng
   và những tướng bạn khó thắng. Tool thêm trận mới mỗi lần bạn mở tab (trang chính thức chỉ giữ 100 trận).
   Trận mới có thể vài ngày sau mới có ở trang đó.
@@ -137,7 +134,7 @@ thường cao hơn thực tế từ một phần ba tới một nửa.
 | `doubts.py` | Ghi nhớ ảnh nào có chỗ đọc chưa chắc |
 | `app.py`, `widgets.py`, `i18n.py` | Cửa sổ, bàn draft, danh sách, cập nhật dữ liệu; chữ giao diện tiếng Anh và tiếng Việt |
 | `stove.py`, `train.py`, `advisor.py` | Thu thập trận; học từ đó và ghi `data/model.npz`, `data/gear.json`, `data/speed.json` (`train.py --evaluate` chạy lại phép thử ở trên); tính gợi ý |
-| `speed.py`, `art.py`, `record.py` | Tab Tốc độ; tên và ảnh; thành tích của bạn |
+| `speed.py`, `art.py`, `record.py` | Bảng thứ tự tốc độ (*Chuẩn bị vào trận*); tên và ảnh; thành tích của bạn |
 | `watch.py`, `verify.py` | Chạy trong console; đối chiếu các lượt draft đã ghi với lịch sử chính thức |
 | `phone_export.py` | Ghi mô hình, ảnh nhãn và dữ liệu test thành file cho app Android |
 | `iphone_check.py` | Đọc một thư mục ảnh iPhone và cho biết bộ đọc draft thấy gì (đang làm) |

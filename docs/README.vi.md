@@ -4,9 +4,9 @@
 
 <img src="logo.png" width="96" align="right" alt="Logo Arkysuite">
 
-Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
+Bảy tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows trong một cửa sổ: **tự refresh Secret Shop**,
 **tự đánh lặp một bàn / chạy cốt truyện (auto repeat battle)**, **trợ lý draft RTA (World Arena)**, **chấm điểm trang bị**,
-**Artena's Idle Forge** tự chơi sự kiện cùng tên và **Auto Labyrinth**. **Ứng dụng Android** có mọi tool trừ Gear Check; **ứng dụng iPhone** có Secret Shop, Auto Repeat Battle, Artena's Idle Forge và Auto Labyrinth. Các tool có giao diện **tiếng Việt** và tiếng Anh.
+**Artena's Idle Forge** tự chơi sự kiện cùng tên, **Auto Arena** và **Auto Labyrinth**. **Ứng dụng Android** có mọi tool trừ Gear Check và Auto Arena; **ứng dụng iPhone** có Secret Shop, Auto Repeat Battle, Artena's Idle Forge và Auto Labyrinth. Các tool có giao diện **tiếng Việt** và tiếng Anh.
 
 **Trang web:** <https://maiduchung2004.github.io/arkysuite/>
 
@@ -22,7 +22,7 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena, gợi ý pre-ban, pick, ban cuối và cho biết ai đi trước | Không |
 | [Gear Check](../gear-check/docs/README.vi.md) | Hiện điểm trang bị (Equipment Score), chất lượng roll, vai trò hợp, săn Speed, xem thử Đá đổi, điểm sau khi reforge và khả năng đạt điểm mục tiêu nếu cường hoá tiếp. Có thể đọc trang bị từ Steam / STOVE và BlueStacks 5 (Túi đồ, Bulk Enhancement và Enhance Equipment) | Không |
 | [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự chơi sự kiện cùng tên khi game vẫn mở: bán hết khi kho đầy (hoặc khi kho có đủ số món bạn đặt), mua nâng cấp, bấm FEVER khi đủ 100%, bấm Challenge khi đủ 4 điều kiện và đã mua hết nâng cấp, nhận thưởng Mission, Request. Cần có nâng cấp Auto Forging | Có |
-| [Auto Arena](../auto-arena/docs/README.vi.md) | Tự chạy chế độ NPC và Người chơi (3 ô, bỏ qua người đã thua, chỉ Refresh miễn phí), có tuỳ chọn đánh nhanh trên Steam / STOVE và BlueStacks 5 | Có |
+| [Auto Arena](../auto-arena/docs/README.vi.md) | Tự chạy chế độ NPC và Người chơi (3 ô, bỏ qua người đã thua, lọc tướng đối thủ, tuỳ chọn Refresh Gold / thời gian hồi), có tuỳ chọn đánh nhanh trên Steam / STOVE và BlueStacks 5 | Có |
 | [Auto Labyrinth](../auto-labyrinth/docs/README.vi.md) (đang phát triển) | Tự chơi Tirel Castle in Chaos, Khu 1 theo một tuyến cố định: bắt đầu từ màn Khu 1 (nút **Select Team**) hoặc màn xếp đội (nút **Start**), bật Auto, đi qua từng ngã rẽ, nói chuyện với Aither, đánh trận và ra bằng Clear Portal. Thua trận thì chỉ bấm Retry khi nút ghi Free, rồi rời đi | Có |
 
 ## Nền tảng hỗ trợ
@@ -34,6 +34,7 @@ Sáu tool *Epic Seven* (Epic 7, E7) miễn phí, mã nguồn mở cho Windows tr
 | Draft Helper | ✓ | ✓ | ✓ | — |
 | Gear Check | ✓¹ | ✓¹ | — | — |
 | Artena's Idle Forge | ✓ | ✓ | ✓ | ✓ |
+| Auto Arena | ✓ | ✓ | — | — |
 | Auto Labyrinth (đang phát triển) | ✓ | ✓ | ✓ | ✓ |
 
 - **Bản Steam / STOVE:** game để tiếng English, chạy ở chế độ cửa sổ.

@@ -160,6 +160,19 @@ def main():
         panes = [str(a.root.nametowidget(tab).cget('style')) for tab in a.tabs.tabs()]
         results.append(('Nhật ký và Lịch sử là khung bo góc của Skin, notebook không vẽ viền riêng',
                         panes[:2] == ['Pane.TFrame'] * 2 and 'Notebook.client' not in str(a.style.layout('TNotebook')), str(panes)))
+        prev_tab = a.tabs.select()
+        a.tabs.select(0)
+        pump(a.root)
+        log_pane = a.root.nametowidget(a.tabs.tabs()[0])
+        log_y, log_h = log_pane.winfo_rooty(), log_pane.winfo_height()
+        a.tabs.select(2)
+        pump(a.root)
+        cards = (a.planner.grid_slaves(row=0, column=0)[0], a.planner.grid_slaves(row=0, column=1)[0])
+        card_geo = [(c.winfo_rooty(), c.winfo_height()) for c in cards]
+        a.tabs.select(prev_tab)
+        pump(a.root)
+        results.append(('Kế hoạch triệu hồi: hai thẻ bằng mép trên và chiều cao với tab Nhật ký',
+                        card_geo == [(log_y, log_h)] * 2, f'log={(log_y, log_h)} cards={card_geo}'))
         results.append(('thanh tiến trình: nền style = màu nền sau thanh (góc bo tròn không lộ màu nhấn)',
                         a.style.lookup('Run.Horizontal.TProgressbar', 'background') == pal['bg'],
                         a.style.lookup('Run.Horizontal.TProgressbar', 'background')))
@@ -236,10 +249,11 @@ def main():
 
         def plan_lines():
             pump(a.root)
-            shown = [w for w in a.planner.big.master.pack_slaves() if w in a.planner.lines.values()]
-            keys = [k for k, w in a.planner.lines.items() if w in shown]
-            return keys, [k for k in keys if not a.planner.lines[k].cget('text')], \
-                [k for w in shown for k, v in a.planner.lines.items() if v is w]
+            order = list(a.planner.lines)
+            shown = [k for k in order if a.planner.lines[k].winfo_manager()]
+            blank = [k for k in shown if not a.planner.lines[k].cget('text')]
+            by_y = sorted(shown, key=lambda k: a.planner.lines[k].winfo_rooty())
+            return shown, blank, by_y
         wanted_before = a.planner.vars['covenant_wanted'].get()
         a.planner.recalculate()
         first = plan_lines()

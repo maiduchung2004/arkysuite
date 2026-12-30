@@ -61,4 +61,28 @@ class ToolRulesTest {
             assertEquals(listOf("draft_helper"), declared.filter { it.says(rule) }.map { it.key }, rule)
         }
     }
+
+    @Test fun plannedToolsAppearInDrawerWithoutChangingRunnableTools() {
+        val toolKt = source("Tool.kt")
+        assertTrue("GEAR(R.string.group_gear)" in toolKt)
+        assertTrue("PlannedTool(R.string.tool_arena, ToolGroup.BATTLE, R.drawable.ic_tool_arena)" in toolKt)
+        assertTrue("PlannedTool(R.string.tool_gear_check, ToolGroup.GEAR, R.drawable.ic_tool_gear)" in toolKt)
+        val res = File("../app/src/main/res")
+        for (path in listOf("drawable/ic_tool_arena.xml", "drawable/ic_tool_gear.xml",
+                "drawable-xhdpi/ic_tool_arena_art.png", "drawable-xhdpi/ic_tool_gear_art.png")) {
+            assertTrue(File(res, path).isFile, path)
+        }
+        val en = File(res, "values/strings.xml").readText()
+        val vi = File(res, "values-vi/strings.xml").readText()
+        for (key in listOf("group_gear", "tool_arena", "tool_gear_check", "msg_tool_wip")) {
+            assertTrue("""name="$key"""" in en, "en $key")
+        }
+        assertTrue("""name="group_gear">Trang bị<""" in vi)
+        assertTrue("""name="msg_tool_wip">Bản này chưa có tool này.<""" in vi)
+        val main = source("MainActivity.kt")
+        assertTrue("val planned = PLANNED_TOOLS.filter { it.group == group }" in main)
+        assertTrue(".sortedBy { getString(it.first) }" in main)
+        assertTrue("drawerRow(tool.iconRes, tool.nameRes, R.string.laby_wip, inDevelopment = true, selected = false, running = false)" in main)
+        assertTrue(".setMessage(R.string.msg_tool_wip)" in main)
+    }
 }

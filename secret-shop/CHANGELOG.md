@@ -1,5 +1,38 @@
 # Changelog
 
+## [1.11.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.11.0) - 2026-12-30
+
+### Added
+
+- **Auto Arena (PC):** runs NPC and Players modes on Steam / STOVE and BlueStacks 5, with 3 opponent slots, Quick Battle fallback to normal battles, optional flag purchases with Skystone, rank-up and promotion reward handling, opponent hero filter (Pick or Avoid up to 4 heroes with match count and Keep win streak), and optional Gold or cooldown refresh.
+- **Gear Check (PC): Speed Chase mode and icon pickers.** Adds a Speed Chase switch (on by default) in Single and Bulk 4×4 modes with +3/+6 advice and low-roll warnings, a framed read-only main-stat box, official slot icons, a two-column set picker, and Bulk 4×4 summary and best-item highlights.
+- **Dynamic VietQR Donate dialog and contributor leaderboard (PC, Android and iPhone).** Adds preset and custom VND amounts with live thousands formatting, animated QR emotes, a 5-minute countdown with automatic confirmation, saved nickname and email, and links to the public contributor leaderboard.
+- **Report any past run from History or the report form (PC, Android and iPhone).** Lets you report any run directly from History or pick a run from a compact selector in *Report a problem*, with saved email and nickname.
+- **PC: History actions and automatic log pruning across all automation tools.** Auto Repeat Battle, Artena's Idle Forge, Auto Labyrinth and Auto Arena now support Delete, Delete all (with confirmation) and Undo (Ctrl+Z), and automatically keep the newest logs and screenshots.
+- **Auto Repeat Battle (PC, Android and iPhone): Stamina estimate beside Max Leifs.** Shows the matching Stamina total with an Energy icon (1 Leif = 80), and formats large estimates across tools in M/B with full values in tooltips.
+- **Android and iPhone: Auto Arena and Gear Check listed as Work in progress in the tool menu.** Adds a new **Gear** group for Gear Check, places Auto Arena in **Battle**, and sorts the **Battle** group alphabetically.
+
+### Changed
+
+- **Draft Helper (PC): redesigned Draft, My record and Data tabs.** Replaces the first-pick menu with a segmented bar and ghost Clear button, adds a fixed bottom *Match summary / Quick tips* card, widens suggestion and *Before the battle* row spacing, refreshes *My record* and *Data*, and publishes daily match data automatically.
+- **Secret Shop (PC): redesigned Summon Planner tab.** Adds item icons, a ghost Clear button, framed summary and resource panes with a Skystone progress bar, and aligns the cards flush with the Log and History tabs.
+- **PC: faster tool switching, lower idle memory and smoother theme cross-fade.** Keeps at most two tools warm in memory, caches UI skin graphics on disk, uses a smooth fade overlay when switching themes, aligns controls at 26 px with unified dropdowns across PC/Android/iOS, adds progress bars to Auto Arena and Auto Labyrinth, and updates Steam labels to **Steam / STOVE**.
+- **PC: unified Steam administrator prompt and safer defaults.** All five Steam automation tools prompt once to relaunch Arkysuite as administrator when Epic Seven runs elevated, and *Restore game when minimized or covered* now defaults to off.
+- **Auto Repeat Battle (PC, Android and iPhone): tighter Story stage-change and chapter-end detection** to avoid premature stops between similar stage titles.
+- **Android: flicker-free language switching, rapid theme-toggle guard, and compact Secret Shop panel layout** placing Stop on the bottom row so Skystone counts do not clip.
+- **iPhone: louder completion and error alerts** with normalized audio and unified dropdown and corner styling matching Android.
+
+### Removed
+
+- **Draft Helper (PC): removed the standalone Speed tab.** Turn-order comparisons remain available in *Before the battle* on the Draft tab.
+
+### Fixed
+
+- **Secret Shop (PC, Android and iPhone): guard against stale frames and brief connection flashes** by rejecting buffered frames, waiting 1.25 s for list scroll bounce-back, and confirming connection warnings for 150 ms.
+- **Gear Check (PC): improved Enhance Equipment reading on Steam / STOVE and BlueStacks 5** down to 960×540, using native BlueStacks capture (`capture_native()`), cleaner `+N` badge isolation, grey roll-count reading, and Rare/Epic title color priority.
+- **PC: History table columns no longer drag past the right border, and right-click menus only open on a run row.**
+- **PC (BlueStacks): tolerate brief black frames during scene transitions** before dropping PrintWindow capture.
+
 ## [1.10.3](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.10.3) - 2026-12-27
 
 ### Changed
