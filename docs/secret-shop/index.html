@@ -34,13 +34,13 @@
   <div class="wrap hero tool">
     <div class="words">
       <h1>Epic Seven Secret Shop auto&nbsp;refresh</h1>
-      <p class="lead">Refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points for you, until it reaches the limits you set. Available in English and Vietnamese.</p>
+      <p class="lead">Refreshes the Secret Shop and buys Covenant Bookmarks, Mystic Medals and Friendship Points until it reaches the limits you set. Available in English and Vietnamese.</p>
       <div class="buttons">
         <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Android APK</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone guide</a>
       </div>
-      <p class="small">For Windows 10 and 11 (Steam client or Android emulators; tested with BlueStacks 5) and Android 8.0+ directly on your phone or emulator, with the game in English. iPhone: iOS 18 or later, installed from a Windows PC.</p>
+      <p class="small">For Windows 10 and 11 (Steam client or Android emulators; tested with BlueStacks 5), Android 8.0+ and iOS 18+. The game must be in English.</p>
       <p class="small" lang="vi">Tool có <strong>giao diện tiếng Việt</strong> đầy đủ. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/docs/README.vi.md">Hướng dẫn tiếng Việt</a></p>
     </div>
     <img class="shot" src="../screenshot-shop.png" width="1281" height="750" alt="Secret Shop not started yet: Steam selected, Covenant Bookmarks, Mystic Medals and Friendship Points ticked, 100 refreshes limit and log">
@@ -58,6 +58,7 @@
       <a href="../auto-repeat-battle/">Auto Repeat Battle</a>
       <a href="../gear-check/">Gear Check</a>
       <a href="../idle-forge/">Artena&#39;s Idle Forge</a>
+      <a href="../auto-arena/">Auto Arena</a>
     </nav>
   </div>
 </header>
@@ -68,41 +69,40 @@
     <ol>
       <li>Open the Secret Shop in the game and close all popups.</li>
       <li>Start Arkysuite and choose <b>Secret Shop</b>.</li>
-      <li>Press <b>Test scan</b>. It does not click anything and shows the gold and Skystone it reads.</li>
-      <li>Tick the items to buy and set your limits, for example 333 refreshes.</li>
-      <li>Press <b>Start</b>. You can pause at any time, or stop with a hotkey.</li>
+      <li>Press <b>Test scan</b> to verify Gold and Skystone reading without clicking.</li>
+      <li>Tick the items to buy and set your limits.</li>
+      <li>Press <b>Start</b>. Pause anytime or stop with a hotkey.</li>
     </ol>
     <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md">Full guide: all settings and messages</a></p>
   </div>
   <div>
     <h2>Good to know</h2>
     <ul>
-      <li>333 refreshes cost 999 Skystone. With Steam they take about 23 minutes (about 4 seconds per refresh), or about 36 if you also buy Friendship Points. Emulators are slower: about 5 seconds per refresh in BlueStacks 5.</li>
-      <li>Other windows may cover the game, but the PC must stay on. The tool keeps it awake.</li>
-      <li>If you move your mouse over the game, it waits. If the mouse keeps moving for 10 seconds, it stops.</li>
-      <li>With Steam, it sets the game window to a 16:9 size by itself. In an emulator, choose 1280 × 720 or 1920 × 1080 in the emulator settings.</li>
-      <li>The history shows every run and what one purchase cost you on average. You can delete runs from it, one by one or all at once, with Undo.</li>
-      <li>The <b>Summon Planner</b> tab estimates how many refreshes, how much Skystone and how much gold a summon goal takes. It only calculates and never clicks.</li>
-      <li>The random delay and random position options make clicks less uniform. They do not protect you from a ban.</li>
+      <li>Runs in the background: other windows can cover the game while the PC stays awake.</li>
+      <li>If you move your mouse over the game window, it pauses and waits until you finish.</li>
+      <li>Sets Steam to a 16:9 size automatically; on emulators choose 1280&times;720 or 1920&times;1080.</li>
+      <li><b>History</b> logs every run and average cost per purchase, with delete and Undo.</li>
+      <li><b>Summon Planner</b> estimates refreshes, Skystone and Gold for your summon goal without clicking.</li>
+      <li>Random delay and position options make clicks less uniform, but do not prevent bans.</li>
     </ul>
   </div>
 </section>
 <section class="mint">
   <div class="wrap">
     <h2>It looks before every click</h2>
-    <p>A recorded macro clicks the same spots no matter what is on the screen. This tool reads the game window first and stops when something is not as expected.</p>
+    <p>Unlike a blind macro, Secret Shop reads the game screen before each action and stops if anything unexpected appears.</p>
     <div class="halves">
       <div>
         <h3>Before a purchase</h3>
-        <p>The item in the popup must be the one you chose. If it is not, the tool presses Cancel and stops.</p>
+        <p>Verifies that the popup matches the item you ticked. Otherwise it presses Cancel and stops.</p>
         <h3>After a purchase</h3>
-        <p>The item must show as sold, and the tool checks that your gold dropped by the price. If it cannot read the number, or the number is different, it goes on with the number it worked out and writes that in the log.</p>
+        <p>Confirms the item is marked sold and checks that your Gold decreased by the expected price.</p>
       </div>
       <div>
         <h3>After a refresh</h3>
-        <p>The list must change, and the tool checks that your Skystone dropped by 3 in the same way. If the game ignores a click on Confirm, the tool clicks again only while the same popup is open and your Skystone has not changed, at most 3 clicks. If the game lags and takes two clicks, it can still charge you twice.</p>
+        <p>Confirms the shop list changed and verifies your Skystone dropped by 3.</p>
         <h3>When the connection drops</h3>
-        <p>It lets the game reconnect, waits for the shop and goes on where it was. If the game does not come back within 60 seconds, it stops.</p>
+        <p>Waits for the game to reconnect and resume the shop; stops safely if it stays disconnected.</p>
       </div>
     </div>
   </div>

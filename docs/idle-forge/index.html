@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Epic Seven Artena&#39;s Idle Forge helper for PC, Android &amp; iPhone | Arkysuite</title>
-<meta name="description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators), Android and iPhone: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Available in English and Vietnamese.">
+<meta name="description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators), Android and iPhone: sells storage items, buys upgrades, triggers FEVER, plays Challenges and claims Mission and Request rewards. Available in English and Vietnamese.">
 <link rel="canonical" href="https://maiduchung2004.github.io/arkysuite/idle-forge/">
 <meta name="theme-color" content="#1a1446">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Arkysuite">
 <meta property="og:title" content="Epic Seven Artena&#39;s Idle Forge helper for PC, Android &amp; iPhone | Arkysuite">
-<meta property="og:description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators), Android and iPhone: sells everything when the storage is full or holds the number of items you set, buys upgrades, presses FEVER at 100%, plays the Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Available in English and Vietnamese.">
+<meta property="og:description" content="Free tool that plays the Epic Seven event Artena&#39;s Idle Forge on PC (Steam or Android emulators), Android and iPhone: sells storage items, buys upgrades, triggers FEVER, plays Challenges and claims Mission and Request rewards. Available in English and Vietnamese.">
 <meta property="og:url" content="https://maiduchung2004.github.io/arkysuite/idle-forge/">
 <meta property="og:image" content="https://maiduchung2004.github.io/arkysuite/social.png">
 <meta property="og:image:width" content="1200">
@@ -34,16 +34,16 @@
   <div class="wrap hero tool">
     <div class="words">
       <h1>Epic Seven Artena&#39;s Idle Forge&nbsp;helper</h1>
-      <p class="lead">Keeps the Artena&#39;s Idle Forge event going while the game stays open: it sells, buys upgrades, presses FEVER, plays the Challenge and claims Mission and Request rewards for you. It runs in the background, so you can use your PC for something else. Available in English and Vietnamese.</p>
+      <p class="lead">Keeps the Artena&#39;s Idle Forge event going while the game stays open: sells storage items, buys upgrades, triggers FEVER, plays Challenges and claims Mission and Request rewards. Runs in the background so you can keep using your PC. Available in English and Vietnamese.</p>
       <div class="buttons">
         <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Android APK</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone guide</a>
       </div>
-      <p class="small">For Windows 10 and 11 (Steam client or an Android emulator, tested with BlueStacks 5; game in English) and Android 8.0+ with the Arkysuite app. iPhone: iOS 18 or later, installed from a Windows PC.</p>
+      <p class="small">For Windows 10 and 11 (Steam client or an Android emulator; tested with BlueStacks 5), Android 8.0+ and iOS 18+. The game must be in English.</p>
       <p class="small" lang="vi">Tool có <strong>giao diện tiếng Việt</strong> đầy đủ. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/idle-forge/docs/README.vi.md">Hướng dẫn tiếng Việt</a></p>
     </div>
-    <img class="shot" src="../screenshot-forge.png" width="1281" height="750" alt="Artena&#39;s Idle Forge ready to start with Steam selected: server Global, Sell items, Buy upgrades, Challenge, FEVER, Claim Missions and Requests turned on, check every 5 seconds, options and log">
+    <img class="shot" src="../screenshot-forge.png" width="1281" height="750" alt="Artena&#39;s Idle Forge ready to start with Steam selected: server Global, Sell items, Buy upgrades, Challenge, FEVER, Claim Missions and Requests turned on, options and log">
   </div>
   <div class="collar">
     <svg viewBox="0 0 1440 130" preserveAspectRatio="none" aria-hidden="true">
@@ -58,6 +58,7 @@
       <a href="../auto-repeat-battle/">Auto Repeat Battle</a>
       <a href="../gear-check/">Gear Check</a>
       <a href="../idle-forge/" aria-current="page">Artena&#39;s Idle Forge</a>
+      <a href="../auto-arena/">Auto Arena</a>
     </nav>
   </div>
 </header>
@@ -66,28 +67,23 @@
   <div>
     <h2>How to use it</h2>
     <ol>
-      <li>Get the <b>Auto Forging</b> upgrade in the event first: the tool does not tap Strike or the three skills.</li>
-      <li>Open the <i>Artena&#39;s Idle Forge</i> event screen in the game (Steam client in windowed mode, or an Android emulator with ADB on and a 16:9 landscape resolution: <a href="https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md#emulators">emulator guide</a>).</li>
-      <li>Start Arkysuite and choose <b>Artena&#39;s Idle Forge</b>. Under <b>Game</b>, choose <b>Steam</b> or <b>Emulator</b>.</li>
-      <li>Choose your <b>Server</b> at the top of <b>Tasks</b> (Global at first): it tells the tool when Requests start again each day.</li>
-      <li>Turn on the tasks you want. All of them are on at first. You can also set <b>Sell at (items)</b> to sell before the storage is full.</li>
-      <li>If you want, set a time limit in minutes (leave it blank for no limit).</li>
-      <li>Press <b>Start</b>. It keeps working until you stop it with the button or with F9.</li>
+      <li>Unlock the <b>Auto Forging</b> upgrade in the event first.</li>
+      <li>Open the <i>Artena&#39;s Idle Forge</i> event screen (Steam windowed mode, or an emulator with ADB on and 16:9 screen: <a href="https://github.com/maiduchung2004/arkysuite/blob/main/secret-shop/README.md#emulators">emulator guide</a>).</li>
+      <li>Start Arkysuite, choose <b>Artena&#39;s Idle Forge</b>, and pick your <b>Server</b> so daily Requests reset correctly.</li>
+      <li>Toggle the tasks you want, optionally set <b>Sell at (items)</b> and a time limit.</li>
+      <li>Press <b>Start</b>. Stop anytime with the button or with F9.</li>
     </ol>
-    <p>On Android: in the Arkysuite app, tap &#9776; at the top left (or the tool name) to open the tool list and choose <b>Artena&#39;s Idle Forge</b>. Tap <b>Open floating panel</b> and allow screen sharing, open the event screen in the game, then tap <b>Start</b> on the floating panel.</p>
-    <p>On iPhone: open the event screen in the game. In the Arkysuite app, tap &#9776; at the top left, choose <b>Artena&#39;s Idle Forge</b> and tap <b>Start</b>. See the <a href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone install guide</a>.</p>
+    <p>On Android and iPhone, select <b>Artena&#39;s Idle Forge</b> from the tool list, open the event screen in the game, and tap <b>Start</b> (<a href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone install guide</a>).</p>
   </div>
   <div>
     <h2>What it does</h2>
     <ul>
-      <li><b>Sell:</b> when the storage shows <i>Full</i>, or when the count on the storage box (for example 100/380) reaches your <i>Sell at</i> number, it opens the storage and presses <i>Sell All</i>. If the game ignores the tap on the storage box or on Sell All, it taps again (see &quot;When a tap does nothing&quot;).</li>
-      <li><b>FEVER:</b> it presses FEVER when the ring shows 100% and Artena still has at least about a quarter of her stamina.</li>
-      <li><b>Mission:</b> when the Mission card glows, it clicks it once to claim the reward.</li>
-      <li><b>Request:</b> when the Request button shows an orange dot, it opens the popup and clicks a finished card once: the game gives the rewards of every finished Request at once. Then it closes the popup. A claimed card shows a green <i>Complete</i> stamp and moves to the end of the list. While some cards are not finished yet, it claims again each time the button shows the dot. When every card shows <i>Complete</i>, every Request of the day is claimed: it does not open Request again until the daily reset of your server. If there is nothing to claim, it looks again after 5 minutes; if the button keeps its dot and there is still nothing to claim, it waits longer each time (10, 20, then 30 minutes). It never opens the <i>Special Delivery</i> tab, and it claims nothing if the popup shows that tab.</li>
-      <li><b>Upgrade:</b> it buys the first upgrade it can, waits until the list settles, and repeats until nothing is left to buy.</li>
-      <li><b>Challenge:</b> when all 4 dots under <i>Challenge</i> are green and every upgrade is bought (or Buy upgrades is off), it opens the popup and presses Challenge only if the button is lit. It clicks nothing during the Challenge and presses <i>Confirm</i> after a win. After a loss it presses <i>Back</i>, opens <i>Upgrade</i> to check the cards (even without the orange arrow), buys the remaining upgrades when there is enough money, and fights again (at the earliest 1 minute later). When every card is already <i>Upgrade Complete</i> or <i>Unlocks at Lv. &hellip;</i>, the next lost Challenge is answered with <i>Retry</i> (and <i>Confirm</i> if the game asks again) until it is won. With Buy upgrades off, a loss is always answered with <i>Back</i>. After 10 losses in a row it stops with an alert.</li>
-      <li>It closes <i>Forge Level Up</i>, <i>Crafting Info</i> and other known popups with <i>Tap to close</i>.</li>
-      <li>When several tasks are due at once, it sells first, then presses FEVER, claims Missions and Requests, buys upgrades, and plays the Challenge last.</li>
+      <li><b>Sell:</b> opens storage and taps <i>Sell All</i> when full or when it reaches your <i>Sell at</i> count.</li>
+      <li><b>FEVER:</b> triggers FEVER at 100% when Artena has enough stamina left.</li>
+      <li><b>Missions &amp; Requests:</b> claims glowing Mission rewards and finished Requests automatically (skipping the <i>Special Delivery</i> tab).</li>
+      <li><b>Upgrades:</b> buys available upgrades until none remain.</li>
+      <li><b>Challenge:</b> plays Challenge when all conditions are met and upgrades are bought. After a loss, it buys remaining upgrades first and retries only when every upgrade is complete.</li>
+      <li>Closes known event popups such as <i>Forge Level Up</i> and <i>Crafting Info</i> automatically.</li>
     </ul>
   </div>
 </section>
@@ -96,18 +92,15 @@
     <h2>When it stops</h2>
     <div class="halves">
       <div>
-        <h3>On a screen it does not know</h3>
-        <p>It clicks only on screens it recognises. It never clicks an unknown popup, an unknown screen or a game warning: it waits for up to a minute, then stops and saves the last screenshots. If the game loses its connection, it clicks the game's message for up to a minute and then goes on.</p>
-        <h3>When a tap does nothing</h3>
-        <p>If the game ignores a tap, it taps again, but only while the screen is still the same as before the first tap: at most 3 taps per step, 5 seconds apart, then it stops.</p>
+        <h3>On an unknown screen</h3>
+        <p>It acts only on screens it recognises and stops safely if an unknown popup, screen or game warning stays visible.</p>
       </div>
       <div>
         <h3>Buttons it never presses</h3>
-        <p>It never presses Exchange (it spends gold coins), the back arrow, the help button, the skill circles, Strike, Auto Forging or the <i>Special Delivery</i> tab of Request. It presses <i>Retry</i> on the lost-Challenge popup only when every upgrade is bought, and never the <i>Retry</i> on the battle screen.</p>
-        <h3>When you need the game</h3>
-        <p>Press <b>Stop</b>. It finishes the step in progress, such as a purchase or closing a popup, and stops. Press Stop again to stop at once.</p>
+        <p>It never presses Exchange (gold coins), the back arrow, the help button, skill circles, Strike, Auto Forging or the <i>Special Delivery</i> tab.</p>
       </div>
     </div>
+    <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/blob/main/idle-forge/README.md">Full guide to Artena&#39;s Idle Forge</a></p>
   </div>
 </section>
 <section>

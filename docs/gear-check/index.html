@@ -34,7 +34,7 @@
   <div class="wrap hero tool">
     <div class="words">
       <h1>Epic Seven gear&nbsp;check</h1>
-      <p class="lead">Type the stats of an item, or read it directly from Steam or BlueStacks 5 (Inventory, Bulk Enhancement 4&times;4 and Enhance Equipment), to see its Equipment Score, roll quality, role fit, Speed check, Mod Gem preview, score after reforge and whether it is worth enhancing further. Available in English and Vietnamese.</p>
+      <p class="lead">Enter an item manually or read it directly from Steam or BlueStacks 5 (Inventory, Bulk Enhancement 4&times;4 and Enhance Equipment) to check Equipment Score, roll quality, role fit, Speed chase, Mod Gem previews and reforge potential. Available in English and Vietnamese.</p>
       <div class="buttons">
         <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite">See the source code</a>
@@ -57,6 +57,7 @@
       <a href="../auto-repeat-battle/">Auto Repeat Battle</a>
       <a href="../gear-check/" aria-current="page">Gear Check</a>
       <a href="../idle-forge/">Artena&#39;s Idle Forge</a>
+      <a href="../auto-arena/">Auto Arena</a>
     </nav>
   </div>
 </header>
@@ -64,22 +65,22 @@
 <section class="wrap pair top">
   <div>
     <h2>What Gear Check tells you</h2>
-    <p>Everything updates as you type or read from the game. Below +15, levels 85 and 88 simulate the remaining enhancements 5,000 times and tell you how often the item reaches your target score (85 by default, with <b>Early 78</b>, <b>Mid 85</b> and <b>Late 92</b> presets).</p>
-    <p>Open <b>More &middot; Details &amp; Mod Gem</b> for Fribbels gear score, roll efficiency %, role score, full Speed check and exact Modification Gem previews.</p>
+    <p>Everything updates as you type or read from the game. For level 85 and 88 gear below +15, Gear Check estimates the final score range and how likely the item is to hit your target score using <b>Early 78</b>, <b>Mid 85</b> or <b>Late 92</b> presets (or any custom target).</p>
+    <p>Open <b>More &middot; Details &amp; Mod Gem</b> for Fribbels score, roll efficiency, role fit, full Speed check and exact Modification Gem previews.</p>
   </div>
   <div>
     <table>
-      <tr><th>Equipment&nbsp;Score</th><td>The score the game shows for the item now (plus <i>Reforged</i> at level 85 +15)</td></tr>
-      <tr><th>At +15 / Final score</th><td>The usual score at +15 with its 80% range, and the chance to reach your target score</td></tr>
-      <tr><th>Quick verdict</th><td><i>Keep enhancing</i> (50% or more), <i>Borderline</i> (20 to 49%) or <i>Stop here</i> (under 20%); at +15: <i>Great</i>, <i>Good</i> or <i>Weak</i>. Also shows Last roll, best-fit role, short tips, Speed-chase alerts and Mod Gem suggestions</td></tr>
+      <tr><th>Equipment&nbsp;Score</th><td>The in-game Equipment Score for the item now (plus <i>Reforged</i> at level 85 +15)</td></tr>
+      <tr><th>At +15 / Final score</th><td>Projected +15 score range and the chance to reach your target score</td></tr>
+      <tr><th>Quick verdict</th><td><i>Keep enhancing</i>, <i>Borderline</i> or <i>Stop here</i> (at +15: <i>Great</i>, <i>Good</i> or <i>Weak</i>), plus last roll, best-fit role, Speed Chase alerts and Mod Gem tips</td></tr>
       <tr><th>Substat rolls</th><td>Roll counts (<i>&times;n</i>) with visual Min&ndash;Max quality bars for each substat</td></tr>
     </table>
   </div>
 </section>
 <section class="coral">
   <div class="wrap">
-    <h2>Where the score comes from</h2>
-    <p>The game does not publish how it works out the Equipment Score. The tool's formula was found from 208 items in screenshots of the game (levels 85, 88 and 90, from +0 to +15, every main stat), and it gives the game's score for every one of them.</p>
+    <h2>In-game Equipment Score</h2>
+    <p>Gear Check matches the game's Equipment Score across levels 85, 88 and 90, from +0 to +15, for all main stats and sets.</p>
     <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/blob/main/gear-check/README.md#how-the-score-works">The weights of every stat</a></p>
   </div>
 </section>
@@ -89,20 +90,20 @@
       <h2>How to use it</h2>
       <ol>
         <li>Start Arkysuite and choose <b>Gear Check</b>.</li>
-        <li>Switch between <b>Steam</b> and <b>BlueStacks</b> (top right) and open <b>Inventory</b>, <b>Bulk Enhancement</b> (4&times;4) or <b>Enhance Equipment</b> in English, then press <b>Read from game</b> (or turn on <b>Auto-read</b>).</li>
-        <li>Or enter the item manually: choose gear level, rarity, enhancement, optional slot and set, main stat, and substats (tick <b>Mod</b> for a modified substat).</li>
-        <li>Read the summary tiles, <b>Quick verdict</b> and <b>Substat rolls</b>. A red border marks a value that does not fit the item; check the enhancement first.</li>
+        <li>Switch between <b>Steam</b> and <b>BlueStacks</b> (top right), open <b>Inventory</b>, <b>Bulk Enhancement</b> (4&times;4) or <b>Enhance Equipment</b> in English, then press <b>Read from game</b> (or turn on <b>Auto-read</b>).</li>
+        <li>Or enter the item manually: choose gear level, rarity, enhancement, optional slot and set, main stat and substats (tick <b>Mod</b> for a modified substat).</li>
+        <li>Read the summary tiles, <b>Quick verdict</b> and <b>Substat rolls</b>. A red border flags an invalid stat value.</li>
       </ol>
-      <p>In <b>Bulk Enhancement</b>, filter levels (<b>85</b>, <b>88</b>, <b>Other</b>), inspect any slot and press <b>Open in Single</b> to load it into Single item mode.</p>
+      <p>In <b>Bulk Enhancement</b>, filter by level, inspect any slot and press <b>Open in Single</b> to analyze it in detail.</p>
       <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/blob/main/gear-check/README.md">Full guide to Gear Check</a></p>
     </div>
     <div>
       <h2>What it cannot do</h2>
       <ul>
-        <li>Screen reading requires the game in English (16:9 window, at least 960&times;540 for Inventory or 1280&times;720 for Bulk Enhancement).</li>
-        <li>The advice is a probability, not a promise. It does not count the cost of enhancing, and it does not know exact hero builds.</li>
-        <li>All 24 official sets and levels 1&ndash;90 can be read, but +15 simulation and roll checks stay for levels 85 and 88 only.</li>
-        <li>Manual entry uses +0, +3, +6, +9, +12 and +15 only; for +10, choose +9 (the score can be up to 4 points lower than in the game).</li>
+        <li>Screen reading requires the game in English in a 16:9 window.</li>
+        <li>Verdicts are probabilities, not guarantees. Enhancing cost and specific hero builds are not factored in.</li>
+        <li>+15 projection and roll quality checks apply to levels 85 and 88 only.</li>
+        <li>Manual entry uses +0, +3, +6, +9, +12 and +15 steps only.</li>
       </ul>
     </div>
   </div>

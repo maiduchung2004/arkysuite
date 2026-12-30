@@ -34,13 +34,13 @@
   <div class="wrap hero tool">
     <div class="words">
       <h1>Epic Seven auto repeat&nbsp;battle</h1>
-      <p class="lead">Plays one stage again and again, or advances through Story stages automatically. It runs in the background on Windows (Steam or Android emulators), or on your phone with the Android or iPhone app. Available in English and Vietnamese.</p>
+      <p class="lead">Replays one stage or advances through Story stages automatically. Runs in the background on Windows (Steam or Android emulators), Android and iPhone. Available in English and Vietnamese.</p>
       <div class="buttons">
         <a class="button" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite-Setup.exe">Download for Windows</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/releases/latest/download/Arkysuite.apk">Android APK</a>
         <a class="button second" href="https://github.com/maiduchung2004/arkysuite/blob/main/IPHONE.md">iPhone guide</a>
       </div>
-      <p class="small">For Windows 10 and 11. For the Steam client or an Android emulator (tested with BlueStacks 5), with the game in English, and Android 8.0+ with the Android app. iPhone: iOS 18 or later, installed from a Windows PC.</p>
+      <p class="small">For Windows 10 and 11 (Steam client or Android emulators; tested with BlueStacks 5), Android 8.0+ and iOS 18+. The game must be in English.</p>
       <p class="small" lang="vi">Tool có <strong>giao diện tiếng Việt</strong> đầy đủ. <a href="https://github.com/maiduchung2004/arkysuite/blob/main/auto-repeat-battle/docs/README.vi.md">Hướng dẫn tiếng Việt</a></p>
     </div>
     <img class="shot" src="../screenshot-repeat.png" width="1281" height="750" alt="Auto Repeat Battle ready to start: Repeat stage mode with 10 battles, limits with Energy bought with Leif, options and log">
@@ -58,6 +58,7 @@
       <a href="../auto-repeat-battle/" aria-current="page">Auto Repeat Battle</a>
       <a href="../gear-check/">Gear Check</a>
       <a href="../idle-forge/">Artena&#39;s Idle Forge</a>
+      <a href="../auto-arena/">Auto Arena</a>
     </nav>
   </div>
 </header>
@@ -66,22 +67,21 @@
   <div>
     <h2>How to use it</h2>
     <ol>
-      <li>Open the stage you want in the game. <b>AUTO</b> must already be on in battle, or turn on <i>Auto always on</i>.</li>
+      <li>Open the stage you want in the game. Keep <b>AUTO</b> on in battle, or enable <i>Auto always on</i>.</li>
       <li>Start Arkysuite and choose <b>Auto Repeat Battle</b>.</li>
-      <li>Enter the number of battles or stages (leave blank for unlimited). You can also set a time limit or max minutes per battle.</li>
-      <li>If you want, turn on <i>Buy Energy with Leif</i> and set <i>Max Leif</i> (1 by default; leave it blank for no limit).</li>
-      <li>Press <b>Start</b>. Stop with the button or with F8.</li>
+      <li>Set the number of battles or stages (leave blank for unlimited) and optional time limits.</li>
+      <li>Optionally enable <i>Buy Energy with Leif</i> and set <i>Max Leif</i>.</li>
+      <li>Press <b>Start</b>. Stop anytime with the button or with F8.</li>
     </ol>
   </div>
   <div>
     <h2>Good to know</h2>
     <ul>
-      <li>It can begin on the stage screen, on the team screen or on the <i>Try again</i> screen after a battle.</li>
-      <li>Other windows may cover the game, and your mouse stays free.</li>
-      <li>Choose <b>Repeat stage</b> to replay the same stage, or <b>Story</b> to advance to the next stage automatically (skipping story scenes and closing <i>Story Clear</i> popups).</li>
-      <li>If the game gets minimized, it waits, or restores the window without taking focus if you enable that option in Advanced.</li>
-      <li>The history lists every run.</li>
-      <li>The random delay and random position options do not protect you from a ban.</li>
+      <li>Starts from the stage screen, team screen or post-battle <i>Try again</i> screen.</li>
+      <li>Runs in the background: other windows may cover the game and your mouse stays free.</li>
+      <li><b>Repeat stage</b> replays one stage; <b>Story</b> advances automatically, skipping story scenes and closing clear popups.</li>
+      <li><b>History</b> logs every run.</li>
+      <li>Random delay and position options do not protect you from a ban.</li>
     </ul>
   </div>
 </section>
@@ -91,15 +91,15 @@
     <div class="halves">
       <div>
         <h3>After a defeat</h3>
-        <p>It does not press <i>Try again</i> after a lost battle, so it cannot burn your Energy on a stage your team cannot win.</p>
-        <h3>On a screen it does not know</h3>
-        <p>It clicks only on screens it recognises. If an unknown screen stays, or a battle takes longer than you allowed, it stops and saves a screenshot.</p>
+        <p>Does not press <i>Try again</i> after a loss, so it will not burn Energy on a stage your team cannot clear.</p>
+        <h3>On an unknown screen</h3>
+        <p>Clicks only on recognised screens and stops safely if an unknown screen or popup appears.</p>
       </div>
       <div>
         <h3>When Energy runs out</h3>
-        <p>It never spends Skystone. It presses Buy only when Leif is selected, and checks that again right before the click.</p>
+        <p>Never spends Skystone. Buys Energy only when Leif is selected, verified right before clicking.</p>
         <h3>When you need the game</h3>
-        <p>Press <b>Pause</b>. It finishes the battle in progress and waits. Go back to the stage and press <b>Resume</b> to continue.</p>
+        <p>Press <b>Pause</b> to finish the current battle and wait; press <b>Resume</b> when ready.</p>
       </div>
     </div>
     <p class="more"><a href="https://github.com/maiduchung2004/arkysuite/blob/main/auto-repeat-battle/README.md">Full guide to Auto Repeat Battle</a></p>
