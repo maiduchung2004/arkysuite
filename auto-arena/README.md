@@ -1,6 +1,6 @@
 # Auto Arena
 
-Auto Arena is in development. This PC phase supports **NPC** (NPC Challenge) and **Players** (Opponents) modes on the Steam / STOVE client and BlueStacks 5. Choose a mode in Auto Arena, open the matching tab in Epic Seven, set the limits, then press **Start**.
+Auto Arena supports **NPC** (NPC Challenge) and **Players** (Opponents) modes on the Steam / STOVE client and BlueStacks 5. Choose a mode in Auto Arena, open the matching tab in Epic Seven, set the limits, then press **Start**.
 
 - **NPC:** runs the NPC Challenge tab (always fights slot 3) and enables Auto on battle entry.
 - **Players:** picks randomly from your selected eligible opponent slots (numbered 1 to 3, top to bottom), skips lost opponents, resets after a win, and uses Refresh only when it is verified Free.
@@ -9,7 +9,7 @@ Leave a battle or time limit blank for no limit. **Stop after losing (battles)**
 
 Enable **Quick Battle** to use available Quick Match chances first. When they run out, the tool switches to normal battles until it reaches **Battles** or another stop condition. Flag purchases with Skystone are off by default. Each pack of 5 flags costs 30 Skystone. **Max flags** defaults to 5. The cost beside the field updates as you type. Leaving the field or pressing **Start** rounds the limit down to a multiple of 5 (12 becomes 10 for 60 Skystone). Set it to 0 to prevent purchases. **Enabling purchases with a blank limit can spend all your Skystone.**
 
-Press **Esc** or **Stop** to stop a run. The Log and History tabs show the outcome.
+Press **Esc** or **Stop** to stop a run. The Log and History tabs show the outcome. In *History*, select one run to press **Report**, or delete runs with **Delete** (Delete key or right-click), **Delete all** (asks first) and **Undo** (Ctrl+Z). Run logs and screenshots are kept on disk; deleting is off while the tool runs. **Open data folder** opens the tool's folder.
 
 For source development, run `run.bat` from this folder. Run `python tests/run_tests.py` in the tool's Python environment. Keep calibration screenshots local.
 

@@ -42,6 +42,7 @@ if SHARED not in sys.path:
     sys.path.append(SHARED)
 
 from adb_game import restore_emulator                                    # noqa: E402
+import history_ui                                                        # noqa: E402
 from base_frame import BASE_H, BASE_W                                     # noqa: E402
 from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa: E402
 from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, WhiteIcon,  # noqa: E402
@@ -225,6 +226,7 @@ HISTORY = os.path.join(LOGS, 'history.csv')
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG = os.path.join(LOGS, 'diag')
 DIAG_KEEP_RUNS = 5
+STOPPED_FRAMES = 3
 HISTORY_FIELDS = ['started', 'minutes', 'battles', 'morale', 'outcome', 'result']
 
 try:
@@ -2618,6 +2620,8 @@ class LabyrinthBot(RunLog):
                 folder = self._diag_buf.dump(os.path.join(DIAG, f'run_{self.run_id}'), DIAG, DIAG_KEEP_RUNS)
                 if folder:
                     self.log(t('log_diag_saved', n=len(self._diag_buf.recent), folder=folder))
+            elif self.outcome == 'stopped':
+                self._diag_buf.dump(os.path.join(DIAG, f'stopped_{self.run_id}'), DIAG, DIAG_KEEP_RUNS, STOPPED_FRAMES)
             keep_awake(False)
             self.write_history()
             self.trace_end(self.outcome or 'failed', code, self.elapsed(), battles=self.battles, lost=self.losses,
@@ -2629,25 +2633,21 @@ class LabyrinthBot(RunLog):
                'minutes': f'{self.elapsed() / 60:.1f}',
                'battles': self.battles, 'morale': '' if self.morale is None else self.morale,
                'outcome': self.outcome or '', 'result': self.result or ''}
-        try:
-            new = not os.path.exists(HISTORY)
-            with open(HISTORY, 'a', newline='', encoding='utf-8') as f:
-                w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
-                if new:
-                    w.writeheader()
-                w.writerow(row)
-        except OSError:
-            pass
+        history_ui.append_csv_history(
+            HISTORY, HISTORY_FIELDS, row,
+            on_pending=lambda p: self.log(t('log_history_pending', path=p), 'warn'))
 
 
 def read_history(limit=200):
-    try:
-        with open(HISTORY, encoding='utf-8', newline='') as f:
-            rows = list(csv.DictReader(f))
-    except OSError:
-        return []
-    rows.reverse()
-    return rows[:limit] if limit else rows
+    return history_ui.read_csv_history(HISTORY, limit=limit)
+
+
+def delete_history(rows):
+    return history_ui.delete_csv_history_all(HISTORY, rows)
+
+
+def restore_history(before, after):
+    return history_ui.restore_csv_history_all(before, after)
 
 
 class Recorder:

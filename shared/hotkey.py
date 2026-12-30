@@ -37,6 +37,18 @@ def hotkey_from_event(keysym, state):
     return '+'.join([name for name, bit in TK_MODIFIERS if state & bit] + [key])
 
 
+def handle_capture_key(app, event):
+    if not app.capturing_hotkey:
+        return None
+    if event.keysym == 'Escape':
+        app.end_hotkey_capture()
+    else:
+        name = hotkey_from_event(event.keysym, event.state)
+        if name is not None:
+            app.pick_hotkey(name)
+    return 'break'
+
+
 def hotkey_ok(name):
     """Needs Ctrl or Alt (so typing does not trigger it), or F1-F24 / Scroll Lock. A lone Pause is rejected."""
     *mods, key = name.split('+')

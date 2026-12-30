@@ -1,10 +1,15 @@
 import _common  # noqa: F401
 from pathlib import Path
+from types import SimpleNamespace
 import tkinter as tk
 import unittest
 from unittest.mock import patch
 
+import numpy as np
+
+import app as app_module
 from app import App, MODE_HELP
+from arena import Options
 from hub_link import TOOL_SIZE
 
 
@@ -270,4 +275,142 @@ class ArenaAppTest(unittest.TestCase):
             self.app.pump()
         self.assertIsNone(self.app.worker)
         self.assertEqual(self.app.status_message, 'Game not found or unavailable.')
+
+    def test_history_delete_all_undo_preserves_logs(self):
+        self.app.logs.mkdir(parents=True, exist_ok=True)
+        for i in range(4):
+            sample = Path(self.app.logs) / f'run_20261228_120{i}00.log'
+            sample.write_text(
+                '12:00:00.000 [INFO] Arkysuite 1.10.3 (source) | Tool: Auto Arena | Settings: mode=battle\n'
+                '12:02:30.000 [TRACE] end: result=done code=BATTLE_LIMIT after=150.0s warnings=0 errors=0 '
+                'battles=5 wins=4 losses=1 purchases=0 refreshes=1\n',
+                encoding='utf-8',
+            )
+        # Legacy hidden ID is respected during one-time migration into logs/history.csv
+        self.app.legacy_hidden_path.write_text('["run_20261228_120000"]\n', encoding='utf-8')
+        self.app.restore_history()
+        self.assertTrue(self.app.history_path.exists())
+        ids = self.app.history.get_children()
+        self.assertEqual(len(ids), 3)
+        self.app.history.selection_set(ids[:2])
+        self.app.on_history_select()
+        self.assertTrue(self.app.hist_report_btn.instate(['disabled']))
+        self.assertFalse(self.app.hist_delete_btn.instate(['disabled']))
+        self.app.hist_delete_btn.invoke()
+        self.assertEqual(len(self.app.history.get_children()), 1)
+        self.assertTrue(bool(self.app.undo_btn.winfo_manager()))
+        # Logs stay intact on disk for bug reports
+        self.assertEqual(len(list(self.app.logs.glob('run_*.log'))), 4)
+        self.app.undo_btn.invoke()
+        self.assertEqual(len(self.app.history.get_children()), 3)
+        self.assertEqual(len(self.app.history.selection()), 2)
+        with patch.object(self.app, 'ask_delete_all', return_value=False):
+            self.app.hist_delete_all_btn.invoke()
+        self.assertEqual(len(self.app.history.get_children()), 3)
+        with patch.object(self.app, 'ask_delete_all', return_value=True):
+            self.app.hist_delete_all_btn.invoke()
+        self.assertEqual(len(self.app.history.get_children()), 0)
+        self.assertEqual(len(list(self.app.logs.glob('run_*.log'))), 4)
+        self.assertTrue(bool(self.app.undo_btn.winfo_manager()))
+        # External change to history.csv blocks undo
+        with patch('tkinter.messagebox.showerror') as show_err:
+            self.app.history_path.write_text('started,minutes\n', encoding='utf-8')
+            self.app.undo_btn.invoke()
+            show_err.assert_called_once()
+        # Locked history.csv shows err_history_locked
+        with patch('app.history_ui.delete_csv_history_all', side_effect=PermissionError), \
+                patch('tkinter.messagebox.showerror') as show_err:
+            self.app.delete_history_rows([{'started': '2026-12-28 12:01:00'}])
+            show_err.assert_called_once()
+            self.assertEqual(show_err.call_args.args[1], self.app.t('err_history_locked'))
+        self.assertEqual(self.app.open_data_btn.cget('text'), self.app.t('btn_open_data'))
+
+    def test_work_writes_history_diag_stop_png_and_reports_pictures(self):
+        frame = np.zeros((32, 48, 3), dtype=np.uint8)
+        source = SimpleNamespace(
+            alive=lambda: True,
+            client_size=lambda: (1280, 720),
+            close=lambda: None,
+            hwnd=0,
+            capture_blocked=lambda: 'none',
+            last_raw=None,
+        )
+
+        class FakeVision:
+            def __init__(self, _assets):
+                pass
+
+            def diagnose(self, _img):
+                return 'opponents_list=0.40/b1.00'
+
+        def fake_run_arena(_vision, _src, _opts, _stop, _log, _act, *, on_update=None, diag_buf=None,
+                           on_buy_flags=None):
+            diag_buf.remember(frame, now=1.0)
+            diag_buf.remember(frame, now=2.0)
+            return SimpleNamespace(
+                stop_reason='NO_ANSWER',
+                battles=2,
+                wins=2,
+                losses=0,
+                purchases=0,
+                refreshes=0,
+                last_image=frame,
+                last_screen='covered',
+                last_screen_at=1.0,
+            )
+
+        with patch('app.find_source', return_value=source), \
+                patch('app.ArenaVision', FakeVision), \
+                patch('app.run_arena', side_effect=fake_run_arena), \
+                patch('app.usage_stats.for_run', return_value=lambda _p: None):
+            self.app.work('steam', Options(2, 60), 'en')
+        self.app.pump()
+        logs = list(self.app.logs.glob('run_*.log'))
+        self.assertEqual(len(logs), 1)
+        text = logs[0].read_text(encoding='utf-8')
+        self.assertIn('Game: Steam (1280 × 720)', text)
+        self.assertIn('[ERROR]', text)
+        self.assertIn('[diag] no_answer frame=48x32 opponents_list=0.40/b1.00', text)
+        self.assertIn('last screen covered', text)
+        self.assertIn('game window state: blocked=none', text)
+        self.assertTrue(self.app.history_path.exists())
+        self.assertEqual(len(list(self.app.logs.glob('*_no_answer.png'))), 1)
+        diag_dirs = list((self.app.logs / 'diag').glob('run_*'))
+        self.assertEqual(len(diag_dirs), 1)
+        self.assertEqual(len(list(diag_dirs[0].glob('*.jpg'))), 2)
+        self.assertTrue(self.app.report_pictures())
+
+    def test_work_stopped_writes_limited_diag_frames(self):
+        frame = np.zeros((32, 48, 3), dtype=np.uint8)
+        source = SimpleNamespace(alive=lambda: True, client_size=lambda: (1280, 720), close=lambda: None, hwnd=0)
+
+        def fake_run_arena(_vision, _src, _opts, _stop, _log, _act, *, on_update=None, diag_buf=None,
+                           on_buy_flags=None):
+            for i in range(6):
+                diag_buf.remember(frame, now=float(i))
+            return SimpleNamespace(
+                stop_reason='STOPPED', battles=0, wins=0, losses=0, purchases=0, refreshes=0,
+                last_image=frame, last_screen='opponents', last_screen_at=0.0,
+            )
+
+        with patch('app.find_source', return_value=source), \
+                patch('app.ArenaVision', lambda _assets: SimpleNamespace(diagnose=lambda _img: '')), \
+                patch('app.run_arena', side_effect=fake_run_arena), \
+                patch('app.usage_stats.for_run', return_value=lambda _p: None):
+            self.app.work('steam', Options(2, 60), 'en')
+        self.assertEqual(list(self.app.logs.glob('*_stopped.png')), [])
+        stopped_dirs = list((self.app.logs / 'diag').glob('stopped_*'))
+        self.assertEqual(len(stopped_dirs), 1)
+        self.assertLessEqual(len(list(stopped_dirs[0].glob('*.jpg'))), 3)
+
+    def test_report_error_writes_app_error_log(self):
+        with patch('app.report.ask_after_error', return_value=False), \
+                patch('tkinter.messagebox.showerror') as show_err:
+            app_module.report_error(RuntimeError, RuntimeError('boom'), None)
+        err_log = self.app.logs / 'app_error.log'
+        self.assertTrue(err_log.exists())
+        self.assertIn('RuntimeError: boom', err_log.read_text(encoding='utf-8'))
+        show_err.assert_called_once()
+        self.assertIn('logs\\app_error.log', show_err.call_args.args[1])
+
 

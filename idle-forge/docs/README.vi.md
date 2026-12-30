@@ -24,7 +24,7 @@ Android hoặc iPhone.
 **Dừng** và **Tạm dừng** đều làm nốt bước đang làm trước. Sau khi bấm **Dừng**, nút đổi thành **Dừng ngay (F9)**: bấm lần
 nữa để dừng ngay. Bấm **Chạy tiếp** để chạy lại sau khi tạm dừng. Nếu game bị thu nhỏ, tool chờ tới khi bạn mở lại và gọi
 bạn một lần (nút trên thanh tác vụ nháy, kèm một âm ngắn nếu đang bật âm báo), hoặc tự mở lại game nếu bật
-*Tự mở lại game khi bị thu nhỏ*. Tab *Lịch sử* liệt kê mọi lần chạy.
+*Tự mở lại game khi bị thu nhỏ*. Tab *Lịch sử* liệt kê mọi lần chạy: chọn dòng để bấm **Báo lỗi**, hoặc xoá bằng **Xoá** (phím Delete hoặc chuột phải), **Xoá tất cả** (hỏi trước) và **Hoàn tác** (Ctrl+Z). Xoá tắt khi tool đang chạy và vẫn giữ log cùng ảnh chụp. **Mở thư mục dữ liệu** mở thư mục của tool.
 
 | Việc | Tool làm gì |
 |---|---|

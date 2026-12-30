@@ -12,7 +12,10 @@ import run_log
 LOG_NAME = re.compile(r'run_(\d{8}_\d{6})\.log')
 PICTURE_TIME = re.compile(r'(\d{8}_\d{6})(?!\d)')
 END_CODE = re.compile(r'end: result=\S+ code=([A-Za-z0-9_.-]{1,60}) ')
+END_RESULT = re.compile(r'end: result=(\S+)')
 END_BYTES = 8000
+LOG_KEEP_RUNS = 20
+STOP_PICTURES_KEEP = 20
 ID_FORMAT, HISTORY_FORMAT = '%Y%m%d_%H%M%S', '%Y-%m-%d %H:%M:%S'
 FIELD_SEPARATOR = ' | '
 APP_FIELD = 'Arkysuite '
@@ -72,14 +75,68 @@ def utc_offset():
     return f'UTC{zone[:3]}:{zone[3:]}'
 
 
+def _log_is_failed(path):
+    """Logs without an end line (process died mid-run) count as failed so they stay in the failure bucket."""
+    try:
+        with open(path, 'rb') as f:
+            f.seek(max(0, os.path.getsize(path) - END_BYTES))
+            found = END_RESULT.findall(f.read().decode('utf-8', 'replace'))
+    except OSError:
+        return True
+    return True if not found else found[-1] == 'failed'
+
+
+def prune_logs(logs, keep=LOG_KEEP_RUNS, keep_pictures=STOP_PICTURES_KEEP, active=None):
+    """Keep the newest `keep` failed and `keep` non-failed run_*.log files separately, plus `keep_pictures`
+    newest timestamped stop PNG pairs (<stem>.png + <stem>_raw.png) directly in `logs`."""
+    if not logs or not os.path.isdir(logs):
+        return
+    active_norm = os.path.normcase(os.path.abspath(active)) if active else None
+    try:
+        entries = os.listdir(logs)
+    except OSError:
+        return
+    log_names = sorted((name for name in entries if LOG_NAME.fullmatch(name)), reverse=True)
+    kept = {True: 0, False: 0}
+    for name in log_names:
+        path = os.path.join(logs, name)
+        is_active = active_norm is not None and os.path.normcase(os.path.abspath(path)) == active_norm
+        failed = False if is_active else _log_is_failed(path)
+        kept[failed] += 1
+        if not is_active and kept[failed] > keep:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+    groups = {}
+    for name in entries:
+        if not name.lower().endswith('.png'):
+            continue
+        match = PICTURE_TIME.search(name)
+        if not match:
+            continue
+        stem = name[:-4]
+        base = stem[:-4] if stem.endswith('_raw') else stem
+        key = (match.group(1), base)
+        groups.setdefault(key, []).append(os.path.join(logs, name))
+    for key in sorted(groups, reverse=True)[keep_pictures:]:
+        for path in groups[key]:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+
+
 def start_log(path, version, tool, game, language, settings):
     build = 'exe' if getattr(sys, 'frozen', False) else 'source'
     fields = [f'{APP_FIELD}{version} ({build})', f'Tool: {tool}', f'Device: Windows {platform.version()}', f'Game: {game}',
               f'Time zone: {utc_offset()}', f'Language: {language}', f'Settings: {settings}']
     try:
-        os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+        folder = os.path.dirname(path) or '.'
+        os.makedirs(folder, exist_ok=True)
         with open(path, 'a', encoding='utf-8') as f:
             f.write(run_log.line(FIELD_SEPARATOR.join(fields)))
+        prune_logs(folder, active=path)
     except OSError:
         pass
 

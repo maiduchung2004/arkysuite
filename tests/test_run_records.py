@@ -119,6 +119,63 @@ class RunCase(unittest.TestCase):
         header = run_records.Run(NOW, path).header()
         self.assertEqual((header['Version'], header['Game'], header['Settings']), ('1.8.0', 'Steam', 'a=1'))
 
+    def test_prune_logs_keeps_failed_and_good_buckets_and_active_log(self):
+        def write_run(run_id, result):
+            path = os.path.join(self.logs, f'run_{run_id}.log')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('12:00:00.000 [INFO] start\n')
+                if result is not None:
+                    f.write(f'12:01:00.000 [TRACE] end: result={result} code=ok after=60s warnings=0 errors=0\n')
+            return path
+
+        # 21 failed (including 1 without an end line) and 22 non-failed logs
+        write_run('20261201_000000', None)
+        for i in range(1, 21):
+            write_run(f'20261201_{i:06d}', 'failed')
+        for i in range(1, 23):
+            write_run(f'20261202_{i:06d}', 'done' if i % 2 else 'stopped')
+        active = write_run('20261203_000000', None)
+        run_records.prune_logs(self.logs, keep=20, active=active)
+        left = sorted(n for n in os.listdir(self.logs) if n.startswith('run_'))
+        # Oldest failed (20261201_000000) and 2 oldest non-failed (20261202_000001, 20261202_000002) are deleted
+        self.assertNotIn('run_20261201_000000.log', left)
+        self.assertIn('run_20261201_000001.log', left)
+        self.assertNotIn('run_20261202_000001.log', left)
+        self.assertNotIn('run_20261202_000002.log', left)
+        self.assertNotIn('run_20261202_000003.log', left)
+        self.assertIn('run_20261202_000004.log', left)
+        self.assertIn('run_20261203_000000.log', left)
+        self.assertEqual(len(left), 40)
+
+    def test_prune_logs_groups_stop_png_with_raw_and_ignores_other_pngs(self):
+        for i in range(1, 23):
+            stem = f'20261201_{i:06d}_stuck'
+            open(os.path.join(self.logs, f'{stem}.png'), 'wb').close()
+            open(os.path.join(self.logs, f'{stem}_raw.png'), 'wb').close()
+        unrelated = os.path.join(self.logs, 'diagram.png')
+        open(unrelated, 'wb').close()
+        run_records.prune_logs(self.logs, keep_pictures=20)
+        pngs = sorted(n for n in os.listdir(self.logs) if n.endswith('.png'))
+        self.assertNotIn('20261201_000001_stuck.png', pngs)
+        self.assertNotIn('20261201_000001_stuck_raw.png', pngs)
+        self.assertNotIn('20261201_000002_stuck.png', pngs)
+        self.assertNotIn('20261201_000002_stuck_raw.png', pngs)
+        self.assertIn('20261201_000003_stuck.png', pngs)
+        self.assertIn('20261201_000003_stuck_raw.png', pngs)
+        self.assertIn('diagram.png', pngs)
+        self.assertEqual(len(pngs), 41)
+
+    def test_start_log_prunes_old_logs_and_keeps_new_file(self):
+        for i in range(25):
+            path = os.path.join(self.logs, f'run_20261201_{i:06d}.log')
+            with open(path, 'w', encoding='utf-8') as f:
+                f.write('12:00:00.000 [TRACE] end: result=done code=ok after=1s warnings=0 errors=0\n')
+        new_path = os.path.join(self.logs, 'run_20261202_000000.log')
+        run_records.start_log(new_path, '1.10.3', 'Auto Arena', 'Steam', 'en', 'mode=npc')
+        left = sorted(n for n in os.listdir(self.logs) if n.startswith('run_'))
+        self.assertIn('run_20261202_000000.log', left)
+        self.assertEqual(len(left), 20)
+
 
 @unittest.skipIf(cv2 is None, 'cv2 is not installed here')
 class PictureTest(RunCase):

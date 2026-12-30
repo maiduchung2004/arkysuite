@@ -16,7 +16,6 @@ Coordinates are on the BASE_W x BASE_H frame (shared/base_frame.py), scaled to t
 from __future__ import annotations
 
 import collections
-import csv
 import ctypes
 import itertools
 import json
@@ -35,6 +34,7 @@ from i18n import t
 import steam_window
 import tap_random
 from adb_game import restore_emulator
+import history_ui
 from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, is_picture_frozen,
                       prepare_emulator, recover_frozen_capture, wake_frozen_window)
 from checklist import SERVERS, period
@@ -226,6 +226,7 @@ TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
 TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
 DIAG_KEEP_RUNS = 5
+STOPPED_FRAMES = 3
 HISTORY_FIELDS = ['started', 'minutes', 'sold', 'upgrades', 'fevers', 'challenges', 'outcome', 'result', 'missions',
                   'requests']
 
@@ -1022,6 +1023,9 @@ class ForgeBot(RunLog):
 
     def dump_recent(self):
         return self._diag_buf.dump(os.path.join(DIAG, f'run_{self.run_id}'), DIAG, DIAG_KEEP_RUNS)
+
+    def dump_stopped(self):
+        self._diag_buf.dump(os.path.join(DIAG, f'stopped_{self.run_id}'), DIAG, DIAG_KEEP_RUNS, STOPPED_FRAMES)
 
     def save_debug(self, img, tag):
         path = os.path.join(LOGS, f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png')
@@ -2531,6 +2535,8 @@ class ForgeBot(RunLog):
                 folder = self.dump_recent()
                 if folder:
                     self.log(t('log_diag_saved', n=len(self._recent), folder=folder))
+            elif self.outcome == 'stopped':
+                self.dump_stopped()
             keep_awake(False)
             self.write_history()
             self.trace_end(self.outcome or 'failed', code, self.elapsed(), **self.totals())
@@ -2541,42 +2547,22 @@ class ForgeBot(RunLog):
                'sold': self.sold, 'upgrades': self.upgrades, 'fevers': self.fevers, 'challenges': self.challenges,
                'outcome': self.outcome or '', 'result': self.result or '', 'missions': self.missions,
                'requests': self.requests}
-        try:
-            new = not os.path.exists(HISTORY)
-            if not new:
-                upgrade_history_header()
-            with open(HISTORY, 'a', newline='', encoding='utf-8') as f:
-                w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
-                if new:
-                    w.writeheader()
-                w.writerow(row)
-        except OSError:
-            pass
-
-
-def upgrade_history_header():
-    """Migration: rewrite an old history.csv that lacks new columns (e.g. 'missions', 'requests') with the
-    HISTORY_FIELDS header, keeping all rows."""
-    with open(HISTORY, encoding='utf-8', newline='') as f:
-        reader = csv.DictReader(f)
-        if reader.fieldnames == HISTORY_FIELDS:
-            return
-        rows = list(reader)
-    with open(HISTORY, 'w', newline='', encoding='utf-8') as f:
-        w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS, extrasaction='ignore')
-        w.writeheader()
-        w.writerows(rows)
+        history_ui.append_csv_history(
+            HISTORY, HISTORY_FIELDS, row,
+            on_pending=lambda p: self.log(t('log_history_pending', path=p), 'warn'))
 
 
 def read_history(limit=200):
     """Newest runs first."""
-    try:
-        with open(HISTORY, encoding='utf-8', newline='') as f:
-            rows = list(csv.DictReader(f))
-    except OSError:
-        return []
-    rows.reverse()
-    return rows[:limit] if limit else rows
+    return history_ui.read_csv_history(HISTORY, limit=limit)
+
+
+def delete_history(rows):
+    return history_ui.delete_csv_history_all(HISTORY, rows)
+
+
+def restore_history(before, after):
+    return history_ui.restore_csv_history_all(before, after)
 
 
 if __name__ == '__main__':

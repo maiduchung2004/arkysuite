@@ -24,7 +24,7 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 **Pause** waits until the current battle ends; use the game, go back to the stage and press **Resume**. If the game gets minimized,
 the tool waits until you open it again and calls you once (its taskbar button flashes, with a short sound if the sound is on), or
 restores the game itself with *Restore the game when minimized*. The progress bar shows only when the number of battles /
-stages or **Stop after (minutes)** is set. The *History* tab lists every run.
+stages or **Stop after (minutes)** is set. The *History* tab lists every run: select a run to press **Report**, or delete runs with **Delete** (Delete key or right-click), **Delete all** (asks first) and **Undo** (Ctrl+Z). Deleting is off while the tool runs and keeps logs and screenshots. **Open data folder** opens the tool's folder.
 
 | Setting | Meaning |
 |---|---|

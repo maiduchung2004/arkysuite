@@ -21,19 +21,21 @@ import error_reports
 import hub_link
 import i18n
 import report
+import history_ui
 import run_records
 import usage_stats
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
 from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD,
-                   ForgeBot, GameWindow, Settings, jobs_text, read_history, screen_text)
-from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
+                   ForgeBot, GameWindow, Settings, delete_history, jobs_text, read_history, restore_history,
+                   screen_text)
+from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, handle_capture_key, hotkey_ok, hotkey_text
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from steam_window import auto_size, needs_resize
 from numfmt import NO_DATA, grouped
 from run_log import LogView
-from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE, INFO_GAP, mix,
+from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FIELD_GAP, FONT_BODY, FONT_VALUE, INFO_GAP,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, apply_settings_control_height, attention, color_dropdown, dark_title_bar,
                       flash_taskbar, info_button, on_screen, play_sound, show_help, show_value, slide_switch,
@@ -292,26 +294,12 @@ class App:
         self.log_view = LogView(self.log_box, LOG_COLORS)
         tab = self.skin.pane(self.tabs)
         self.tabs.add(tab)
-        bottom = ttk.Frame(tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 8, INSET - PANE_PAD, 4)))
-        bottom.pack(side='bottom', fill='x')
-        ttk.Frame(tab, style='PaneLine.TFrame', height=1).pack(side='bottom', fill='x')
-        actions = ttk.Frame(bottom, style='Log.TFrame')
-        actions.pack(side='right')
-        self.hist_report_btn = self._tr(ttk.Button(actions, command=self.report_selected_history, style='Ghost.Log.TButton'),
-                                        'btn_hist_report')
-        self.hist_report_btn.pack(side='left', padx=(0, px(8)))
-        self.hist_report_tip = Tip(self.hist_report_btn, '')
-        logs_btn = self._tr(ttk.Button(actions, command=self.open_logs, style='Log.TButton'), 'btn_open_logs')
-        logs_btn.pack(side='left')
-        self.history_reason = ttk.Label(bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
-        self.history_reason.pack(side='left', fill='x', expand=True)
-        bottom.bind('<Configure>', lambda e: self.history_reason.config(wraplength=max(
-            self.skin.px(120), e.width - actions.winfo_reqwidth() - self.skin.px(24))))
+        history_ui.build_footer(self, tab, open_data_cmd=self.open_data_folder)
         self.history_totals = ttk.Label(tab, text='', style='Log.Muted.TLabel',
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
         self.history = ttk.Treeview(tab, columns=[c for c, _, _ in HISTORY_COLUMNS], show='headings', height=9,
-                                    selectmode='browse')
+                                    selectmode='extended')
         for name, _, width in HISTORY_COLUMNS:
             width = px(width)
             self.history.column(name, width=width, minwidth=width, anchor='w' if name in ('started', 'outcome')
@@ -320,10 +308,7 @@ class App:
         self.history.config(yscrollcommand=self.history_scroll.set)
         self.history_scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True, padx=(px(INSET - PANE_PAD), 0))
-        self.history.bind('<<TreeviewSelect>>', lambda e: self.show_history_reason())
-        self.history_popup = None
-        self.history_run_ids = {}
-        self.history.bind('<Button-3>', self.history_menu)
+        history_ui.bind_tree(self)
         self.history_empty = self._tr(ttk.Label(tab, style='Empty.TLabel'), 'hist_empty')
 
         self.apply_theme()
@@ -350,22 +335,22 @@ class App:
         return widget
 
     def section(self, parent, key):
-        pad = (CARD_PAD[0], 6, CARD_PAD[2], 6)
-        frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(pad))
+        frame = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         frame.pack(fill='x', pady=(0, self.skin.px(CARD_GAP)))
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x')
         self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
         content = ttk.Frame(frame, style='CardInner.TFrame')
-        content.pack(fill='x', pady=(self.skin.px(TITLE_GAP - 1), 0))
+        content.pack(fill='x', pady=(self.skin.px(TITLE_GAP), 0))
         return head, content
 
     def number_entry(self, parent, value, row, decimal=False, no_limit=False):
+        pady = (self.skin.px(FIELD_GAP) if row > 0 else 0, 0)
         var = tk.StringVar(value=str(value))
         pattern = r'\d*([.,]\d*)?' if decimal else r'\d*'
         entry = ttk.Entry(parent, textvariable=var, width=7, justify='right', validate='key',
                           validatecommand=(parent.register(lambda text: re.fullmatch(pattern, text) is not None), '%P'))
-        entry.grid(row=row, column=1, sticky='e', pady=1)
+        entry.grid(row=row, column=1, sticky='e', pady=pady)
         var.trace_add('write', lambda *a: entry.config(style='TEntry'))
         self._lockable.append((entry, 'normal'))
         if no_limit:
@@ -377,8 +362,9 @@ class App:
     def number_row(self, parent, key, value, row, decimal=False, no_limit=False):
         if parent.grid_size() == (0, 0):
             parent.columnconfigure(0, weight=1)
-        self._tr(ttk.Label(parent, style='Card.TLabel'), key).grid(row=row, column=0, sticky='w',
-                                                                   padx=(0, self.skin.px(BTN_GAP)), pady=1)
+        self._tr(ttk.Label(parent, style='Card.TLabel'), key).grid(
+            row=row, column=0, sticky='w', padx=(0, self.skin.px(BTN_GAP)),
+            pady=(self.skin.px(FIELD_GAP) if row > 0 else 0, 0))
         return self.number_entry(parent, value, row, decimal=decimal, no_limit=no_limit)
 
     def add_check(self, parent, key, attr, pady=0, tip=None, var=None):
@@ -692,6 +678,8 @@ class App:
         if self.tracker:
             self.tr_stop.config(state=self.stop_btn.cget('state'))
             self.tr_pause.config(state=self.pause_btn.cget('state'))
+        if hasattr(self, 'history_reason'):
+            self.show_history_reason()
         self.render()
 
     def stop_text(self):
@@ -728,15 +716,7 @@ class App:
         self.hotkey_btn.config(text=hotkey_text(self.cfg.stop_hotkey))
 
     def on_hotkey_key(self, event):
-        if not self.capturing_hotkey:
-            return None
-        if event.keysym == 'Escape':
-            self.end_hotkey_capture()
-            return 'break'
-        name = hotkey_from_event(event.keysym, event.state)
-        if name is not None:
-            self.pick_hotkey(name)
-        return 'break'
+        return handle_capture_key(self, event)
 
     def pick_hotkey(self, name):
         if not name:
@@ -868,14 +848,17 @@ class App:
     def load_history(self):
         self.history.delete(*self.history.get_children())
         self.history_reasons = {}
+        self.history_rows = {}
         self.history_run_ids = {}
         rows = read_history(limit=None)
+        self.history_total_runs = len(rows)
         for row in rows[:200]:
             outcome = row.get('outcome', '')
             iid = self.history.insert('', 'end', values=(
                 row.get('started', '')[:16], row.get('minutes', ''), grouped(row.get('sold', '')),
                 grouped(row.get('upgrades', '')), grouped(row.get('fevers', '')), t('out_' + outcome) if outcome in ('done', 'stopped', 'failed') else outcome))
             self.history_reasons[iid] = row.get('result', '')
+            self.history_rows[iid] = row
             self.history_run_ids[iid] = row.get('started', '')
 
         def total(key):
@@ -891,40 +874,45 @@ class App:
             self.history_empty.place(in_=self.history, relx=.5, rely=.5, anchor='center')
         self.show_history_reason()
 
+    def history_busy(self):
+        return self.state in BUSY
+
+    def update_history_buttons(self):
+        history_ui.update_buttons(self, self.history_busy(), t)
+
+    def on_history_select(self):
+        history_ui.on_select(self)
+
+    def forget_history_undo(self):
+        history_ui.forget_undo(self)
+
     def show_history_reason(self):
-        selected = self.history.selection()
-        if selected:
-            text = self.history_reasons.get(selected[0], '')
-        else:
-            text = t('hist_pick') if self.history_reasons else ''
-        self.history_reason.config(text=text)
-        one = len(selected) == 1
-        self.hist_report_btn.state(['!disabled' if one else 'disabled'])
-        self.hist_report_tip.text = t('tip_hist_report') if one else t('tip_hist_report_one')
+        history_ui.show_reason_with_undo(self, self.history_busy(), t('hist_pick'), t)
 
     def history_menu(self, event):
-        row = self.history.identify_row(event.y)
-        if row and row not in self.history.selection():
-            self.history.selection_set(row)
-            self.history.focus(row)
+        return history_ui.show_menu_with_delete(self, event, self.history_busy(), t)
+
+    def ask_delete_all(self):
+        return history_ui.confirm_delete_all(self, self.history_total_runs, t)
+
+    def delete_selected_history(self):
         selected = self.history.selection()
-        if not selected:
-            return 'break'
-        c = self.skin.colors
-        if self.history_popup is None:
-            from flat_menu import FlatMenu
-            self.history_popup = FlatMenu(self.history, tearoff=0, bd=0)
-        menu = self.history_popup
-        menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))
-        menu.delete(0, 'end')
-        menu.add_command(label=t('btn_hist_report'), command=self.report_selected_history,
-                         state='normal' if len(selected) == 1 else 'disabled')
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
-        return 'break'
+        if self.history_busy() or not selected:
+            return
+        self.delete_history_rows([self.history_rows[iid] for iid in selected if iid in self.history_rows], undo=True)
+
+    def delete_all_history(self):
+        if self.history_busy() or not self.history_rows or not self.ask_delete_all():
+            return
+        self.delete_history_rows(read_history(limit=None), undo=True)
+
+    def delete_history_rows(self, rows, undo=True):
+        history_ui.delete_rows(self, rows, busy=self.history_busy(), delete_fn=delete_history,
+                               reload_fn=self.load_history, translate=t, undo=undo)
+
+    def undo_history_delete(self):
+        history_ui.undo_delete(self, busy=self.history_busy(), restore_fn=restore_history,
+                               reload_fn=self.load_history, translate=t)
 
     def report_selected_history(self):
         selected = self.history.selection()
@@ -948,9 +936,12 @@ class App:
         self._showing_hint = False
         self.log_view.clear()
 
-    def open_logs(self):
-        os.makedirs(LOGS, exist_ok=True)
-        os.startfile(LOGS)
+    def open_data_folder(self):
+        os.makedirs(DATA, exist_ok=True)
+        try:
+            os.startfile(DATA)
+        except OSError as e:
+            self.write(t('err_open_data', e=e), 'warn')
 
     def open_report(self, kind='bug', run_id=None):
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, i18n.get_language(), run_id=run_id)
@@ -1079,6 +1070,7 @@ class App:
                             on_crash=lambda e: error_reports.capture('idle-forge', type(e), e, e.__traceback__))
         run_records.start_log(self.bot.logfile, VERSION, APP_TITLE, where, i18n.get_language(), self.run_settings())
         self.elapsed = 0.0
+        self.forget_history_undo()
         self.set_state('running')
         self.bot.start()
         if self.cfg.tracker:

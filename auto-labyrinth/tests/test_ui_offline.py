@@ -8,6 +8,9 @@ from unittest.mock import Mock, call
 
 
 APP = Path(__file__).absolute().parents[1] / 'app.py'
+sys.path.insert(0, str(APP.parents[1] / 'shared'))
+import history_ui  # noqa: E402
+
 HUB_PENDING = object()
 CONTRACT_KEYS = ('wip_label', 'route_scope', 'log_set_team', 'log_skip_tutorial', 'log_talk_npc', 'log_route_step',
                  'err_route_unexpected', 'log_leave_paid', 'done_lost_left', 'done_lost_twice', 'err_emu_unsupported')
@@ -51,7 +54,7 @@ def load_controller(*methods, **bindings):
     node = next(x for x in module.body if isinstance(x, ast.Assign)
                 and any(isinstance(t, ast.Name) and t.id == 'BUSY' for t in x.targets))
     scope['BUSY'] = ast.literal_eval(node.value)
-    scope.update(HUB_PENDING=HUB_PENDING, BTN_GAP=8, t=lambda key, **_: key,
+    scope.update(HUB_PENDING=HUB_PENDING, BTN_GAP=8, FIELD_GAP=4, t=lambda key, **_: key,
                  queue=SimpleNamespace(Empty=Empty), needs_resize=Mock(return_value=False),
                  messagebox=SimpleNamespace(showerror=Mock()), device_text=lambda serial: '<device>')
     scope.update(bindings)
@@ -270,7 +273,6 @@ class ActionStateTests(unittest.TestCase):
         self.assertNotIn('WINDOW_SIZES', laby_src)
 
     def test_ensure_game_size_uses_auto_size(self):
-        sys.path.insert(0, str(APP.parents[1] / 'shared'))
         import steam_window as steam
         for client, expected in (((800, 600), (960, 540)), ((1500, 900), (1488, 837))):
             with self.subTest(client=client):
@@ -451,7 +453,7 @@ class FirstReleaseCardTests(unittest.TestCase):
     def test_i18n_has_contract_keys_and_shared_emulator_texts(self):
         import string
         strings, spreads = own_strings()
-        self.assertEqual(spreads, ['EMU_TEXTS'])
+        self.assertEqual(spreads, ['EMU_TEXTS', 'HISTORY_TEXTS'])
         for key in CONTRACT_KEYS:
             with self.subTest(key=key):
                 self.assertEqual(set(strings[key]), {'en', 'vi'})
@@ -463,7 +465,7 @@ class FirstReleaseCardTests(unittest.TestCase):
 
     def test_every_constant_key_used_by_the_ui_exists(self):
         strings, _ = own_strings()
-        emu_keys = set(shared_emu_keys())
+        emu_keys = set(shared_emu_keys()) | set(history_ui.TEXTS)
         used = set()
         for path in SHIPPED:
             for node in ast.walk(ast.parse(path.read_text(encoding='utf-8-sig'))):
@@ -596,8 +598,10 @@ class LogAndHistoryTests(unittest.TestCase):
         def translate(key, **kw):
             return f"{kw['runs']} runs: {kw['battles']} battles" if key == 'hist_totals' else key
 
-        ui = load_controller('load_history', 'show_history_reason', read_history=history_read, t=translate,
-                             grouped=lambda text: f'<{text}>')
+        ui = load_controller('load_history', 'show_history_reason', 'history_busy',
+                             read_history=history_read, t=translate, BUSY=('running', 'recording', 'stopping'),
+                             history_ui=history_ui, grouped=lambda text: f'<{text}>')
+        ui.state = 'idle'
         ui.history = Mock()
         ui.history.get_children.return_value = ()
         ui.history.selection.return_value = ()
@@ -608,12 +612,23 @@ class LogAndHistoryTests(unittest.TestCase):
         ui.history_reason = Mock()
         ui.hist_report_btn = Mock()
         ui.hist_report_tip = Mock()
+        ui.hist_delete_btn = Mock()
+        ui.hist_delete_all_btn = Mock()
+        ui.hist_tips = (Mock(), Mock())
+        ui.undo_btn = Mock()
+        ui.undo_btn.winfo_manager.return_value = ''
+        ui.history_note = None
+        ui.history_undo = None
+        ui.history_marked = set()
+        ui.history_rows = {}
+        ui.history_total_runs = 0
         ui.load_history()
         history_read.assert_called_once_with(limit=None)
         ui.history_empty.place.assert_called_once_with(in_=ui.history, relx=.5, rely=.5, anchor='center')
         ui.history_totals.pack_forget.assert_called_once_with()
         ui.history_reason.config.assert_called_with(text='')
         ui.history.insert.assert_not_called()
+        ui.hist_delete_all_btn.state.assert_called_with(['disabled'])
 
         ui.load_history()
         self.assertEqual(history_read.call_args_list, [call(limit=None), call(limit=None)])
@@ -624,7 +639,30 @@ class LogAndHistoryTests(unittest.TestCase):
         self.assertIn('<2>', ui.history.insert.call_args.kwargs['values'])
         self.assertEqual(ui.history_reasons.get('#199'), 'run 199')
         self.assertNotIn('#200', ui.history_reasons)
+        self.assertEqual(ui.history_total_runs, 201)
         ui.history_reason.config.assert_called_with(text='hist_pick')
+        ui.hist_report_btn.state.assert_called_with(['disabled'])
+        ui.hist_delete_btn.state.assert_called_with(['disabled'])
+        ui.hist_delete_all_btn.state.assert_called_with(['!disabled'])
+        self.assertEqual(ui.hist_report_tip.text, 'tip_hist_report_one')
+
+        ui.history.selection.return_value = ('#1',)
+        ui.show_history_reason()
+        ui.history_reason.config.assert_called_with(text='run 1')
+        ui.hist_report_btn.state.assert_called_with(['!disabled'])
+        ui.hist_delete_btn.state.assert_called_with(['!disabled'])
+        self.assertEqual(ui.hist_report_tip.text, 'tip_hist_report')
+
+        ui.history.selection.return_value = ('#1', '#2')
+        ui.show_history_reason()
+        ui.hist_report_btn.state.assert_called_with(['disabled'])
+        ui.hist_delete_btn.state.assert_called_with(['!disabled'])
+        self.assertEqual(ui.hist_report_tip.text, 'tip_hist_report_one')
+
+        ui.state = 'running'
+        ui.show_history_reason()
+        ui.hist_delete_btn.state.assert_called_with(['disabled'])
+        ui.hist_delete_all_btn.state.assert_called_with(['disabled'])
 
 
 if __name__ == '__main__':

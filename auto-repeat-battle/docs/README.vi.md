@@ -25,7 +25,7 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 tới khi bạn mở lại và gọi bạn một lần (nút của tool trên thanh tác vụ nhấp nháy, kèm một tiếng báo nhẹ nếu đang bật âm
 báo), hoặc tự mở lại game nếu bật *Tự mở lại game khi bị thu nhỏ*. Thanh tiến độ chỉ hiện khi có đặt số trận / số bàn hoặc
 **Dừng sau (phút)**.
-Tab *Lịch sử* liệt kê mọi lần chạy.
+Tab *Lịch sử* liệt kê mọi lần chạy: chọn dòng để bấm **Báo lỗi**, hoặc xoá bằng **Xoá** (phím Delete hoặc chuột phải), **Xoá tất cả** (hỏi trước) và **Hoàn tác** (Ctrl+Z). Xoá tắt khi tool đang chạy và vẫn giữ log cùng ảnh chụp. **Mở thư mục dữ liệu** mở thư mục của tool.
 
 | Cài đặt | Nghĩa |
 |---|---|

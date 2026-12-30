@@ -18,6 +18,7 @@ from _common import SETTINGS, report
 import emu_source  # noqa: E402
 from fakes import FakeHub, crash_callback_checks, look_checks, stop_key_checks  # noqa: E402
 import forge  # noqa: E402
+import history_ui  # noqa: E402
 import i18n  # noqa: E402
 import run_records  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
@@ -86,6 +87,7 @@ def used_keys():
     keys.update(k for k, _, _ in app.TASKS)
     keys.update(tip for _, _, tip in app.TASKS if tip)
     keys.update(emu_source.TEXTS)
+    keys.update(history_ui.TEXTS)
     keys.update(('msg_options_help', 'out_done', 'out_stopped', 'out_failed', 'size_fail_fullscreen',
                  'size_fail_too_big', 'size_fail_other'))
     return keys

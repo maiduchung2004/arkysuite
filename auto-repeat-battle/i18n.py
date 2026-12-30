@@ -6,12 +6,14 @@ if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 
 from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
+from history_ui import TEXTS as HISTORY_TEXTS  # noqa: E402
 
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 
 
 STRINGS = {
     **EMU_TEXTS,
+    **HISTORY_TEXTS,
     'image': {'en': ' Image: {path}', 'vi': ' Ảnh: {path}'},
     'err_need_admin': {
         'en': 'Windows blocks clicks into the game (the game runs as administrator): run the tool as administrator.',
@@ -371,10 +373,6 @@ STRINGS = {
     'hist_pick': {'en': 'Select a row to see why it stopped.', 'vi': 'Chọn một dòng để xem lý do dừng.'},
     'hist_empty': {'en': 'No runs yet. When a run ends, its result shows here.',
                    'vi': 'Chưa có lần chạy nào. Chạy xong, kết quả sẽ hiện ở đây.'},
-    'btn_open_logs': {'en': 'Open logs folder', 'vi': 'Mở thư mục log'},
-    'btn_hist_report': {'en': 'Report', 'vi': 'Báo lỗi'},
-    'tip_hist_report': {'en': 'Report a problem with the selected run', 'vi': 'Báo lỗi cho lần chạy đang chọn'},
-    'tip_hist_report_one': {'en': 'Select one run to report', 'vi': 'Chọn một lần chạy để báo lỗi'},
 }
 
 from lang import Lang  # noqa: E402

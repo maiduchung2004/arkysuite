@@ -22,6 +22,7 @@ import win32api
 
 from i18n import t
 from adb_game import restore_emulator
+import history_ui
 from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, WhiteIcon,
                       is_picture_frozen, prepare_emulator, recover_frozen_capture, wake_frozen_window)
 from run_log import RunLog
@@ -1748,25 +1749,21 @@ class RepeatBot(RunLog):
                'minutes': f'{self.elapsed() / 60:.1f}',
                'battles': self.runs_done, 'target': self.cfg.runs, 'leif': self.leif_used,
                'outcome': self.outcome or '', 'result': self.result or '', 'mode': self.cfg.mode}
-        try:
-            new = not os.path.exists(HISTORY)
-            with open(HISTORY, 'a', newline='', encoding='utf-8') as f:
-                w = csv.DictWriter(f, fieldnames=HISTORY_FIELDS)
-                if new:
-                    w.writeheader()
-                w.writerow(row)
-        except OSError:
-            pass
+        history_ui.append_csv_history(
+            HISTORY, HISTORY_FIELDS, row,
+            on_pending=lambda p: self.log(t('log_history_pending', path=p), 'warn'))
 
 
 def read_history(limit=200):
-    try:
-        with open(HISTORY, encoding='utf-8', newline='') as f:
-            rows = list(csv.DictReader(f))
-    except OSError:
-        return []
-    rows.reverse()
-    return rows[:limit] if limit else rows
+    return history_ui.read_csv_history(HISTORY, limit=limit)
+
+
+def delete_history(rows):
+    return history_ui.delete_csv_history_all(HISTORY, rows)
+
+
+def restore_history(before, after):
+    return history_ui.restore_csv_history_all(before, after)
 
 
 class Recorder:

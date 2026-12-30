@@ -1,7 +1,9 @@
 from emu_source import TEXTS as EMU_TEXTS
+from history_ui import TEXTS as HISTORY_TEXTS
 
 SHARED = {
     **EMU_TEXTS,
+    **HISTORY_TEXTS,
     'btn_find': {'en': 'Find again', 'vi': 'Tìm lại'},
     'win_found': {'en': '● Epic Seven · {w}×{h}', 'vi': '● Epic Seven · {w}×{h}'},
     'win_missing': {'en': '● Game not found', 'vi': '● Không tìm thấy game'},
@@ -52,10 +54,6 @@ TEXT = {
     'Started': 'Bắt đầu',
     'Min': 'Phút',
     'Result': 'Kết quả',
-    'Open logs': 'Mở thư mục log',
-    'Report': 'Báo lỗi',
-    'Report a problem with the selected run': 'Báo lỗi cho lần chạy đang chọn',
-    'Select one run to report': 'Chọn một lần chạy để báo lỗi',
     'No runs yet.': 'Chưa có lượt chạy nào.',
     'Press Start; run actions will appear here.': 'Bấm Bắt đầu; các bước chạy sẽ hiện ở đây.',
     'Turn off sound': 'Tắt âm thanh',
@@ -89,6 +87,10 @@ TEXT = {
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}',
     'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}':
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}  Làm mới: {refreshes}',
+    'Bought {flags} flags ({skystone} Skystone).': 'Đã mua {flags} cờ ({skystone} Skystone).',
+    'Saved {n} recent frames to {folder}.': 'Đã lưu {n} khung hình gần nhất vào {folder}.',
+    'Details: logs\\app_error.log': 'Chi tiết: logs\\app_error.log',
+    'Unexpected error: {err}': 'Lỗi không mong đợi: {err}',
     'NPC: runs the NPC Challenge tab and always fights slot 3.\nPlayers: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and only uses Free refresh.\nOpponent slots: choose which of the 3 opponent slots (1 to 3, top to bottom) to fight in Players mode (fixed to 3 in NPC mode).':
         'NPC: chạy ở tab NPC Challenge và luôn đánh ô thứ 3.\nNgười chơi: chạy ở tab Opponents, chọn ngẫu nhiên trong các ô đối thủ còn hợp lệ, bỏ qua đối thủ đã thua, làm mới danh sách sau khi thắng và chỉ bấm Refresh khi miễn phí.\nÔ đối thủ: chọn các ô trong 3 đối thủ (1 đến 3, từ trên xuống dưới) được phép đánh ở chế độ Người chơi (chế độ NPC cố định ô 3).',
     'Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\nBuy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.':

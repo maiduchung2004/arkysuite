@@ -160,6 +160,50 @@ def history_checks(a):
     a.root.update()
     results.append(('xoá hết lịch sử: dải tổng ẩn lại, chữ mờ hiện lại',
                     not a.history_totals.winfo_manager() and empty.winfo_manager() == 'place', ''))
+    # Delete, Delete all (cancel + confirm), Undo, external edit, and running lock
+    with open(arb.HISTORY, 'w', encoding='utf-8', newline='') as f:
+        f.write('started,minutes,battles,target,leif,outcome,result,mode\n'
+                '2026-12-09 10:00:00,3.0,2,2,0,done,r1,repeat\n'
+                '2026-12-09 11:00:00,4.0,3,3,0,done,r2,repeat\n'
+                '2026-12-09 12:00:00,5.0,4,4,0,done,r3,repeat\n')
+    a.load_history()
+    a.root.update()
+    ids = a.history.get_children()
+    a.history.selection_set(ids[:2])
+    a.on_history_select()
+    a.root.update()
+    multi_ok = (a.hist_report_btn.instate(['disabled'])
+                and not a.hist_delete_btn.instate(['disabled'])
+                and not a.hist_delete_all_btn.instate(['disabled']))
+    results.append(('chọn 2 dòng: Báo lỗi tắt, Xoá và Xoá tất cả bật', multi_ok, ''))
+    a.hist_delete_btn.invoke()
+    a.root.update()
+    del_ok = len(a.history.get_children()) == 1 and bool(a.undo_btn.winfo_manager())
+    results.append(('bấm Xoá: còn 1 dòng và hiện Hoàn tác', del_ok, str(len(a.history.get_children()))))
+    a.undo_btn.invoke()
+    a.root.update()
+    undo_ok = len(a.history.get_children()) == 3 and len(a.history.selection()) == 2
+    results.append(('bấm Hoàn tác: khôi phục đủ 3 dòng và chọn lại 2 dòng', undo_ok, str(len(a.history.get_children()))))
+    a.ask_delete_all = lambda: False
+    a.hist_delete_all_btn.invoke()
+    a.root.update()
+    results.append(('Xoá tất cả bấm Huỷ: giữ nguyên 3 dòng', len(a.history.get_children()) == 3, ''))
+    a.ask_delete_all = lambda: True
+    a.hist_delete_all_btn.invoke()
+    a.root.update()
+    results.append(('Xoá tất cả xác nhận: bảng trống và hiện Hoàn tác',
+                    len(a.history.get_children()) == 0 and bool(a.undo_btn.winfo_manager()), ''))
+    a.undo_btn.invoke()
+    a.root.update()
+    a.state = 'running'
+    a.show_history_reason()
+    busy_ok = a.hist_delete_btn.instate(['disabled']) and a.hist_delete_all_btn.instate(['disabled'])
+    a.state = 'idle'
+    a.show_history_reason()
+    results.append(('đang chạy: khoá nút Xoá và Xoá tất cả', busy_ok, ''))
+    os.remove(arb.HISTORY)
+    a.load_history()
+    a.root.update()
     return results
 
 

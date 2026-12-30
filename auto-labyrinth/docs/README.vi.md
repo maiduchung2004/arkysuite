@@ -26,8 +26,7 @@ bằng Clear Portal. Tool bấm ngầm: cửa sổ khác có thể che game. Too
 4. Tool chạy tới khi đã ra khỏi Khu 1, hoặc khi bấm **Dừng** hoặc **F10**.
 
 **Tạm dừng** dừng ở ngã rẽ kế tiếp. Muốn chạy tiếp, đưa game về một ngã rẽ trong mê cung rồi bấm **Chạy tiếp**. Nếu game
-bị thu nhỏ, tool chờ tới khi bạn mở lại, hoặc tự mở lại game nếu bật *Tự mở lại game khi bị thu nhỏ*. Tab *Lịch sử* liệt
-kê mọi lần chạy; chọn một dòng để xem lý do dừng.
+bị thu nhỏ, tool chờ tới khi bạn mở lại, hoặc tự mở lại game nếu bật *Tự mở lại game khi bị thu nhỏ*. Tab *Lịch sử* liệt kê mọi lần chạy; chọn một dòng để xem lý do dừng hoặc bấm **Báo lỗi**. Có thể xoá bằng **Xoá** (phím Delete hoặc chuột phải), **Xoá tất cả** (hỏi trước) và **Hoàn tác** (Ctrl+Z). Xoá tắt khi tool đang chạy và vẫn giữ log cùng ảnh chụp. **Mở thư mục dữ liệu** mở thư mục của tool.
 
 | Bước | Tool làm gì |
 |---|---|

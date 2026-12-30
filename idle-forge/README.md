@@ -22,7 +22,7 @@ Request rewards. It clicks in the background: other windows may cover the game, 
 **Stop** and **Pause** first finish the current step. After **Stop** the button reads **Stop now (F9)**: press it to stop at
 once. **Resume** continues after a pause. If the game gets minimized, the tool waits until you open it again and calls you
 once (the taskbar button flashes, with a short sound if the sound is on), or restores it itself with
-*Restore the game when minimized*. The *History* tab lists every run.
+*Restore the game when minimized*. The *History* tab lists every run: select a run to press **Report**, or delete runs with **Delete** (Delete key or right-click), **Delete all** (asks first) and **Undo** (Ctrl+Z). Deleting is off while the tool runs and keeps logs and screenshots. **Open data folder** opens the tool's folder.
 
 | Task | What the tool does |
 |---|---|

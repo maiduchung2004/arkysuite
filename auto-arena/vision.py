@@ -110,6 +110,17 @@ class ArenaVision(VisionMixin):
     def observations(self, raw):
         return self._scan(raw)[2]
 
+    def diagnose(self, raw):
+        _, _, marks = self._scan(raw)
+        if not marks:
+            return 'no frame'
+        scored = sorted(((score, bright, name) for name, (score, bright, _) in marks.items()), reverse=True)
+        return ' '.join(
+            f'{name}={score:.2f}/b{bright:.2f}'
+            for i, (score, bright, name) in enumerate(scored)
+            if i < 5 or score >= self.SCREEN_THRESHOLD - 0.15
+        )
+
     def _scan(self, raw):
         if raw is None or raw.shape[0] < BASE_H or raw.shape[1] < BASE_W:
             return None, None, {}

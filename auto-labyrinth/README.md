@@ -27,7 +27,7 @@ Labyrinths and Areas are not supported yet.
 
 **Pause** stops at the next junction. To continue, bring the game back to a junction in the Labyrinth and press
 **Resume**. If the game gets minimized, the tool waits until you open it again, or restores it by itself when
-*Restore the game when minimized* is on. The *History* tab lists every run; select a row to see why it stopped.
+*Restore the game when minimized* is on. The *History* tab lists every run; select a row to see why it stopped or press **Report**. You can remove runs with **Delete** (Delete key or right-click), **Delete all** (asks first) and **Undo** (Ctrl+Z). Deleting is off while the tool runs and keeps logs and screenshots. **Open data folder** opens the tool's folder.
 
 | Step | What the tool does |
 |---|---|

@@ -1,6 +1,8 @@
 """PC shell for Auto Arena (NPC Challenge and Battle)."""
 
+import csv
 from datetime import datetime
+import json
 import os
 from pathlib import Path
 from queue import Empty, Queue
@@ -10,33 +12,38 @@ from threading import Event, Thread
 from time import monotonic
 import tkinter as tk
 from tkinter import messagebox, ttk
+import traceback
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'shared'))
 import numpy_threads
 
 numpy_threads.limit(1)
 
+import cv2
+
 from arena import ALL_SLOTS, FLAGS_PER_PURCHASE, MODES, NPC_SLOT, SKYSTONE_PER_PURCHASE, Options
 from i18n import REASONS, translate
-from runner import run_arena
+from runner import RECENT_EVERY, RECENT_FRAMES, run_arena
 from vision import ArenaVision, ROOT
 
 from adb_game import detect_emulators, enable_bluestacks_adb
 from base_frame import BASE_H, BASE_W
-from emu_source import EmulatorSource
+from bot_base import DiagBuffer
+from emu_source import EmulatorSource, device_text
 import error_reports
-from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, hotkey_from_event, hotkey_ok, hotkey_text
+from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, handle_capture_key, hotkey_ok, hotkey_text
 from hub_link import EmbeddedRoot, TOOL_SIZE, VERSION, single_instance, use_logo
 from lang import detect
 from numfmt import NO_DATA, compact_number, number
 from opt_in import default_dir, load_json, save_json
 import report
 from run_log import LogView, RunLog
+import history_ui
 import run_records
 from run_records import start_log
 from sources import BlueStacksArena, SteamArena, find_source
 from theme import CORNERS, PALETTES
-from ui_style import (ADV_FIELD_W, BTN_GAP, BUTTON_PAD, CARD_GAP, CARD_PAD, COL_GAP, COMBO_PAD, ENTRY_PAD, FONT_BODY,
+from ui_style import (ADV_FIELD_W, BTN_GAP, BUTTON_PAD, CARD_GAP, CARD_PAD, COL_GAP, COMBO_PAD, ENTRY_PAD, FIELD_GAP, FONT_BODY,
                       FONT_VALUE, INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection,
                       IconBar, EstimateLabel, Placeholder, Skin, Tip, apply_base_styles, color_dropdown, dark_title_bar, info_button,
@@ -62,14 +69,20 @@ OPTIONS_HELP = ('Quick Battle: uses available Quick Match chances, then plays no
 SUMMARY = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}'
 SUMMARY_BATTLE = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}'
 HISTORY_TOTALS = 'Total: {runs} runs · {battles} battles · {wins} wins · {losses} losses'
-LOG_COLORS = {'time': 'muted', 'info': 'fg', 'warn': 'warn', 'error': 'bad', 'done': 'ok'}
+LOG_COLORS = {'time': 'muted', 'info': 'fg', 'win': 'ok', 'warn': 'warn', 'error': 'bad', 'done': 'ok'}
 PILL_STYLE = {'idle': 'muted', 'running': 'ok', 'done': 'ok', 'stopped': 'warn', 'failed': 'bad'}
 PILL_TEXT = {'idle': 'Ready', 'running': 'Running', 'done': 'Done', 'stopped': 'Stopped', 'failed': 'Error'}
 RESULT_TEXT = {'done': 'Finished', 'stopped': 'Stopped', 'failed': 'Error'}
 HISTORY_COLUMNS = [('started', 'Started', 132), ('minutes', 'Min', 52), ('battles', 'Battles', 64),
                    ('wins', 'Wins', 56), ('losses', 'Losses', 56), ('result', 'Result', 76)]
+HISTORY_FIELDS = ['started', 'minutes', 'battles', 'wins', 'losses', 'purchases', 'refreshes',
+                  'mode', 'outcome', 'code', 'result']
+DIAG_KEEP_RUNS = 5
+STOPPED_FRAMES = 3
 END_RE = re.compile(r'end:\s*(.+)$')
 KV_RE = re.compile(r'([a-z_]+)=([^\s]+)')
+MODE_RE = re.compile(r'\bmode=(npc|battle)\b')
+_APP = None
 
 
 def duration(seconds):
@@ -82,6 +95,7 @@ def duration(seconds):
 def parse_end_record(file):
     try:
         with open(file, 'rb') as handle:
+            head = handle.readline(4000).decode('utf-8', 'replace')
             size = file.stat().st_size
             handle.seek(max(0, size - 8000))
             tail = handle.read().decode('utf-8', 'replace')
@@ -105,6 +119,7 @@ def parse_end_record(file):
         except ValueError:
             return 0
 
+    mode_match = MODE_RE.search(head)
     return {
         'result': fields.get('result', 'failed'),
         'code': code,
@@ -112,6 +127,9 @@ def parse_end_record(file):
         'battles': as_int('battles'),
         'wins': as_int('wins'),
         'losses': as_int('losses'),
+        'purchases': as_int('purchases'),
+        'refreshes': as_int('refreshes'),
+        'mode': mode_match.group(1) if mode_match else '',
     }
 
 
@@ -123,6 +141,8 @@ class SessionLog(RunLog):
 
 class App:
     def __init__(self, root):
+        global _APP
+        _APP = self
         self.root = root
         self.hub = root if isinstance(root, EmbeddedRoot) else None
         self.events = Queue()
@@ -141,6 +161,9 @@ class App:
         self.elapsed = None
         self.data = Path(default_dir()) / TOOL
         self.logs = self.data / 'logs'
+        self.diag_dir = self.logs / 'diag'
+        self.history_path = self.logs / 'history.csv'
+        self.legacy_hidden_path = self.data / 'history_hidden.json'
         self.settings = self.data / 'settings.json'
         saved = load_json(self.settings)
         if not isinstance(saved, dict):
@@ -437,29 +460,12 @@ class App:
 
         hist_tab = self.skin.pane(self.tabs)
         self.tabs.add(hist_tab, text=self.t('History'))
-        hist_bottom = ttk.Frame(hist_tab, style='Log.TFrame', padding=self.skin.pad((INSET - PANE_PAD, 8, INSET - PANE_PAD, 4)))
-        hist_bottom.pack(side='bottom', fill='x')
-        ttk.Frame(hist_tab, style='PaneLine.TFrame', height=1).pack(side='bottom', fill='x')
-        hist_actions = ttk.Frame(hist_bottom, style='Log.TFrame')
-        hist_actions.pack(side='right')
-        self.hist_report_btn = ttk.Button(hist_actions, text=self.t('Report'), command=self.report_selected_history,
-                                          style='Ghost.Log.TButton')
-        self.hist_report_btn.pack(side='left', padx=(0, px(8)))
-        self.labels.append((self.hist_report_btn, 'Report'))
-        self.hist_report_tip = Tip(self.hist_report_btn, '')
-        self.open_logs_btn = ttk.Button(hist_actions, text=self.t('Open logs'), command=self.open_logs,
-                                        style='Log.TButton')
-        self.open_logs_btn.pack(side='left')
-        self.labels.append((self.open_logs_btn, 'Open logs'))
-        self.history_reason = ttk.Label(hist_bottom, text='', style='Log.Muted.TLabel', wraplength=280, justify='left')
-        self.history_reason.pack(side='left', fill='x', expand=True)
-        hist_bottom.bind('<Configure>', lambda e: self.history_reason.configure(wraplength=max(
-            px(120), e.width - hist_actions.winfo_reqwidth() - px(24))))
+        history_ui.build_footer(self, hist_tab, open_data_cmd=self.open_data_folder)
         self.history_totals = ttk.Label(hist_tab, text='', style='Log.Muted.TLabel',
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
         self.history = ttk.Treeview(hist_tab, columns=[col for col, _, _ in HISTORY_COLUMNS], show='headings',
-                                    height=9, selectmode='browse')
+                                    height=9, selectmode='extended')
         for name, _, width in HISTORY_COLUMNS:
             w = px(width)
             self.history.column(name, width=w, minwidth=w,
@@ -469,9 +475,7 @@ class App:
         self.history.configure(yscrollcommand=self.history_scroll.set)
         self.history_scroll.pack(side='right', fill='y')
         self.history.pack(side='left', fill='both', expand=True, padx=(px(INSET - PANE_PAD), 0))
-        self.history.bind('<<TreeviewSelect>>', lambda _event: self.show_history_reason())
-        self.history_popup = None
-        self.history.bind('<Button-3>', self.history_menu)
+        history_ui.bind_tree(self)
         self.history_empty = ttk.Label(hist_tab, text=self.t('No runs yet.'), style='Empty.TLabel')
         self.labels.append((self.history_empty, 'No runs yet.'))
 
@@ -505,8 +509,7 @@ class App:
         return IDLE_BATTLE if self.mode.get() == 'battle' else IDLE_NPC
 
     def section(self, parent, title, help_text=None):
-        pad = (CARD_PAD[0], 5, CARD_PAD[2], 5)
-        card = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(pad))
+        card = ttk.Frame(parent, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
         card.pack(fill='x', pady=(0, self.skin.px(CARD_GAP)))
         header = ttk.Frame(card, style='CardInner.TFrame')
         header.pack(fill='x')
@@ -521,16 +524,17 @@ class App:
             button.pack(side='left', padx=(self.skin.px(INFO_GAP), 0))
             self.help_entries.append((button, title, help_text))
         content = ttk.Frame(card, style='CardInner.TFrame')
-        content.pack(fill='x', pady=(self.skin.px(TITLE_GAP - 1), 0))
+        content.pack(fill='x', pady=(self.skin.px(TITLE_GAP), 0))
         return content, header
 
     def number_row(self, parent, text, var, row):
+        pady = (self.skin.px(FIELD_GAP) if row > 0 else 0, 0)
         label = ttk.Label(parent, text=self.t(text), style='Card.TLabel')
-        label.grid(row=row, column=0, sticky='w', padx=(0, self.skin.px(BTN_GAP)), pady=1)
+        label.grid(row=row, column=0, sticky='w', padx=(0, self.skin.px(BTN_GAP)), pady=pady)
         self.labels.append((label, text))
         entry = ttk.Entry(parent, textvariable=var, width=7, justify='right', validate='key', style='Arena.TEntry',
                           validatecommand=(parent.register(lambda val: re.fullmatch(r'\d*', val) is not None), '%P'))
-        entry.grid(row=row, column=1, sticky='e', pady=1)
+        entry.grid(row=row, column=1, sticky='e', pady=pady)
         off = None
         if var is self.losses:
             off = lambda: self.mode.get() != 'battle'
@@ -686,7 +690,10 @@ class App:
         self.log_box.configure(background=c['panel'], foreground=c['fg'], insertbackground=c['fg'],
                                selectbackground=c['accent'], selectforeground=c['accent_fg'])
         for tag, key in LOG_COLORS.items():
-            self.log_box.tag_configure(tag, foreground=c[key])
+            if tag == 'win':
+                self.log_box.tag_configure(tag, foreground=c[key], font=font(FONT_BODY + ('bold',)))
+            else:
+                self.log_box.tag_configure(tag, foreground=c[key])
         for box in (self.lang_box, self.device_box):
             color_dropdown(box, c)
         dark_title_bar(self.root, self.theme == 'dark')
@@ -830,15 +837,7 @@ class App:
         self.hotkey_btn.configure(text=hotkey_text(self.stop_hotkey))
 
     def on_hotkey_key(self, event):
-        if not self.capturing_hotkey:
-            return None
-        if event.keysym == 'Escape':
-            self.end_hotkey_capture()
-            return 'break'
-        name = hotkey_from_event(event.keysym, event.state)
-        if name is not None:
-            self.pick_hotkey(name)
-        return 'break'
+        return handle_capture_key(self, event)
 
     def pick_hotkey(self, name):
         if not name:
@@ -863,21 +862,8 @@ class App:
         return report.open_report(self.root, kind, self.report_ctx, self.skin.colors, self.language, run_id=run_id)
 
     def report_runs(self):
-        rows = []
-        if self.logs.is_dir():
-            for file in sorted(self.logs.glob('run_*.log'), reverse=True)[:200]:
-                try:
-                    started = datetime.strptime(file.stem, 'run_%Y%m%d_%H%M%S')
-                except ValueError:
-                    continue
-                rec = parse_end_record(file)
-                if not rec:
-                    continue
-                reason = self.t(REASONS.get(rec['code'], 'The game screen could not be verified'))
-                rows.append(run_records.Run(started, str(file), reason, rec['result'] == 'failed', rec['after']))
         return run_records.all_runs(str(self.logs),
-                                    [(f'{r.started:%Y-%m-%d %H:%M:%S}', r.seconds / 60 if r.seconds is not None else '',
-                                      r.reason, r.failed) for r in rows],
+                                    run_records.table_rows(self.read_history(limit=None)),
                                     running=self.worker is not None)
 
     def report_details(self):
@@ -906,35 +892,54 @@ class App:
         ctx['game_pictures'] = lambda r=run_id: self.report_pictures(selected=r)
         return ctx
 
+    def history_busy(self):
+        return self.worker is not None
+
+    def update_history_buttons(self):
+        history_ui.update_buttons(self, self.history_busy(), self.t)
+
+    def on_history_select(self):
+        history_ui.on_select(self)
+
+    def forget_history_undo(self):
+        history_ui.forget_undo(self)
+
     def history_menu(self, event):
-        row = self.history.identify_row(event.y)
-        if row and row not in self.history.selection():
-            self.history.selection_set(row)
-            self.history.focus(row)
+        return history_ui.show_menu_with_delete(self, event, self.history_busy(), self.t)
+
+    def ask_delete_all(self):
+        return history_ui.confirm_delete_all(self, self.history_total_runs, self.t)
+
+    def delete_selected_history(self):
         selected = self.history.selection()
-        if not selected:
-            return 'break'
-        c = self.skin.colors
-        if self.history_popup is None:
-            from flat_menu import FlatMenu
-            self.history_popup = FlatMenu(self.history, tearoff=0, bd=0)
-        menu = self.history_popup
-        menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))
-        menu.delete(0, 'end')
-        menu.add_command(label=self.t('Report'), command=self.report_selected_history,
-                         state='normal' if len(selected) == 1 else 'disabled')
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
-        return 'break'
+        if self.history_busy() or not selected:
+            return
+        self.delete_history_rows([self.history_rows[iid] for iid in selected if iid in self.history_rows], undo=True)
+
+    def delete_all_history(self):
+        if self.history_busy() or not self.history_rows or not self.ask_delete_all():
+            return
+        self.delete_history_rows(self.read_history(limit=None), undo=True)
+
+    def delete_history_rows(self, rows, undo=True):
+        history_ui.delete_rows(
+            self, rows, busy=self.history_busy(),
+            delete_fn=lambda target: history_ui.delete_csv_history_all(str(self.history_path), target),
+            reload_fn=lambda: self.restore_history(select_first=False),
+            translate=self.t, undo=undo, locked_key='err_history_locked')
+
+    def undo_history_delete(self):
+        history_ui.undo_delete(
+            self, busy=self.history_busy(),
+            restore_fn=history_ui.restore_csv_history_all,
+            reload_fn=lambda: self.restore_history(select_first=False),
+            translate=self.t, locked_key='err_history_locked')
 
     def report_selected_history(self):
         selected = self.history.selection()
         if len(selected) != 1:
             return
-        run_id = run_records.find_run_id(self.report_runs(), selected[0])
+        run_id = run_records.find_run_id(self.report_runs(), self.history_run_ids.get(selected[0]))
         self.open_report('bug', run_id=run_id)
 
     def copy_log(self):
@@ -956,12 +961,12 @@ class App:
         self._showing_hint = False
         self.log_view.clear()
 
-    def open_logs(self):
+    def open_data_folder(self):
         try:
-            self.logs.mkdir(parents=True, exist_ok=True)
-            os.startfile(str(self.logs))
-        except OSError:
-            pass
+            self.data.mkdir(parents=True, exist_ok=True)
+            os.startfile(str(self.data))
+        except OSError as e:
+            self.log_view.add(self.t('err_open_data', e=e), 'warn')
 
     def on_slot_var_change(self, *_args):
         if not self._syncing_slots and self.mode.get() == 'battle':
@@ -1015,6 +1020,8 @@ class App:
         else:
             self.stop_button.pack_forget()
             self.start_button.pack(fill='x')
+        if hasattr(self, 'history_reason'):
+            self.show_history_reason()
 
     def settings_dict(self):
         limit = self.purchase_limit()
@@ -1082,12 +1089,125 @@ class App:
         adb_serial = (self.emu.adb_var.get().strip()
                       or (self.emu.emulator_choice[1] if len(self.emu.emulator_choice) >= 2 else ''))
         self.worker = Thread(target=self.work, args=(platform, options, self.language, adb_serial), daemon=True)
+        self.forget_history_undo()
         self.update_controls()
         self.worker.start()
+
+    def _read_legacy_hidden_ids(self):
+        try:
+            parsed = json.loads(self.legacy_hidden_path.read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError, UnicodeDecodeError):
+            return set()
+        if not isinstance(parsed, list):
+            return set()
+        return {str(item) for item in parsed if isinstance(item, str)}
+
+    def _migrate_history_from_logs(self):
+        if self.history_path.exists() or not self.logs.is_dir():
+            return
+        hidden = self._read_legacy_hidden_ids()
+        rows = []
+        for file in sorted(self.logs.glob('run_*.log')):
+            if file.stem in hidden:
+                continue
+            try:
+                started = datetime.strptime(file.stem, 'run_%Y%m%d_%H%M%S')
+            except ValueError:
+                continue
+            rec = parse_end_record(file)
+            if not rec:
+                continue
+            rows.append({
+                'started': f'{started:%Y-%m-%d %H:%M:%S}',
+                'minutes': f"{rec['after'] / 60:.1f}",
+                'battles': rec['battles'],
+                'wins': rec['wins'],
+                'losses': rec['losses'],
+                'purchases': rec['purchases'],
+                'refreshes': rec['refreshes'],
+                'mode': rec['mode'],
+                'outcome': rec['result'],
+                'code': rec['code'],
+                'result': REASONS.get(rec['code'], 'The game screen could not be verified'),
+            })
+        if not rows:
+            return
+        tmp = self.history_path.with_suffix('.csv.tmp')
+        try:
+            self.logs.mkdir(parents=True, exist_ok=True)
+            with open(tmp, 'w', newline='', encoding='utf-8') as handle:
+                writer = csv.DictWriter(handle, fieldnames=HISTORY_FIELDS)
+                writer.writeheader()
+                writer.writerows(rows)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(tmp, self.history_path)
+        except OSError:
+            pass
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+
+    def read_history(self, limit=200):
+        self._migrate_history_from_logs()
+        return history_ui.read_csv_history(str(self.history_path), limit=limit)
+
+    def write_history(self, started_dt, elapsed, result, mode, outcome, code, message, log=None, language=None):
+        row = {
+            'started': f'{started_dt:%Y-%m-%d %H:%M:%S}',
+            'minutes': f'{elapsed / 60:.1f}',
+            'battles': getattr(result, 'battles', 0),
+            'wins': getattr(result, 'wins', 0),
+            'losses': getattr(result, 'losses', 0),
+            'purchases': getattr(result, 'purchases', 0),
+            'refreshes': getattr(result, 'refreshes', 0),
+            'mode': mode,
+            'outcome': outcome or '',
+            'code': code or '',
+            'result': message or '',
+        }
+        on_pending = ((lambda p: log.log(translate(language or self.language, 'log_history_pending', path=p), 'warn'))
+                      if log is not None else None)
+        history_ui.append_csv_history(str(self.history_path), HISTORY_FIELDS, row, on_pending=on_pending)
+
+    def save_stop_image(self, img, tag, source, vision, log):
+        if img is None:
+            return None
+        path = self.logs / f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png'
+        try:
+            self.logs.mkdir(parents=True, exist_ok=True)
+            ok, encoded = cv2.imencode('.png', img)
+            if ok:
+                encoded.tofile(str(path))
+            raw = getattr(source, 'last_raw', None)
+            if raw is not None and raw.shape[:2] != img.shape[:2]:
+                ok_raw, encoded_raw = cv2.imencode('.png', raw)
+                if ok_raw:
+                    encoded_raw.tofile(str(path)[:-4] + '_raw.png')
+            raw_part = f' raw={raw.shape[1]}x{raw.shape[0]}' if raw is not None and raw.shape[:2] != img.shape[:2] else ''
+            log.trace(lambda: f'[diag] {tag} frame={img.shape[1]}x{img.shape[0]}{raw_part} {vision.diagnose(img)}')
+        except OSError:
+            return None
+        return path
+
+    def _game_description(self, platform, source):
+        if platform == 'emulator':
+            w, h = getattr(source, 'size', (0, 0))
+            return f'{source.emulator} ({device_text(source.serial)}, {w} × {h})'
+        w, h = source.client_size() if hasattr(source, 'client_size') and source.alive() else (0, 0)
+        return f'Steam ({w} × {h})'
 
     def work(self, platform, options, language, adb_serial=''):
         source = None
         log = None
+        diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
+        vision = None
+        result = None
+        started_dt = datetime.now()
+        run_id = f'{started_dt:%Y%m%d_%H%M%S}'
         started = monotonic()
         outcome = 'failed'
         try:
@@ -1095,35 +1215,67 @@ class App:
             if source is None:
                 self.events.put(('status', 'Game not found or unavailable.'))
                 return
-            filename = self.logs / f'{datetime.now():run_%Y%m%d_%H%M%S.log}'
-            start_log(filename, VERSION, TITLE, platform, language,
+            filename = self.logs / f'run_{run_id}.log'
+            game_desc = self._game_description(platform, source)
+            start_log(filename, VERSION, TITLE, game_desc, language,
                       ', '.join(f'{key}={value}' for key, value in vars(options).items()))
             log = SessionLog(filename, self.events)
+            log.win = source
             log.log(translate(language, 'Players mode started.' if options.mode == 'battle' else 'NPC mode started.'))
             gate = usage_stats.for_run('auto-arena')
+            vision = ArenaVision(ROOT / 'assets')
             result = run_arena(
-                ArenaVision(ROOT / 'assets'),
+                vision,
                 source,
                 options,
                 self.stop,
                 log,
                 lambda: gate(platform),
                 on_update=lambda run: self.events.put(('counts', (run.battles, run.wins, run.losses))),
+                diag_buf=diag_buf,
+                on_buy_flags=lambda _run: log.log(
+                    translate(language, 'Bought {flags} flags ({skystone} Skystone).',
+                              flags=FLAGS_PER_PURCHASE, skystone=SKYSTONE_PER_PURCHASE),
+                    'win',
+                ),
             )
+            elapsed = monotonic() - started
             message = REASONS.get(result.stop_reason, 'The game screen could not be verified')
             complete = result.stop_reason in ('BATTLE_LIMIT', 'TIME_LIMIT', 'LOSS_LIMIT', 'OUT_OF_FLAGS', 'NO_OPPONENT')
             outcome = 'done' if complete else 'stopped' if result.stop_reason == 'STOPPED' else 'failed'
             totals = {name: getattr(result, name) for name in ('battles', 'wins', 'losses', 'purchases', 'refreshes')}
             summary = SUMMARY_BATTLE if options.mode == 'battle' else SUMMARY
-            log.log(translate(language, message), 'done' if complete else 'warn')
+            level = 'done' if outcome == 'done' else 'warn' if outcome == 'stopped' else 'error'
+            log.log(translate(language, message), level)
             log.log(translate(language, summary).format(**totals), 'info')
-            log.trace_end(outcome, result.stop_reason, monotonic() - started, **totals)
+            if outcome == 'failed':
+                log.trace_window()
+                log.trace(lambda: f'last screen {result.last_screen} for '
+                                  f'{max(0.0, monotonic() - result.last_screen_at):.1f} s, {diag_buf.still()}')
+                if result.last_image is not None:
+                    self.save_stop_image(result.last_image, result.stop_reason.lower(), source, vision, log)
+                folder = diag_buf.dump(str(self.diag_dir / f'run_{run_id}'), str(self.diag_dir), DIAG_KEEP_RUNS)
+                if folder:
+                    log.log(translate(language, 'Saved {n} recent frames to {folder}.',
+                                      n=len(diag_buf.recent), folder=folder))
+            elif outcome == 'stopped':
+                diag_buf.dump(str(self.diag_dir / f'stopped_{run_id}'), str(self.diag_dir),
+                              DIAG_KEEP_RUNS, STOPPED_FRAMES)
+            log.trace_end(outcome, result.stop_reason, elapsed, **totals)
+            self.write_history(started_dt, elapsed, result, options.mode, outcome, result.stop_reason,
+                               translate(language, message), log=log, language=language)
             self.events.put(('counts', (result.battles, result.wins, result.losses)))
             self.events.put(('status', message))
         except Exception as error:
+            elapsed = monotonic() - started
             if log:
+                log.trace_stop(error)
                 log.trace_crash(error)
-                log.trace_end('failed', 'UNEXPECTED_ERROR', monotonic() - started)
+                diag_buf.dump(str(self.diag_dir / f'run_{run_id}'), str(self.diag_dir), DIAG_KEEP_RUNS)
+                log.trace_end('failed', 'UNEXPECTED_ERROR', elapsed)
+            self.write_history(started_dt, elapsed, result, options.mode, 'failed', 'UNEXPECTED_ERROR',
+                               translate(language, 'Unexpected error: {err}', err=repr(error)),
+                               log=log, language=language)
             report_error(type(error), error, error.__traceback__)
             self.events.put(('status', 'The game screen could not be verified'))
         finally:
@@ -1133,50 +1285,53 @@ class App:
             finally:
                 self.events.put(('finish', (outcome, monotonic() - started)))
 
-    def restore_history(self):
+    def restore_history(self, select_first=True):
         selected = self.history.selection()
         selected_id = selected[0] if selected else None
         for item in self.history.get_children():
             self.history.delete(item)
         self.history_reasons = {}
-        rows = 0
-        total_battles = total_wins = total_losses = 0
-        if self.logs.is_dir():
-            for file in sorted(self.logs.glob('run_*.log'), reverse=True)[:50]:
-                try:
-                    date = datetime.strptime(file.stem, 'run_%Y%m%d_%H%M%S')
-                except ValueError:
-                    continue
-                rec = parse_end_record(file)
-                if not rec:
-                    continue
-                rows += 1
-                total_battles += rec['battles']
-                total_wins += rec['wins']
-                total_losses += rec['losses']
-                item_id = file.stem
-                minutes = f"{rec['after'] / 60:.1f}"
-                result_label = self.t(RESULT_TEXT.get(rec['result'], 'Error'))
-                self.history.insert('', 'end', iid=item_id, values=(
-                    f'{date:%Y-%m-%d %H:%M}',
-                    minutes,
-                    number(rec['battles']),
-                    number(rec['wins']),
-                    number(rec['losses']),
-                    result_label,
-                ))
-                self.history_reasons[item_id] = self.t(REASONS.get(rec['code'], 'The game screen could not be verified'))
+        self.history_rows = {}
+        self.history_run_ids = {}
+        rows = self.read_history(limit=None)
+        self.history_total_runs = len(rows)
+
+        def as_int(row, key):
+            try:
+                return int(row.get(key) or 0)
+            except ValueError:
+                return 0
+
+        total_battles = sum(as_int(row, 'battles') for row in rows)
+        total_wins = sum(as_int(row, 'wins') for row in rows)
+        total_losses = sum(as_int(row, 'losses') for row in rows)
+        for row in rows[:200]:
+            outcome = row.get('outcome', '')
+            code = row.get('code', '')
+            result_label = self.t(RESULT_TEXT.get(outcome, 'Error'))
+            iid = self.history.insert('', 'end', values=(
+                row.get('started', '')[:16],
+                row.get('minutes', ''),
+                number(as_int(row, 'battles')),
+                number(as_int(row, 'wins')),
+                number(as_int(row, 'losses')),
+                result_label,
+            ))
+            self.history_reasons[iid] = (self.t(REASONS[code]) if code in REASONS
+                                         else (row.get('result') or self.t('The game screen could not be verified')))
+            self.history_rows[iid] = row
+            self.history_run_ids[iid] = row.get('started', '')
         if rows:
             self.history_empty.place_forget()
             self.history_totals.configure(text=self.t(HISTORY_TOTALS).format(
-                runs=number(rows),
+                runs=number(len(rows)),
                 battles=number(total_battles),
                 wins=number(total_wins),
                 losses=number(total_losses),
             ))
             if selected_id and self.history.exists(selected_id):
                 self.history.selection_set(selected_id)
-            else:
+            elif select_first and not self.history_note:
                 self.history.selection_set(self.history.get_children()[0])
             self.show_history_reason()
         else:
@@ -1186,15 +1341,7 @@ class App:
             self.history_empty.place(in_=self.history, relx=.5, rely=.5, anchor='center')
 
     def show_history_reason(self):
-        selected = self.history.selection()
-        one = len(selected) == 1
-        self.hist_report_btn.state(['!disabled' if one else 'disabled'])
-        self.hist_report_tip.text = self.t('Report a problem with the selected run' if one
-                                           else 'Select one run to report')
-        if not selected:
-            self.history_reason.configure(text='')
-            return
-        self.history_reason.configure(text=self.history_reasons.get(selected[0], ''))
+        history_ui.show_reason_with_undo(self, self.history_busy(), '', self.t)
 
     def pump(self):
         if self.worker is not None and self.run_started is not None:
@@ -1246,9 +1393,12 @@ class App:
             self.hotkey_handle = None
 
     def close(self):
+        global _APP
         if self.worker is None:
             self.cleanup_hotkey()
             self.emu.close()
+            if _APP is self:
+                _APP = None
             self.root.destroy()
         else:
             self.closing = True
@@ -1258,7 +1408,23 @@ class App:
 
 @error_reports.captured_after('auto-arena')
 def report_error(exc, value, tb):
-    sys.__excepthook__(exc, value, tb)
+    logs_dir = _APP.logs if _APP is not None else Path(default_dir()) / TOOL / 'logs'
+    try:
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        with open(logs_dir / 'app_error.log', 'a', encoding='utf-8') as handle:
+            handle.write(f'--- {datetime.now():%Y-%m-%d %H:%M:%S}\n{"".join(traceback.format_exception(exc, value, tb))}')
+    except OSError:
+        pass
+    error = ''.join(traceback.format_exception_only(exc, value)).strip()
+    try:
+        asked = _APP is not None and report.ask_after_error(
+            _APP.root, _APP.report_ctx, _APP.skin.colors, _APP.language, error)
+    except Exception:
+        asked = False
+    if not asked:
+        lang = _APP.language if _APP is not None else 'en'
+        messagebox.showerror(translate(lang, 'title_error'),
+                             f"{value!r}\n{translate(lang, 'Details: logs\\app_error.log')}")
 
 
 def main():

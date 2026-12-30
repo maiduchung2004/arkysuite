@@ -50,7 +50,7 @@ TOOLS = [('secret-shop', 'Secret Shop', os.path.join(HERE, 'secret-shop'), os.pa
          ('auto-labyrinth', 'Auto Labyrinth', os.path.join(HERE, 'auto-labyrinth'), os.path.join(HERE, 'assets', 'labyrinth_{}.png')),
          ('auto-arena', 'Auto Arena', os.path.join(HERE, 'auto-arena'), os.path.join(HERE, 'assets', 'arena_{}.png'))]
 CLICKERS = ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth', 'auto-arena')
-IN_DEVELOPMENT = ('auto-labyrinth', 'auto-arena')
+IN_DEVELOPMENT = ('auto-labyrinth',)
 SYNCED = {'sound': None,
           'pin_game': ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth'),
           'topmost': ('draft-helper', 'gear-check')}

@@ -21,7 +21,7 @@ for the event of the same name, and **Auto Labyrinth**. The **Android app** offe
 | [Draft Helper](draft-helper/README.md) | Reads a World Arena draft, suggests pre-bans, picks and the final ban, and tells who moves first | No |
 | [Gear Check](gear-check/README.md) | Shows an item's Equipment Score, roll quality, role fit, Speed check, Mod Gem preview, score after reforge and the chance that enhancing it further reaches your target score. Can also read items from Steam / STOVE and BlueStacks 5 (Inventory, Bulk Enhancement and Enhance Equipment) | No |
 | [Artena's Idle Forge](idle-forge/README.md) | Plays the event of the same name while the game stays open: sells everything when the storage is full (or holds the number of items you set), buys upgrades, presses FEVER at 100%, presses Challenge when all 4 conditions are met and all upgrades are bought, and claims Mission and Request rewards. Needs the Auto Forging upgrade | Yes |
-| [Auto Arena](auto-arena/README.md) (work in progress) | Runs NPC and Players modes (3 opponent slots, skips lost opponents, free-only Refresh) with optional Quick Battle on Steam / STOVE and BlueStacks 5 | Yes |
+| [Auto Arena](auto-arena/README.md) | Runs NPC and Players modes (3 opponent slots, skips lost opponents, free-only Refresh) with optional Quick Battle on Steam / STOVE and BlueStacks 5 | Yes |
 | [Auto Labyrinth](auto-labyrinth/README.md) (work in progress) | Plays Tirel Castle in Chaos, Area 1 on a fixed route: starts on the Area 1 screen (with **Select Team**) or the team screen (with **Start**), turns Auto on, takes each junction, talks to Aither, fights the battles and leaves through the Clear Portal. After a lost battle it presses Retry only when it shows Free, then leaves | Yes |
 
 ## Supported platforms

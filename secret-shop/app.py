@@ -23,22 +23,23 @@ import i18n
 import numfmt
 import planner
 import report
+import history_ui
 import run_records
 import usage_stats
 from shop import ITEMS, GameWindow, Limits, ShopBot, scan_once
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa: F401
 from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken, MissedKeyWatch,  # noqa: F401
-                    hotkey_from_event, hotkey_ok, hotkey_text, parse as parse_hotkey)
+                    handle_capture_key, hotkey_from_event, hotkey_ok, hotkey_text, parse as parse_hotkey)
 from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
 from i18n import t
 from numfmt import NO_DATA, UNITS, compact_number, grouped, parse_number as parse_int
 from run_log import LogView
 from steam_window import auto_size, needs_resize
-from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FONT_BODY, FONT_VALUE,
+from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FIELD_GAP, FONT_BODY, FONT_VALUE,
                       INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection, EstimateLabel, IconBar, Placeholder, Skin, Tip, apply_base_styles, apply_settings_control_height, attention, color_dropdown,
-                      confirm, dark_title_bar, flash_taskbar, info_button, mix, play_sound, show_help, show_value,
+                      confirm, dark_title_bar, flash_taskbar, info_button, play_sound, show_help, show_value,
                       slide_switch, status_text, theme_transition, title_note)
 
 SETTINGS = os.path.join(shop.DATA, 'settings.json')
@@ -270,11 +271,12 @@ class App:
             var = tk.BooleanVar(value=self.settings.get('targets', {}).get(key, True))
             check = ttk.Checkbutton(sec, variable=var, text=info['name'], image=self.icon(key, 20, box=23, lead=4),
                                     compound='left')
-            check.grid(row=row_no, column=0, sticky='w')
+            row_pad = (px(FIELD_GAP) if row_no else 0, 0)
+            check.grid(row=row_no, column=0, sticky='w', pady=row_pad)
             self._settings_widgets.append((check, 'normal'))
             self.target_vars[key] = var
             entry = self.limit_entry(sec, BUY_LIMITS[key], saved, enabled=var.get)
-            entry.grid(row=row_no, column=1, padx=(px(BTN_GAP), 0), pady=1)
+            entry.grid(row=row_no, column=1, padx=(px(BTN_GAP), 0), pady=row_pad)
             var.trace_add('write', lambda *a, c=check, e=entry, v=var: c.instate(['disabled'])
                           or self.set_entry_state(e, 'normal' if v.get() else 'disabled'))
         self.center_over(max_buys, entry)
@@ -283,7 +285,7 @@ class App:
         sec.columnconfigure(1, weight=1)
         self._tr(ttk.Label(sec, style='Card.TLabel'), 'lim_max_refreshes').grid(row=0, column=0, sticky='w')
         refresh_entry = self.limit_entry(sec, 'max_refreshes', saved)
-        refresh_entry.grid(row=0, column=2, padx=(px(BTN_GAP), 0), pady=1)
+        refresh_entry.grid(row=0, column=2, padx=(px(BTN_GAP), 0), pady=0)
         refresh_entry.bind('<FocusIn>', lambda event: self.show_refresh_input(editing=True), add='+')
         refresh_entry.bind('<FocusOut>', lambda event: self.show_refresh_input(editing=False), add='+')
         self.sky_equiv = EstimateLabel(sec, self.skin, text_style='CardMuted.TLabel')
@@ -292,8 +294,8 @@ class App:
         self.limit_vars['max_refreshes'].trace_add('write', lambda *a: self.show_sky_equiv())
         self.show_refresh_input(editing=False)
         self._tr(ttk.Label(sec, style='Card.TLabel'), 'lim_max_minutes').grid(row=1, column=0, columnspan=2, sticky='w',
-                                                                              pady=(px(4), 0))
-        self.limit_entry(sec, 'max_minutes', saved).grid(row=1, column=2, padx=(px(BTN_GAP), 0), pady=(px(4), 1))
+                                                                              pady=(px(FIELD_GAP), 0))
+        self.limit_entry(sec, 'max_minutes', saved).grid(row=1, column=2, padx=(px(BTN_GAP), 0), pady=(px(FIELD_GAP), 0))
 
         head, sec = self.section(left, 'sec_options')
         self.options_help_btn = info_button(head, self.skin, self.show_options_help, i18n.get_language)
@@ -847,15 +849,7 @@ class App:
         self.hotkey_btn.config(text=hotkey_text(self.hotkey))
 
     def on_hotkey_key(self, event):
-        if not self.capturing_hotkey:
-            return None
-        if event.keysym == 'Escape':
-            self.end_hotkey_capture()
-            return 'break'
-        name = hotkey_from_event(event.keysym, event.state)
-        if name is not None:
-            self.pick_hotkey(name)
-        return 'break'
+        return handle_capture_key(self, event)
 
     def pick_hotkey(self, name):
         if not name:
@@ -1578,9 +1572,8 @@ class App:
     def update_history_buttons(self):
         """Delete buttons are locked while the bot runs: it appends a row to history.csv when it stops."""
         idle, chosen = not self.bot, self.history.selection()
-        selected, one = bool(chosen), len(chosen) == 1
-        self.hist_report_btn.state(['!disabled' if one else 'disabled'])
-        self.hist_report_tip.text = t('tip_hist_report') if one else t('tip_hist_report_one')
+        selected = bool(chosen)
+        history_ui.update_report(self, len(chosen), t('tip_hist_report'), t('tip_hist_report_one'))
         self.hist_delete_btn.state(['!disabled' if idle and selected else 'disabled'])
         self.hist_delete_all_btn.state(['!disabled' if idle and self.history_rows else 'disabled'])
         if not idle:
@@ -1603,34 +1596,15 @@ class App:
         self.history_marked = set()
 
     def history_menu(self, event):
-        """No Delete all here: it also deletes runs the table does not show, so it stays on the button only."""
-        row = self.history.identify_row(event.y)
-        if row and row not in self.history.selection():
-            self.history.selection_set(row)
-            self.history.focus(row)
-        selected = self.history.selection()
-        if not selected:
-            return 'break'
+        return history_ui.show_menu(self, event, t('btn_hist_report'), self._add_history_delete)
+
+    def _add_history_delete(self, menu, count):
+        """Delete all stays on the button because it also deletes runs outside the table."""
         self.update_history_buttons()
-        c = self.skin.colors
-        if self.history_popup is None:
-            from flat_menu import FlatMenu
-            self.history_popup = FlatMenu(self.history, tearoff=0, bd=0)
-        menu = self.history_popup
-        menu.config(bg=c['card'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
-                    disabledforeground=c['disabled'], border=mix(c['card'], c['fg'], 0.28))
-        menu.delete(0, 'end')
-        menu.add_command(label=t('btn_hist_report'), command=self.report_selected_history,
-                         state='normal' if len(selected) == 1 else 'disabled')
         menu.add_separator()
-        label = t('menu_hist_delete_n', n=len(selected)) if len(selected) > 1 else t('btn_hist_delete')
+        label = t('menu_hist_delete_n', n=count) if count > 1 else t('btn_hist_delete')
         menu.add_command(label=label, command=self.delete_selected_history,
                          state='disabled' if self.bot else 'normal')
-        try:
-            menu.tk_popup(event.x_root, event.y_root)
-        finally:
-            menu.grab_release()
-        return 'break'
 
     def delete_selected_history(self):
         selected = self.history.selection()

@@ -178,6 +178,126 @@ class DriverTest(unittest.TestCase):
         self.assertEqual(activity, [True])
         self.assertEqual(run.stop_reason, 'BATTLE_LIMIT')
 
+    def test_runner_logs_compliant_tap_screen_and_no_answer(self):
+        class Clock:
+            now = 0.0
+
+            def wait(self, seconds):
+                self.now += seconds
+
+            def is_set(self):
+                return False
+
+        class Source:
+            def __init__(self):
+                self.frames = iter([
+                    ('npc_selected', {'challenge': POINT}),
+                    *([('npc_selected', {'challenge': POINT})] * 40),
+                ])
+
+            def capture(self):
+                return np.array(next(self.frames, ('npc_selected', {'challenge': POINT})), dtype=object)
+
+            def input_available(self):
+                return True
+
+            def click(self, *_point):
+                pass
+
+        class Vision:
+            def inspect(self, frame):
+                screen, targets = frame
+                return Observation(screen, targets, selected_slot=2)
+
+        lines = []
+
+        class Log:
+            def trace(self, text):
+                lines.append(text() if callable(text) else text)
+
+        clock = Clock()
+        run = run_arena(Vision(), Source(), Options(1, 120), clock, Log(), lambda: None, clock=lambda: clock.now)
+        self.assertEqual(run.stop_reason, 'NO_ANSWER')
+        self.assertTrue(any(line.startswith('screen npc_selected after ') for line in lines), lines)
+        self.assertTrue(any('tap challenge ' in line and ' try 1/3 picture=' in line and line.endswith(': sent')
+                            for line in lines), lines)
+        self.assertTrue(any(line.startswith('no answer to challenge in ') and 'try 1/3' in line for line in lines),
+                        lines)
+
+    def test_runner_logs_no_picture_and_buy_flags(self):
+        class Clock:
+            now = 0.0
+
+            def wait(self, seconds):
+                self.now += seconds
+
+            def is_set(self):
+                return False
+
+        class Source:
+            def __init__(self):
+                self.frames = iter([
+                    None,
+                    ('npc_selected', {'challenge': POINT}, None, None, None),
+                    ('npc_team_ready', {'start': POINT}, None, None, None),
+                    ('purchase_flags', {'buy_flags': POINT}, None, 100, 30),
+                    ('npc_team_ready', {'start': POINT}, 5, 70, None),
+                    ('victory', {'confirm_result': POINT}, None, None, None),
+                    ('npc_list', {'select_npc': POINT}, None, None, None),
+                ])
+
+            def capture(self):
+                item = next(self.frames)
+                return None if item is None else np.array(item, dtype=object)
+
+            def input_available(self):
+                return True
+
+            def click(self, *_point):
+                pass
+
+            def minimized(self):
+                return True
+
+        class Vision:
+            def inspect(self, frame):
+                if frame is None:
+                    return Observation('unknown', {})
+                screen, targets, flags, sky, price = frame
+                return Observation(screen, targets, flags=flags, skystone=sky, price=price,
+                                   selected_slot=2 if screen == 'npc_selected' else None)
+
+        lines = []
+        bought = []
+
+        class Log:
+            def trace(self, text):
+                lines.append(text() if callable(text) else text)
+
+        clock = Clock()
+        run = run_arena(
+            Vision(), Source(),
+            Options(1, 120, buy_flag_skystone=True, max_flag_skystone=1),
+            clock, Log(), lambda: None, clock=lambda: clock.now,
+            on_buy_flags=lambda r: bought.append(r.purchases),
+        )
+        self.assertEqual(run.purchases, 1)
+        self.assertEqual(bought, [1])
+        self.assertTrue(any(line == 'no picture: minimized=True' for line in lines), lines)
+        self.assertTrue(any(line.startswith('picture back after ') for line in lines), lines)
+        self.assertTrue(any('buy_flags: status=ok skystone before=100 after=70 expected=70 flags=5 proof=number'
+                            in line for line in lines), lines)
+
+    def test_vision_diagnose_returns_scores(self):
+        from vision import ArenaVision, BASE_H, BASE_W, ROOT
+
+        vision = ArenaVision(ROOT / 'assets')
+        self.assertEqual(vision.diagnose(None), 'no frame')
+        diag = vision.diagnose(np.zeros((BASE_H, BASE_W, 3), dtype=np.uint8))
+        tokens = diag.split()
+        self.assertGreaterEqual(len(tokens), 5)
+        self.assertTrue(all('=' in tok and '/b' in tok for tok in tokens), diag)
+
 
 class BattleModeTest(unittest.TestCase):
     def setUp(self):

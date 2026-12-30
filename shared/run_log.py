@@ -56,8 +56,7 @@ class RunLog:
                 text = f'trace failed: {type(e).__name__}'
         self._write_log(text, 'TRACE')
 
-    def trace_stop(self, error):
-        self.trace(lambda: f'stop at {places(error, STOP_FRAMES)}')
+    def trace_window(self):
         win = getattr(self, 'win', None)
         hwnd = getattr(win, 'hwnd', 0)
         if isinstance(hwnd, int) and hwnd:
@@ -65,6 +64,10 @@ class RunLog:
         blocked_fn = getattr(win, 'capture_blocked', None)
         if callable(blocked_fn):
             self.trace(lambda: f'game window state: blocked={blocked_fn() or "none"}')
+
+    def trace_stop(self, error):
+        self.trace(lambda: f'stop at {places(error, STOP_FRAMES)}')
+        self.trace_window()
 
     def trace_crash(self, error):
         self.trace(lambda: f'stack {type(error).__name__}: {error} | {places(error)}')
