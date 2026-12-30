@@ -19,8 +19,6 @@ import numpy_threads
 
 numpy_threads.limit(1)
 
-import cv2
-
 from arena import ALL_SLOTS, FLAGS_PER_PURCHASE, MODES, NPC_SLOT, SKYSTONE_PER_PURCHASE, Options
 from i18n import REASONS, translate
 from runner import RECENT_EVERY, RECENT_FRAMES, run_arena
@@ -483,7 +481,11 @@ class App:
         self.retranslate()
         self.show_hint()
         self.emu.show_source()
-        self.emu.find_game()
+        if self.hub:
+            self.emu.show_window_status()
+            self.root.after(20, lambda: self.root.winfo_exists() and self.emu.find_game())
+        else:
+            self.emu.find_game()
         self.restore_history()
         self.update_controls()
         self.advanced.toggle()
@@ -710,14 +712,17 @@ class App:
     def set_theme(self, theme):
         if theme in PALETTES and theme != self.theme:
             self.theme = theme
-            if self.hub:
-                self.apply_theme()
-            else:
-                theme_transition(self.root, self.apply_theme)
+            self.apply_theme()
             self.persist_settings()
 
     def toggle_theme(self):
-        self.set_theme('light' if self.theme == 'dark' else 'dark')
+        if self.hub and self.hub.request_theme_toggle():
+            return
+        new_theme = 'light' if self.theme == 'dark' else 'dark'
+        if self.hub:
+            self.set_theme(new_theme)
+        else:
+            theme_transition(self.root, lambda: self.set_theme(new_theme))
 
     def set_sound(self, value, from_hub=False):
         value = bool(value)
@@ -1176,6 +1181,7 @@ class App:
     def save_stop_image(self, img, tag, source, vision, log):
         if img is None:
             return None
+        import cv2
         path = self.logs / f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png'
         try:
             self.logs.mkdir(parents=True, exist_ok=True)

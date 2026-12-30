@@ -1,6 +1,5 @@
 import errno
 import functools
-import http.client
 import os
 import re
 import sys
@@ -27,9 +26,8 @@ VERSION_RE = re.compile(r'[0-9]+\.[0-9]+\.[0-9]+')
 TYPE_RE = re.compile(r'[A-Za-z_][A-Za-z0-9_$]{0,79}')
 PLACE_RE = re.compile(r'[A-Za-z0-9_][A-Za-z0-9_./$<>-]{0,99}:[A-Za-z0-9_$<>-]{1,60}')
 INTENDED_STOPS = {'BotError', 'StopRequested', 'Finished', 'ShopTimeUp', 'StopEarly', 'Cancelled'}
-LOST_CONNECTIONS = {'AdbError', 'ApiError', 'CaptureError', 'URLError', 'SSLError', 'gaierror'}
-EXPECTED_ERRORS = (SystemExit, KeyboardInterrupt, GeneratorExit, ConnectionError, TimeoutError, PermissionError,
-                   http.client.HTTPException)
+LOST_CONNECTIONS = {'AdbError', 'ApiError', 'CaptureError', 'URLError', 'SSLError', 'gaierror', 'HTTPException'}
+EXPECTED_ERRORS = (SystemExit, KeyboardInterrupt, GeneratorExit, ConnectionError, TimeoutError, PermissionError)
 
 TEXTS = {
     'title': {

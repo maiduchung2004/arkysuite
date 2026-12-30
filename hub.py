@@ -39,6 +39,8 @@ DATA = os.path.join(os.environ['LOCALAPPDATA'], TITLE) if FROZEN else HERE
 SETTINGS = os.path.join(DATA, 'settings.json')
 LOGS = os.path.join(DATA, 'logs')
 HUB_LOG_MAX = 200_000
+MAX_WARM_TOOLS = 2
+IDLE_EVICT_SEC = 180
 SCRIPTS = ('secret-shop/app.py', 'auto-repeat-battle/app.py', 'draft-helper/app.py', 'gear-check/app.py', 'idle-forge/app.py',
            'auto-labyrinth/app.py', 'auto-arena/app.py', 'draft-helper/art.py', 'draft-helper/stove.py', 'draft-helper/train.py')
 FONT = 'Segoe UI'
@@ -201,6 +203,8 @@ class Page:
         self.code = None
         self.text = ('', {})
         self.hovered = False
+        self.last_used = 0.0
+        self.evicting = False
         self.row = tk.Frame(hub.menu, cursor='hand2')
         self.row.pack(fill='x')
         self.mark = tk.Frame(self.row, width=hub.px(3))
@@ -262,6 +266,8 @@ class Page:
         if not FROZEN and not os.path.exists(os.path.join(self.folder, '.venv', 'installed.ok')):
             return self.ended('not_set_up', folder=self.folder)
         self.state, self.note = {}, 'starting'
+        self.evicting = False
+        self.last_used = time.monotonic()
         self.frame = tk.Frame(self.hub.content, container=True)
         os.makedirs(LOGS, exist_ok=True)
         path = os.path.join(LOGS, self.key + '.log')
@@ -269,7 +275,7 @@ class Page:
             os.replace(path, os.path.join(LOGS, self.key + '.prev.log'))
         except OSError:
             pass
-        env = {**os.environ, 'ARKYSUITE_LANGUAGE': self.hub.cfg['language']}
+        env = {**os.environ, 'ARKYSUITE_LANGUAGE': self.hub.cfg['language'], 'ARKYSUITE_HUB_THEME_SYNC': '1'}
         for key in SYNCED:
             name, value = 'ARKYSUITE_' + key.upper(), self.hub.cfg[key]
             env.pop(name, None)
@@ -312,6 +318,7 @@ class Page:
             except OSError:
                 pass
         self.proc, self.state, self.note, self.text = None, {}, 'stopped', (key, {'name': self.name, **kw})
+        self.evicting = False
         if self.frame:
             self.frame.destroy()
             self.frame = None
@@ -320,14 +327,20 @@ class Page:
 class Hub:
     question = None
 
-    def __init__(self, root, settings=SETTINGS, tools=TOOLS, page=Page):
+    def __init__(self, root, settings=SETTINGS, tools=TOOLS, page=Page,
+                 max_warm=MAX_WARM_TOOLS, idle_evict=IDLE_EVICT_SEC):
         self.root, self.settings_path, self.cfg = root, settings, load_settings(settings)
+        self.max_warm, self.idle_evict = max_warm, idle_evict
+        self._last_evict_check = time.monotonic()
         self.crash = ''
         root.report_callback_exception = self.crashed
         self.inbox, self.page, self.closing, self.brushes = queue.Queue(), None, False, False
         self.tray, self.tray_hidden = None, False
         self.balloon = None
         self.back, self.refused = None, False
+        self._fit_layout = self._fit_resizable = self._fit_topmost = self._shown_page = None
+        self._theme_seq, self._theme_pending, self._theme_wait_job = 0, None, None
+        self._bg_theme_job = None
         self.scale = root.winfo_fpixels('1i') / 96
         root.title(TITLE)
         use_logo(root, HERE)
@@ -448,6 +461,7 @@ class Hub:
         for button in (self.again, self.cancel, self.report_this):
             button.recolor(**self.button_look(c, button is self.again))
         self.checklist.repaint()
+        self._fit_layout = None
         for p in self.pages:
             p.paint()
         self.title_bar()
@@ -680,6 +694,7 @@ class Hub:
 
     def restore_from_tray(self):
         self.tray_hidden = False
+        self._fit_layout = None
         if not any(page.state.get('hidden') for page in self.pages):
             self.root.deiconify()
             self.root.lift()
@@ -731,6 +746,7 @@ class Hub:
         self.lang_var.set(code)
         self.cancel.configure(text=t('btn_cancel'))
         self.report_this.configure(text=t('btn_report_this'))
+        self._fit_layout = None
 
     def set_language(self, code, source=None):
         if code not in LANGUAGES or code == self.cfg['language']:
@@ -743,10 +759,9 @@ class Hub:
         self.show_news()
         self.redraw_notice_window()
         self.checklist.repaint()
-        if self.page.ready:
-            for p in self.pages:
-                p.paint()
-        else:
+        for p in self.pages:
+            p.paint()
+        if not self.page.ready:
             self.show()
 
     def toggle_updates(self):
@@ -824,12 +839,18 @@ class Hub:
         prev = self.page
         if prev and not self.must_ask(prev):
             self.back = prev
+        now = time.monotonic()
+        if prev:
+            prev.last_used = now
+        page.last_used = now
         self.page, self.cfg['tool'], self.refused = page, page.key, False
         if prev is not None and prev.proc:
             prev.send(active=False)
         if page.proc is None and page.note == 'not_open' and not self.must_ask(page):
             page.start()
         elif page.proc:
+            if page.state.get('theme') != self.cfg['theme']:
+                page.send(theme=self.cfg['theme'])
             page.send(active=True)
         self.ask_sending_soon = self.cfg['ask_sending']
         self.show()
@@ -857,9 +878,12 @@ class Hub:
     def show(self):
         page = self.page
         target = page.frame if page.ready else self.notice
-        for w in self.content.winfo_children():
-            if w is not target:
+        children = self.content.winfo_children()
+        repacked = False
+        for w in children:
+            if w is not target and w.winfo_manager():
                 w.pack_forget()
+                repacked = True
         if target is self.notice:
             ask, gap = self.must_ask(page) and not self.refused, self.px(14)
             self.notice_text.configure(text=t('warning', name=page.name) if ask else t(page.text[0], **page.text[1]) if page.proc is None
@@ -883,30 +907,46 @@ class Hub:
             self.notice.configure(width=max(self.cfg['size'][0], self.px(TOOL_SIZE[0]), box.winfo_reqwidth() + 2 * gap),
                                   height=max(self.cfg['size'][1], self.px(TOOL_SIZE[1]), box.winfo_reqheight() + 2 * gap))
         else:
-            page.frame.update_idletasks()
+            if page.frame.winfo_reqwidth() < 200 or self._fit_layout is None:
+                page.frame.update_idletasks()
             self.cfg['size'] = [max(200, page.frame.winfo_reqwidth()), max(200, page.frame.winfo_reqheight())]
             self.notice.configure(width=self.cfg['size'][0], height=self.cfg['size'][1])
-        target.pack(fill='both', expand=True)
+        if target.winfo_manager() != 'pack' or repacked:
+            target.pack(fill='both', expand=True)
         self.fit()
-        for p in self.pages:
-            p.paint()
+        prev = self._shown_page
+        self._shown_page = page
+        if prev is not None and prev is not page:
+            prev.paint()
+        page.paint()
 
     def fit(self):
         root, s = self.root, self.page.state if self.page.ready else {}
-        if s.get('compact'):
-            self.menu.pack_forget()
-        elif not self.menu.winfo_manager():
-            self.menu.pack(side='left', fill='y', before=self.content)
+        compact = bool(s.get('compact'))
         w, h = s.get('minsize') or (1, 1)
-        menu_w = self.menu.winfo_reqwidth() if w > 1 else 0
-        root.minsize(w + menu_w, h)
-        root.geometry('')
-        root.update_idletasks()
-        if menu_w and self.menu.winfo_reqwidth() != menu_w:
-            root.minsize(w + self.menu.winfo_reqwidth(), h)
-        self.allow_resize(s.get('resizable', True))
-        root.attributes('-topmost', s.get('topmost', False))
-        self.keep_on_screen()
+        resizable = bool(s.get('resizable', True))
+        topmost = bool(s.get('topmost', False))
+        target = self.page.frame if self.page.ready else self.notice
+        layout_key = (compact, w, h, target.winfo_reqwidth(), target.winfo_reqheight(), root.state())
+        if layout_key != self._fit_layout:
+            if compact:
+                self.menu.pack_forget()
+            elif not self.menu.winfo_manager():
+                self.menu.pack(side='left', fill='y', before=self.content)
+            menu_w = self.menu.winfo_reqwidth() if w > 1 else 0
+            root.minsize(w + menu_w, h)
+            root.geometry('')
+            root.update_idletasks()
+            if menu_w and self.menu.winfo_reqwidth() != menu_w:
+                root.minsize(w + self.menu.winfo_reqwidth(), h)
+            self.keep_on_screen()
+            self._fit_layout = layout_key
+        if resizable != self._fit_resizable:
+            self.allow_resize(resizable)
+            self._fit_resizable = resizable
+        if topmost != self._fit_topmost:
+            root.attributes('-topmost', topmost)
+            self._fit_topmost = topmost
 
     def allow_resize(self, free):
         """Not root.resizable: Tk rebuilds the whole window, which flashes white on every tool switch."""
@@ -927,7 +967,8 @@ class Hub:
                 self.root.geometry('+{}+{}'.format(min(x, new[0]), min(y, new[1])))
 
     def poll(self):
-        self.poll_job = self.root.after(50, self.poll)
+        fast = self._theme_pending is not None or any(p.proc is not None and not p.ready for p in self.pages)
+        self.poll_job = self.root.after(10 if fast else 20, self.poll)
         if self.tray:
             self.tray.poll()
             if not self.tray.window:
@@ -951,26 +992,114 @@ class Hub:
             self.arky_mood()
         if self.can_ask_about_sending():
             self.ask_about_sending()
+        now = time.monotonic()
+        if now - self._last_evict_check >= 5.0:
+            self._last_evict_check = now
+            self._trim_idle_tools(now)
+
+    def _can_evict(self, page):
+        return (page is not self.page and page.proc is not None and page.ready and not page.evicting
+                and not page.state.get('busy') and not page.state.get('loading')
+                and not page.state.get('asks_to_report'))
+
+    def _evict_page(self, page):
+        page.evicting = True
+        page.send(close=True)
+
+    def _trim_idle_tools(self, now=None):
+        if self.closing:
+            return
+        now = time.monotonic() if now is None else now
+        open_pages = [p for p in self.pages if p.proc is not None and not p.evicting]
+        evicted = 0
+        if self.max_warm is not None and len(open_pages) > self.max_warm:
+            candidates = sorted((p for p in open_pages if self._can_evict(p)), key=lambda p: p.last_used)
+            for p in candidates:
+                if len(open_pages) - evicted <= self.max_warm:
+                    break
+                self._evict_page(p)
+                evicted += 1
+        if self.idle_evict is not None:
+            for p in open_pages:
+                if self._can_evict(p) and now - p.last_used >= self.idle_evict:
+                    self._evict_page(p)
+
+    def _sync_bg_theme(self):
+        self._bg_theme_job = None
+        theme = self.cfg['theme']
+        for p in self.pages:
+            if p.proc and p is not self.page:
+                p.send(theme=theme)
+
+    def _switch_theme(self, new_theme, source_page=None):
+        if new_theme not in PALETTES or new_theme == self.cfg['theme']:
+            return
+        from ui_style import begin_theme_fade
+        self._theme_seq += 1
+        seq = self._theme_seq
+        if self._theme_wait_job is not None:
+            try:
+                self.root.after_cancel(self._theme_wait_job)
+            except tk.TclError:
+                pass
+            self._theme_wait_job = None
+        if self._bg_theme_job is not None:
+            try:
+                self.root.after_cancel(self._bg_theme_job)
+            except tk.TclError:
+                pass
+            self._bg_theme_job = None
+        shown = begin_theme_fade(self.root)
+        self.apply_theme(new_theme)
+        active = self.page if self.page and self.page.ready else None
+        if active is not None and active.proc:
+            active.send(theme=new_theme, theme_ack=seq)
+        if active is not None and shown:
+            self._theme_pending = seq
+            self._theme_wait_job = self.root.after(180, lambda s=seq: self._complete_theme_fade(s))
+        else:
+            self._complete_theme_fade(seq)
+
+    def _complete_theme_fade(self, seq):
+        if seq != self._theme_seq:
+            return
+        if self._theme_wait_job is not None:
+            try:
+                self.root.after_cancel(self._theme_wait_job)
+            except tk.TclError:
+                pass
+            self._theme_wait_job = None
+        self._theme_pending = None
+        from ui_style import animations_enabled, finish_theme_fade
+        finish_theme_fade(self.root)
+        if self._bg_theme_job is not None:
+            try:
+                self.root.after_cancel(self._bg_theme_job)
+            except tk.TclError:
+                pass
+            self._bg_theme_job = None
+        if animations_enabled():
+            self._bg_theme_job = self.root.after(170, self._sync_bg_theme)
+        else:
+            self._sync_bg_theme()
 
     def tool_said(self, page, message):
         if message.pop('stay', False):
             self.closing = False
+            page.evicting = False
         was_busy, before = page.state.get('busy'), (page.state.get('status') or [None])[0]
         page.state.update(message)
         if was_busy and message.get('busy') is False:
+            page.last_used = time.monotonic()
             self.run_ended(page, before)
         if message.get('used'):
             self.tool_was_used()
-        if 'theme' in message and message['theme'] != self.cfg['theme']:
-            new_theme = message['theme']
-
-            def _swap_theme():
-                self.apply_theme(new_theme)
-                for p in self.pages:
-                    if p is not page:
-                        p.send(theme=new_theme)
-            from ui_style import theme_transition
-            theme_transition(self.root, _swap_theme)
+        if message.get('theme_toggle') and page is self.page:
+            self._switch_theme('light' if self.cfg['theme'] == 'dark' else 'dark', source_page=page)
+        elif 'theme' in message and page is self.page and message['theme'] != self.cfg['theme']:
+            self._switch_theme(message['theme'], source_page=page)
+        if 'theme_done' in message:
+            self._complete_theme_fade(message['theme_done'])
         if 'language' in message:
             self.set_language(message['language'], page)
         for key in self.synced(page):
@@ -991,6 +1120,7 @@ class Hub:
         if {'busy', 'ready'} & set(message):
             self.tell_busy()
         if 'ready' in message:
+            page.last_used = time.monotonic()
             page.send(active=(page is self.page))
             if page is self.page:
                 self.show()
@@ -999,6 +1129,7 @@ class Hub:
             for key in self.synced(page):
                 if key in page.state and self.cfg[key] is not None and bool(page.state[key]) != self.cfg[key]:
                     page.send(**{key: self.cfg[key]})
+            self._trim_idle_tools()
         elif page is self.page and page.ready and {'compact', 'resizable', 'minsize', 'topmost'} & set(message):
             self.fit()
         page.paint()
@@ -1026,8 +1157,9 @@ class Hub:
     def tool_ended(self, page, code):
         """Returns True if the hub window has closed."""
         was_ready, was_hidden, was_busy = page.ready, page.state.get('hidden'), page.state.get('busy')
+        was_evicting = getattr(page, 'evicting', False)
         page.code = code
-        if was_busy or not self.closing and (code or not was_ready):
+        if not was_evicting and (was_busy or not self.closing and (code or not was_ready)):
             log_error(f'{page.key} ended: exit code {(code or 0) & 0xFFFFFFFF:#x}, ready={was_ready}, busy={bool(was_busy)}')
         if code and was_busy and not self.closing:
             self.notify_run(page, True)
@@ -1036,11 +1168,15 @@ class Hub:
             error_reports.flush(DATA)
         elif was_ready:
             page.ended('closed')
+            if was_evicting and not self.closing:
+                page.note, page.text = 'not_open', ('', {})
         else:
             page.ended('own_window')
         self.tell_busy()
         if self.closing:
             return self.close_next()
+        if was_evicting and not code and page is self.page:
+            page.start()
         if was_hidden and not self.tray_hidden:
             self.root.deiconify()
         if page is self.page:

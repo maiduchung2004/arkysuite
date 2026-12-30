@@ -425,6 +425,8 @@ class App:
         self.render()
 
     def toggle_theme(self):
+        if self.hub and self.hub.request_theme_toggle():
+            return
         new_theme = 'dark' if self.cfg.theme == 'light' else 'light'
         if self.hub:
             self.set_theme(new_theme)

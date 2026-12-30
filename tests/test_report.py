@@ -1148,6 +1148,11 @@ class AskTest(TkCase):
         self.assertIn('\nLast error: KeyError: 3\n', win.report.details)
         self.assertNotIn(USER, win.report.details)
 
+    def test_no_redirect_resolves_lazily(self):
+        import urllib.request
+        self.assertTrue(issubclass(report._NoRedirect, urllib.request.HTTPRedirectHandler))
+        self.assertIsNone(report._NoRedirect().redirect_request(None, None, 302, 'Found', {}, 'https://example.com'))
+
 
 if __name__ == '__main__':
     sys.stdout.reconfigure(encoding='utf-8')

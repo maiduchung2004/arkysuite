@@ -188,9 +188,11 @@ class RecordTest(ErrorReportsCase):
             self.assertEqual(self.record((type(e), e, e.__traceback__))['type'], 'RuntimeError')
 
     def test_expected_errors_are_not_reported(self):
+        import http.client
         stops = [type(n, (Exception,), {}) for n in ('BotError', 'StopRequested', 'Finished', 'ShopTimeUp', 'StopEarly', 'AdbError')]
         for error in (SystemExit(1), KeyboardInterrupt(), ConnectionResetError(), TimeoutError(), PermissionError(),
-                      urllib.error.URLError('offline'), OSError(errno.ENOSPC, 'disk full'), *(c() for c in stops),
+                      urllib.error.URLError('offline'), http.client.HTTPException('http'),
+                      http.client.RemoteDisconnected('closed'), OSError(errno.ENOSPC, 'disk full'), *(c() for c in stops),
                       type('WindowProblem', (stops[0],), {})()):
             self.assertIsNone(self.record(error_at('hub.py', error=error)), repr(error))
         for error in (FileNotFoundError(2, 'x'), OSError(errno.EINVAL, 'x'), RecursionError(), tk.TclError()):

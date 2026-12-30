@@ -1,15 +1,26 @@
 """Transparent parts of the images show the style's `background`: each surface only needs the right one."""
 import base64
 import ctypes
+import hashlib
+import json
 import os
 import sys
+import tempfile
 import tkinter as tk
 import winsound
 from tkinter import font as tkfont
 from tkinter import ttk
 
-import cv2
-import numpy as np
+cv2 = None
+np = None
+
+
+def _ensure_draw():
+    global cv2, np
+    if cv2 is None:
+        import cv2 as _cv2
+        import numpy as _np
+        cv2, np = _cv2, _np
 
 import flat_menu
 import support
@@ -527,6 +538,7 @@ def mix(a, b, t):
 
 def _rounded_mask(w, h, r, inset=0.0):
     """Returns a 0..1 mask at SS times the resolution."""
+    _ensure_draw()
     W, H = w * SS, h * SS
     i, R = int(round(inset * SS)), max(0, int(round((r - inset) * SS)))
     m = np.zeros((H, W), np.uint8)
@@ -543,6 +555,7 @@ def _rounded_mask(w, h, r, inset=0.0):
 
 def _compose(w, h, layers):
     """layers: [(mask at SS resolution, colour)] painted in order -> RGBA w x h image."""
+    _ensure_draw()
     rgb = np.zeros((h * SS, w * SS, 3), np.float32)
     alpha = np.zeros((h * SS, w * SS), np.float32)
     for mask, color in layers:
@@ -556,6 +569,7 @@ def _compose(w, h, layers):
 
 
 def rounded_rect(w, h, r, fill, border=None, bw=1.0):
+    _ensure_draw()
     outer = _rounded_mask(w, h, r)
     if not border:
         return _compose(w, h, [(outer, fill)])
@@ -563,12 +577,14 @@ def rounded_rect(w, h, r, fill, border=None, bw=1.0):
 
 
 def rounded_ring(w, h, r, color):
+    _ensure_draw()
     return _compose(w, h, [(cv2.subtract(_rounded_mask(w, h, r), _rounded_mask(w, h, r, 1.0)), color)])
 
 
 def stretch(img, bx, by, W=None, H=None):
     """Keep the stretched middle large: Tk tiles it, and a few-pixel middle means thousands of draws per frame
     (measured: theme change 1.1 s, opening a tool 2.3 s)."""
+    _ensure_draw()
     h, w = img.shape[:2]
     if W and W > w:
         img = np.concatenate([img[:, :bx], np.repeat(img[:, bx:bx + 1], W - 2 * bx, axis=1), img[:, w - bx:]], axis=1)
@@ -579,6 +595,7 @@ def stretch(img, bx, by, W=None, H=None):
 
 def switch(w, h, pos, track, knob, border=None, gap=0):
     """pos: 0 = off .. 1 = on, fractions are slide frames. gap: transparent space on the right."""
+    _ensure_draw()
     layers = [(_rounded_mask(w, h, h / 2), border or track)]
     if border:
         layers.append((_rounded_mask(w, h, h / 2, 1.0), track))
@@ -592,6 +609,7 @@ def switch(w, h, pos, track, knob, border=None, gap=0):
 
 
 def checkbox(size, on, fill, border, mark, gap=0):
+    _ensure_draw()
     r = size * CORNERS['check'] / 16
     if on:
         layers = [(_rounded_mask(size, size, r), fill)]
@@ -606,6 +624,7 @@ def checkbox(size, on, fill, border, mark, gap=0):
 
 
 def chevron(w, h, color, gap=0, thick=1.4):
+    _ensure_draw()
     m = np.zeros((h * SS, w * SS), np.uint8)
     pts = np.array([[0.15, 0.3], [0.5, 0.72], [0.85, 0.3]]) * [w * SS, h * SS]
     cv2.polylines(m, [pts.astype(np.int32)], False, 255, max(1, int(thick * SS)), cv2.LINE_AA)
@@ -614,6 +633,7 @@ def chevron(w, h, color, gap=0, thick=1.4):
 
 
 def info_icon(size, color, ring=1.0):
+    _ensure_draw()
     S = size * SS
     yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
     c = (S - 1) / 2.0
@@ -655,6 +675,7 @@ def _tint_mask(alpha, color):
 
 
 def _bar_mask(kind, size):
+    _ensure_draw()
     key = (kind, size)
     cached = _BAR_MASK_CACHE.get(key)
     if cached is not None:
@@ -740,6 +761,7 @@ def bar_icon(kind, size, color):
 
 
 def arrow_icon(size, color, down):
+    _ensure_draw()
     S = size * SS
     m = np.zeros((S, S), np.uint8)
     pts = ([(0.22, 0.36), (0.50, 0.64), (0.78, 0.36)] if down
@@ -752,12 +774,14 @@ def arrow_icon(size, color, down):
 
 
 def thumb(w, h, bar, color):
+    _ensure_draw()
     img = rounded_rect(bar, h, bar / 2, color)
     left = (w - bar) // 2
     return np.pad(img, ((0, 0), (left, w - bar - left), (0, 0)))
 
 
 def underline(w, h, line, color):
+    _ensure_draw()
     img = np.zeros((h, w, 4), np.float32)
     img[h - line:, :, :3] = hex_rgb(color)
     img[h - line:, :, 3] = 255
@@ -765,8 +789,51 @@ def underline(w, h, line, color):
 
 
 def png_data(rgba):
+    _ensure_draw()
     bgra = np.clip(rgba, 0, 255).astype(np.uint8)[..., [2, 1, 0, 3]]
     return base64.b64encode(cv2.imencode('.png', bgra, [cv2.IMWRITE_PNG_COMPRESSION, 1])[1].tobytes())
+
+
+def _file_sig(path):
+    try:
+        st = os.stat(path)
+        return (st.st_size, st.st_mtime_ns)
+    except OSError:
+        return None
+
+
+def _skin_cache_path(scale, palette):
+    icons = []
+    for kind in MASK_ICONS:
+        icons.append((kind, _file_sig(os.path.join(ASSETS, f'icon_{kind}.png'))))
+    key = json.dumps({'v': 1, 'scale': round(scale, 4), 'palette': palette,
+                      'src': _file_sig(__file__), 'icons': icons}, sort_keys=True)
+    digest = hashlib.sha256(key.encode('utf-8')).hexdigest()[:16]
+    return os.path.join(tempfile.gettempdir(), f'arkysuite-skin-v1-{digest}.json')
+
+
+def _load_skin_cache(path):
+    try:
+        with open(path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        if isinstance(data, dict) and data and all(isinstance(k, str) and isinstance(v, str) for k, v in data.items()):
+            return {k: v.encode('ascii') for k, v in data.items()}
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _save_skin_cache(path, drawing):
+    tmp = f'{path}.{os.getpid()}.tmp'
+    try:
+        with open(tmp, 'w', encoding='utf-8') as f:
+            json.dump({k: v.decode('ascii') for k, v in drawing.items()}, f, separators=(',', ':'))
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
 
 
 class Skin:
@@ -858,8 +925,27 @@ class Skin:
             for name, data in self._drawn[palette].items():
                 self.images[name].configure(data=data)
             return
-        self._drawing = {}
         radii = self.radii = self.radii or self.button_radii()
+        lr = px(CORNERS['check'])
+        fpad = max(1, px(INFO_PAD - 1))
+        ir = px(INFO_ICON) // 2 + fpad
+        cr = px(CORNERS['card'])
+        fr = px(CORNERS['control'])
+        sr = fr - px(SEG_PAD)
+        ph = px(22)
+        cache_path = _skin_cache_path(self.scale, palette)
+        cached = _load_skin_cache(cache_path)
+        if cached is not None:
+            self._drawing = {}
+            for name, data in cached.items():
+                self._put_data(name, data)
+            self._drawn[palette] = self._drawing
+            if not self.created:
+                self._create(radii, lr, ir, cr, fr, sr, ph)
+                self.created = True
+            return
+        _ensure_draw()
+        self._drawing = {}
         edge = mix(c['panel'], c['border'], 0.8)
 
         def button(r, fill, border=None):
@@ -974,6 +1060,7 @@ class Skin:
             self._put(f'pill_{key}', stretch(rounded_rect(ph + px(8), ph, ph / 2, mix(c['bg'], c[key], 0.12)),
                                              ph // 2, 0, px(240)))
         self._drawn[palette] = self._drawing
+        _save_skin_cache(cache_path, self._drawing)
         if not self.created:
             self._create(radii, lr, ir, cr, fr, sr, ph)
             self.created = True
@@ -1221,54 +1308,252 @@ def animations_enabled():
         return False
 
 
-def theme_transition(root, apply_fn, duration_ms=240):
-    if not animations_enabled():
-        apply_fn()
-        return
+def _capture_client_snapshot(root):
+    """Capture root's client area (excluding invisible DWM borders) via PrintWindow+GetDIBits as a PPM PhotoImage."""
+    if sys.platform != 'win32':
+        return None
     try:
-        if root.state() != 'normal' or not root.winfo_ismapped() or float(root.attributes('-alpha')) < 0.99:
-            apply_fn()
-            return
-    except (tk.TclError, ValueError):
-        apply_fn()
-        return
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+        user32.GetAncestor.restype = wintypes.HANDLE
+        user32.GetAncestor.argtypes = (wintypes.HWND, wintypes.UINT)
+        user32.GetWindowDC.restype = wintypes.HDC
+        user32.GetWindowDC.argtypes = (wintypes.HWND,)
+        user32.ReleaseDC.argtypes = (wintypes.HWND, wintypes.HDC)
+        user32.PrintWindow.argtypes = (wintypes.HWND, wintypes.HDC, wintypes.UINT)
+        gdi32.CreateCompatibleDC.restype = wintypes.HDC
+        gdi32.CreateCompatibleDC.argtypes = (wintypes.HDC,)
+        gdi32.DeleteDC.argtypes = (wintypes.HDC,)
+        gdi32.CreateCompatibleBitmap.restype = wintypes.HBITMAP
+        gdi32.CreateCompatibleBitmap.argtypes = (wintypes.HDC, ctypes.c_int, ctypes.c_int)
+        gdi32.SelectObject.restype = wintypes.HGDIOBJ
+        gdi32.SelectObject.argtypes = (wintypes.HDC, wintypes.HGDIOBJ)
+        gdi32.DeleteObject.argtypes = (wintypes.HGDIOBJ,)
+        gdi32.GetDIBits.argtypes = (wintypes.HDC, wintypes.HBITMAP, wintypes.UINT, wintypes.UINT,
+                                    ctypes.c_void_p, ctypes.c_void_p, wintypes.UINT)
+        user32.GetWindowRect.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.RECT))
+        top = user32.GetAncestor(wintypes.HWND(root.winfo_id()), 2) or wintypes.HWND(root.winfo_id())
+        rc = wintypes.RECT()
+        if not user32.GetWindowRect(top, ctypes.byref(rc)):
+            return None
+        win_w, win_h = rc.right - rc.left, rc.bottom - rc.top
+        cx, cy = root.winfo_rootx(), root.winfo_rooty()
+        cw, ch = root.winfo_width(), root.winfo_height()
+        ox, oy = cx - rc.left, cy - rc.top
+        if win_w <= 0 or win_h <= 0 or cw <= 0 or ch <= 0:
+            return None
+        if ox < 0 or oy < 0 or ox + cw > win_w or oy + ch > win_h:
+            return None
 
-    old_jobs = getattr(root, '_theme_anim_jobs', ())
-    for job in old_jobs:
+        class _BITMAPINFOHEADER(ctypes.Structure):
+            _fields_ = [('biSize', wintypes.DWORD), ('biWidth', wintypes.LONG), ('biHeight', wintypes.LONG),
+                        ('biPlanes', wintypes.WORD), ('biBitCount', wintypes.WORD), ('biCompression', wintypes.DWORD),
+                        ('biSizeImage', wintypes.DWORD), ('biXPelsPerMeter', wintypes.LONG),
+                        ('biYPelsPerMeter', wintypes.LONG), ('biClrUsed', wintypes.DWORD),
+                        ('biClrImportant', wintypes.DWORD)]
+
+        hdc = user32.GetWindowDC(top)
+        if not hdc:
+            return None
+        mem = gdi32.CreateCompatibleDC(hdc)
+        bmp = gdi32.CreateCompatibleBitmap(hdc, win_w, win_h)
+        old = gdi32.SelectObject(mem, bmp) if (mem and bmp) else None
+        try:
+            if not (mem and bmp and user32.PrintWindow(top, mem, 2)):
+                return None
+            bmi = _BITMAPINFOHEADER(biSize=ctypes.sizeof(_BITMAPINFOHEADER), biWidth=win_w, biHeight=-win_h,
+                                    biPlanes=1, biBitCount=32)
+            buf = bytearray(win_w * win_h * 4)
+            lines = gdi32.GetDIBits(mem, bmp, 0, win_h, (ctypes.c_char * len(buf)).from_buffer(buf),
+                                    ctypes.byref(bmi), 0)
+            if lines != win_h:
+                return None
+        finally:
+            if old:
+                gdi32.SelectObject(mem, old)
+            if bmp:
+                gdi32.DeleteObject(bmp)
+            if mem:
+                gdi32.DeleteDC(mem)
+            user32.ReleaseDC(top, hdc)
+        rgb = bytearray(cw * ch * 3)
+        row_dst = cw * 3
+        row_src = win_w * 4
+        if ox == 0 and cw == win_w and oy == 0 and ch == win_h:
+            rgb[0::3] = buf[2::4]
+            rgb[1::3] = buf[1::4]
+            rgb[2::3] = buf[0::4]
+        else:
+            for y in range(ch):
+                s0 = (oy + y) * row_src + ox * 4
+                s1 = s0 + cw * 4
+                d0 = y * row_dst
+                d1 = d0 + row_dst
+                row = buf[s0:s1]
+                rgb[d0:d1:3] = row[2::4]
+                rgb[d0 + 1:d1:3] = row[1::4]
+                rgb[d0 + 2:d1:3] = row[0::4]
+        ppm = f'P6\n{cw} {ch}\n255\n'.encode('ascii') + bytes(rgb)
+        return ppm, cx, cy, cw, ch
+    except Exception:
+        return None
+
+
+def _cancel_theme_jobs(root):
+    for job in getattr(root, '_theme_fade_jobs', ()):
         try:
             root.after_cancel(job)
         except tk.TclError:
             pass
-    jobs = []
-    root._theme_anim_jobs = jobs
+    root._theme_fade_jobs = ()
 
-    def set_alpha(a):
+
+def _unbind_theme_overlay(root):
+    for seq, fid in getattr(root, '_theme_fade_binds', ()):
         try:
-            root.attributes('-alpha', a)
+            root.unbind(seq, fid)
+        except tk.TclError:
+            pass
+    root._theme_fade_binds = ()
+
+
+def cancel_theme_fade(root):
+    _cancel_theme_jobs(root)
+    _unbind_theme_overlay(root)
+    overlay = getattr(root, '_theme_overlay', None)
+    root._theme_overlay = None
+    root._theme_overlay_img = None
+    root._theme_overlay_pos = None
+    if overlay is not None:
+        try:
+            overlay.destroy()
         except tk.TclError:
             pass
 
-    def finish():
-        set_alpha(1.0)
-        root._theme_anim_jobs = ()
 
-    dip = max(1, duration_ms // 4)
-    rise = max(1, duration_ms - dip)
-    down = (0.94, 0.88, 0.84)
-    up = (0.87, 0.91, 0.95, 0.98, 0.995, 1.0)
-    for i, a in enumerate(down, 1):
-        jobs.append(root.after(int(dip * i / len(down)), lambda v=a: set_alpha(v)))
-
-    def swap():
+def begin_theme_fade(root):
+    """Cover root's client area with a click-through snapshot while colors repaint underneath."""
+    if not animations_enabled():
+        cancel_theme_fade(root)
+        return False
+    try:
+        if root.state() != 'normal' or not root.winfo_ismapped():
+            cancel_theme_fade(root)
+            return False
+    except tk.TclError:
+        cancel_theme_fade(root)
+        return False
+    existing = getattr(root, '_theme_overlay', None)
+    if existing is not None:
         try:
-            apply_fn()
-        except Exception:
-            finish()
-            raise
-    jobs.append(root.after(dip, swap))
-    for i, a in enumerate(up, 1):
-        t = dip + int(rise * i / len(up))
-        jobs.append(root.after(t, (finish if i == len(up) else (lambda v=a: set_alpha(v)))))
+            if existing.winfo_exists() and float(existing.attributes('-alpha')) >= 0.99:
+                _cancel_theme_jobs(root)
+                return True
+        except (tk.TclError, ValueError):
+            pass
+    cancel_theme_fade(root)
+    snap = _capture_client_snapshot(root)
+    if snap is None:
+        return False
+    ppm, cx, cy, cw, ch = snap
+    try:
+        overlay = tk.Toplevel(root)
+        overlay.withdraw()
+        overlay.overrideredirect(True)
+        overlay.transient(root)
+        overlay.configure(bd=0, highlightthickness=0)
+        try:
+            if root.attributes('-topmost'):
+                overlay.attributes('-topmost', True)
+        except tk.TclError:
+            pass
+        img = tk.PhotoImage(master=overlay, data=ppm)
+        lbl = tk.Label(overlay, image=img, bd=0, highlightthickness=0, padx=0, pady=0)
+        lbl.pack(fill='both', expand=True)
+        overlay.geometry(f'{cw}x{ch}+{cx}+{cy}')
+        overlay.attributes('-alpha', 1.0)
+        overlay.deiconify()
+        overlay.update_idletasks()
+        if sys.platform == 'win32':
+            hwnd = ctypes.windll.user32.GetParent(overlay.winfo_id()) or overlay.winfo_id()
+            style = ctypes.windll.user32.GetWindowLongW(hwnd, -20)
+            # WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE
+            ctypes.windll.user32.SetWindowLongW(hwnd, -20, style | 0x00080000 | 0x00000020 | 0x08000000)
+        overlay.lift()
+        overlay.update()
+        root._theme_overlay = overlay
+        root._theme_overlay_img = img
+        root._theme_overlay_pos = (cx, cy, cw, ch)
+
+        def on_unmap(_event=None):
+            cancel_theme_fade(root)
+
+        def on_configure(_event=None):
+            pos = getattr(root, '_theme_overlay_pos', None)
+            if pos is None:
+                return
+            try:
+                now = (root.winfo_rootx(), root.winfo_rooty(), root.winfo_width(), root.winfo_height())
+            except tk.TclError:
+                cancel_theme_fade(root)
+                return
+            if now != pos:
+                cancel_theme_fade(root)
+
+        root._theme_fade_binds = (
+            ('<Unmap>', root.bind('<Unmap>', on_unmap, add='+')),
+            ('<Configure>', root.bind('<Configure>', on_configure, add='+')),
+            ('<Destroy>', root.bind('<Destroy>', on_unmap, add='+')),
+        )
+        return True
+    except tk.TclError:
+        cancel_theme_fade(root)
+        return False
+
+
+def finish_theme_fade(root, duration_ms=160):
+    """Fade the active snapshot overlay from 1.0 -> 0.0 using standard cubic ease-out."""
+    overlay = getattr(root, '_theme_overlay', None)
+    if overlay is None:
+        return
+    try:
+        if not overlay.winfo_exists():
+            cancel_theme_fade(root)
+            return
+    except tk.TclError:
+        cancel_theme_fade(root)
+        return
+    _cancel_theme_jobs(root)
+    steps = max(1, duration_ms // 16)
+    jobs = []
+    root._theme_fade_jobs = jobs
+
+    def set_alpha(a):
+        try:
+            overlay.attributes('-alpha', a)
+        except tk.TclError:
+            cancel_theme_fade(root)
+
+    for i in range(1, steps):
+        t = i / steps
+        eased = 1.0 - (1.0 - t) ** 3
+        a = max(0.0, 1.0 - eased)
+        jobs.append(root.after(int(duration_ms * t), lambda v=a: set_alpha(v)))
+    jobs.append(root.after(duration_ms, lambda: cancel_theme_fade(root)))
+
+
+def theme_transition(root, apply_fn, duration_ms=160):
+    shown = begin_theme_fade(root)
+    try:
+        apply_fn()
+        if shown:
+            root.update_idletasks()
+    except Exception:
+        cancel_theme_fade(root)
+        raise
+    if shown:
+        finish_theme_fade(root, duration_ms)
 
 
 def info_button(parent, skin, command, lang):

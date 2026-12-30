@@ -1874,16 +1874,19 @@ class App:
             self.hub.report(theme=self.cfg['theme'])
 
     def set_theme(self, theme):
-        if theme != self.cfg['theme']:
-            self.toggle_theme()
+        if theme in PALETTES and theme != self.cfg['theme']:
+            self.cfg['theme'] = theme
+            self.apply_theme()
+            self.save()
 
     def toggle_theme(self):
-        self.cfg['theme'] = 'dark' if self.cfg['theme'] == 'light' else 'light'
+        if self.hub and self.hub.request_theme_toggle():
+            return
+        new_theme = 'dark' if self.cfg['theme'] == 'light' else 'light'
         if self.hub:
-            self.apply_theme()
+            self.set_theme(new_theme)
         else:
-            theme_transition(self.root, self.apply_theme)
-        self.save()
+            theme_transition(self.root, lambda: self.set_theme(new_theme))
 
     def bar_tip(self, key):
         c = self.cfg

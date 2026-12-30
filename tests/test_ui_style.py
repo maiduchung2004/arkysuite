@@ -393,6 +393,48 @@ class UiStyleTest(unittest.TestCase):
             self.assertEqual(style.lookup('DangerGhost.Log.TButton', 'foreground', ('disabled',)), c['disabled'])
             self.assertEqual(style.lookup('Ghost.Log.TButton', 'foreground', ('disabled',)), c['disabled'])
 
+    def test_skin_disk_cache_matches_drawn_and_skips_cv2(self):
+        import tempfile
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(ui_style.tempfile, 'gettempdir', return_value=tmp):
+                self.open('dark', 100)
+                first = dict(self.skin._drawn[tuple(sorted(self.colors.items()))])
+                self.assertTrue(first)
+                root2 = tk.Tk()
+                root2.withdraw()
+                style2 = ttk.Style(root2)
+                style2.theme_use('clam')
+                skin2 = ui_style.Skin(root2, style2)
+                with mock.patch.object(ui_style, '_ensure_draw', side_effect=AssertionError('should hit disk cache')):
+                    skin2.apply(self.colors)
+                second = skin2._drawn[tuple(sorted(self.colors.items()))]
+                self.assertEqual(first, second)
+                self.assertEqual(skin2.radii, self.skin.radii)
+                root2.destroy()
+
+    def test_theme_transition_rapid_calls_cancel_and_clean_overlay(self):
+        from unittest import mock
+        root = self.open('dark', 100)
+        root.deiconify()
+        root.geometry('240x160+40+40')
+        root.update()
+        before_alpha = float(root.attributes('-alpha'))
+        applied = []
+        with mock.patch.object(ui_style, 'animations_enabled', return_value=True):
+            for theme in ('light', 'dark', 'light', 'dark', 'light'):
+                ui_style.theme_transition(root, lambda th=theme: applied.append(th), duration_ms=60)
+            self.assertEqual(applied, ['light', 'dark', 'light', 'dark', 'light'])
+            self.assertEqual(float(root.attributes('-alpha')), before_alpha)
+            overlay = getattr(root, '_theme_overlay', None)
+            self.assertIsNotNone(overlay)
+            deadline = time.time() + 1.0
+            while getattr(root, '_theme_overlay', None) is not None and time.time() < deadline:
+                root.update()
+                time.sleep(0.01)
+            self.assertIsNone(getattr(root, '_theme_overlay', None))
+            self.assertEqual(getattr(root, '_theme_fade_jobs', ()), ())
+
 
 if __name__ == '__main__':
     unittest.main()

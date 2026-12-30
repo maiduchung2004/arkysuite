@@ -116,11 +116,18 @@ class EmbeddedRoot(tk.Tk):
         self.topmost, self.on_topmost = _env_bool('ARKYSUITE_TOPMOST'), lambda value: None
         self.active, self.on_active = True, lambda value: None
         self.blocked, self.gone = None, False
+        self._hub_theme_sync = _env_bool('ARKYSUITE_HUB_THEME_SYNC') is True
         self._on_close, self._sent, self._inbox = self.destroy, {}, queue.Queue()
         threading.Thread(target=self._read, daemon=True).start()
         self.after(1, lambda: self.report(ready=True))
         self._poll()
         keep_awake(self)
+
+    def request_theme_toggle(self):
+        if not self._hub_theme_sync:
+            return False
+        self._send({'theme_toggle': True})
+        return True
 
     def report(self, **state):
         changed = {k: v for k, v in state.items() if k not in self._sent or self._sent[k] != v}
@@ -150,11 +157,19 @@ class EmbeddedRoot(tk.Tk):
         os._exit(1)
 
     def _poll(self):
-        self.after(100, self._poll)
+        self.after(20, self._poll)
         while not self._inbox.empty():
             message = self._inbox.get()
             if 'theme' in message:
-                self.on_theme(message['theme'])
+                theme = message['theme']
+                self._sent['theme'] = theme
+                self.on_theme(theme)
+                if 'theme_ack' in message:
+                    try:
+                        self.update_idletasks()
+                    except tk.TclError:
+                        pass
+                    self._send({'theme_done': message['theme_ack']})
             if 'language' in message:
                 self.language = message['language']
                 self.on_language(message['language'])

@@ -125,7 +125,7 @@ class HubTest(unittest.TestCase):
         gc.collect()
         patient(lambda: shutil.rmtree(self.tmp))
 
-    def open(self, **settings):
+    def open(self, max_warm=None, idle_evict=None, **settings):
         with open(self.settings, 'w', encoding='utf-8') as f:
             json.dump({'accepted': hub.CLICKERS, **settings}, f)
         root = tk.Tk()
@@ -133,7 +133,8 @@ class HubTest(unittest.TestCase):
         root.update_idletasks()
         frame = user32.GetParent(root.winfo_id())
         user32.SetWindowLongW(frame, -20, user32.GetWindowLongW(frame, -20) | 0x80020)
-        self.h = hub.Hub(root, self.settings, SHIPPED_TOOLS, page=TestPage)
+        self.h = hub.Hub(root, self.settings, SHIPPED_TOOLS, page=TestPage,
+                         max_warm=max_warm, idle_evict=idle_evict)
         pages = {p.key: p for p in self.h.pages}
         self.shop, self.repeat, self.draft, self.gear, self.forge, self.laby = (pages[key] for key in SHIPPED)
         return self.h
@@ -1089,6 +1090,85 @@ class HubTest(unittest.TestCase):
             start = time.time()
             self.ask(self.draft, 'a.toggle_theme()')
             self.assertLess(time.time() - start, 1.5)
+        self.close_all()
+
+    def test_rapid_theme_toggle_does_not_ping_pong(self):
+        h = self.open(theme='dark', tool='secret-shop')
+        self.ready(self.shop)
+        self.ready(self.draft)
+        h.tool_said(self.shop, {'theme': 'light'})
+        self.assertEqual(h.cfg['theme'], 'dark')
+        for _ in range(5):
+            h.tool_said(self.draft, {'theme_toggle': True})
+        self.assertEqual(h.cfg['theme'], 'light')
+        h.tool_said(self.draft, {'theme_done': 1})
+        self.wait(lambda: self.ask(self.draft, 'out = a.cfg["theme"]') == 'light', what='Draft Helper theo màu mới')
+        self.wait(lambda: self.ask(self.shop, 'out = a.theme_var.get()') == 'light', what='Secret Shop theo màu mới')
+        time.sleep(0.25)
+        h.poll()
+        self.assertEqual(h.cfg['theme'], 'light')
+        self.assertEqual(self.ask(self.draft, 'out = a.cfg["theme"]'), 'light')
+        self.assertEqual(self.ask(self.shop, 'out = a.theme_var.get()'), 'light')
+        self.close_all()
+
+    def test_embedded_root_theme_ack_suppresses_echo(self):
+        sent = []
+        fake = object.__new__(hub_link.EmbeddedRoot)
+        fake._inbox = hub_link.queue.Queue()
+        fake._sent = {}
+        fake.after = lambda *_a, **_kw: None
+        fake.update_idletasks = lambda: None
+        fake._send = sent.append
+        seen = []
+
+        def on_theme(th):
+            seen.append(th)
+            fake.report(theme=th)
+
+        fake.on_theme = on_theme
+        fake._inbox.put({'theme': 'light', 'theme_ack': 7})
+        fake._poll()
+        self.assertEqual(seen, ['light'])
+        self.assertEqual(fake._sent.get('theme'), 'light')
+        self.assertEqual(sent, [{'theme_done': 7}])
+
+    def test_idle_eviction_closes_oldest_background_tool_and_keeps_busy(self):
+        h = self.open(max_warm=2, idle_evict=180, tool='secret-shop')
+        self.ready(self.shop)
+        self.shop.last_used = 10.0
+        h.select(self.repeat)
+        self.ready(self.repeat)
+        self.repeat.last_used = 20.0
+        h.select(self.draft)
+        self.ready(self.draft)
+        self.wait(lambda: self.shop.proc is None, what='Secret Shop tự đóng khi quá MAX_WARM_TOOLS')
+        self.assertEqual(self.shop.note, 'not_open')
+        self.assertIsNotNone(self.repeat.proc)
+        self.assertIsNotNone(self.draft.proc)
+        # Busy background tool must never be evicted
+        self.repeat.state['busy'] = True
+        self.repeat.last_used = 1.0
+        h.select(self.gear)
+        self.ready(self.gear)
+        h._trim_idle_tools()
+        self.assertIsNotNone(self.repeat.proc)
+        self.wait(lambda: self.draft.proc is None, what='Draft Helper bị đóng thay vì tool đang busy')
+        self.repeat.state['busy'] = False
+        self.close_all()
+
+    def test_idle_eviction_timeout_closes_stale_background_tool(self):
+        h = self.open(max_warm=2, idle_evict=180, tool='secret-shop')
+        self.ready(self.shop)
+        h.select(self.draft)
+        self.ready(self.draft)
+        self.shop.last_used = 100.0
+        self.draft.last_used = 100.0
+        h._trim_idle_tools(now=279.0)
+        self.assertIsNotNone(self.shop.proc)
+        h._trim_idle_tools(now=281.0)
+        self.wait(lambda: self.shop.proc is None, what='Secret Shop tự đóng sau thời gian nghỉ')
+        self.assertEqual(self.shop.note, 'not_open')
+        self.assertIsNotNone(self.draft.proc)
         self.close_all()
 
     def test_hub_killed(self):

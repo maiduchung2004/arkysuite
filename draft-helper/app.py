@@ -3,6 +3,7 @@ import argparse
 import collections
 import ctypes
 import datetime
+import gc
 import json
 import os
 import queue
@@ -219,8 +220,12 @@ class Watcher(threading.Thread):
             self.post_status('error', str(e))
         finally:
             rec = self.rec
+            self.rec = None
             run_log.trace_end(*(end or ('failed', 'exit')), time.monotonic() - started,
                               **({'drafts': rec.drafts, 'reads': rec.reads, 'slowest_read': f'{rec.slowest:.2f}s'} if rec else {}))
+            if rec is not None:
+                del rec
+                gc.collect()
 
     def post_status(self, code, value):
         self.post('watch_status', (self, code, value))
@@ -441,7 +446,7 @@ class App:
         self.record_fresh, self.record_busy, self.season = False, False, None
         self.record_late = False
         self.h2h = {'a': None, 'b': None, 'busy': False, 'got': None, 'error': None, 'matches': None, 'days': None}
-        self.warm_job, self.auto_job, self.auto_off, self.art_busy = None, None, False, False
+        self.warm_job, self._icons_warmed, self.auto_job, self.auto_off, self.art_busy = None, False, None, False, False
         self.art_checked_draft = None
         self.status, self.shown, self.save_job = ('loading', None), None, None
         self.board_draft = self.next_board = self.empty_board()
@@ -470,7 +475,6 @@ class App:
         self.load_facts()
         root.protocol('WM_DELETE_WINDOW', self.close)
         if start:
-            self.warm_job = root.after(100, self.warm_icons)
             self.start_watcher()
             if not video:
                 self.auto_job = root.after(AUTO_FIRST, self.auto_check)
@@ -959,8 +963,11 @@ class App:
         self.help_win.show()
 
     def set_theme(self, theme):
-        if theme != self.cfg['theme']:
-            self.toggle_theme()
+        if theme in PALETTES and theme != self.cfg['theme']:
+            self.cfg['theme'] = theme
+            self.save_cfg()
+            self.apply_theme()
+            self.render()
 
     def set_language(self, code):
         self.lang_box.selection_clear()
@@ -1010,16 +1017,13 @@ class App:
                   'theme': 'tip_to_light' if c['theme'] == 'dark' else 'tip_to_dark'}[key])
 
     def toggle_theme(self):
-        self.cfg['theme'] = 'dark' if self.cfg['theme'] == 'light' else 'light'
-        self.save_cfg()
+        if self.hub and self.hub.request_theme_toggle():
+            return
+        new_theme = 'dark' if self.cfg['theme'] == 'light' else 'light'
         if self.hub:
-            self.apply_theme()
-            self.render()
+            self.set_theme(new_theme)
         else:
-            def _swap():
-                self.apply_theme()
-                self.render()
-            theme_transition(self.root, _swap)
+            theme_transition(self.root, lambda: self.set_theme(new_theme))
 
     def toggle_topmost(self):
         self.set_topmost(not self.cfg['topmost'])
@@ -1751,9 +1755,13 @@ class App:
 
     def tab_changed(self, _=None):
         self.hero_grid.close_filter_popup()
-        if self.record_late and self.tabs.select() == str(self.tab_record):
+        current = self.tabs.select()
+        if current == str(self.tab_heroes) and not self._icons_warmed:
+            self._icons_warmed = True
+            self.warm_icons()
+        if self.record_late and current == str(self.tab_record):
             self.show_record()
-        if self.tabs.select() == str(self.tab_record) and self.cfg['account'] and not self.record_fresh:
+        if current == str(self.tab_record) and self.cfg['account'] and not self.record_fresh:
             self.load_record()
 
     def load_record(self):

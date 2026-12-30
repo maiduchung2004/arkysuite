@@ -476,7 +476,12 @@ class App:
         self.apply_theme()
         self.log(t('hint_open_shop'), text_tag='open_shop_hint', stamp=False)
         self.show_source()
-        self.find_game(then=lambda: self.pin_var.get() and self.window_found and self.pin_game(True))
+        if self.hub:
+            self.emu.show_window_status()
+            self.root.after(20, lambda: self.root.winfo_exists() and self.find_game(
+                then=lambda: self.pin_var.get() and self.window_found and self.pin_game(True)))
+        else:
+            self.find_game(then=lambda: self.pin_var.get() and self.window_found and self.pin_game(True))
         self.setup_hotkey(self.hotkey)
         self.load_history()
         if not self.history_reasons:
@@ -690,15 +695,18 @@ class App:
             self.change_language()
 
     def set_theme(self, theme):
-        if theme != self.theme_var.get():
-            self.toggle_theme()
+        if theme in PALETTES and theme != self.theme_var.get():
+            self.theme_var.set(theme)
+            self.apply_theme()
 
     def toggle_theme(self):
-        self.theme_var.set('dark' if self.theme_var.get() == 'light' else 'light')
+        if self.hub and self.hub.request_theme_toggle():
+            return
+        new_theme = 'dark' if self.theme_var.get() == 'light' else 'light'
         if self.hub:
-            self.apply_theme()
+            self.set_theme(new_theme)
         else:
-            theme_transition(self.root, self.apply_theme)
+            theme_transition(self.root, lambda: self.set_theme(new_theme))
 
     def palette(self):
         return PALETTES[self.theme_var.get()]

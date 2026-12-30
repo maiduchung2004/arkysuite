@@ -317,7 +317,12 @@ class App:
         self.retranslate()
         self.update_leif_row()
         self.emu.show_source()
-        self.emu.find_game(then=lambda: self.cfg.pin_game and self.emu.window_found and self.pin_game(True))
+        if self.hub:
+            self.emu.show_window_status()
+            root.after(20, lambda: root.winfo_exists() and self.emu.find_game(
+                then=lambda: self.cfg.pin_game and self.emu.window_found and self.pin_game(True)))
+        else:
+            self.emu.find_game(then=lambda: self.cfg.pin_game and self.emu.window_found and self.pin_game(True))
         self.load_history()
         self.render()
         self._showing_hint = True
@@ -540,16 +545,19 @@ class App:
         self.render()
 
     def set_theme(self, theme):
-        if theme != self.cfg.theme:
-            self.toggle_theme()
+        if theme in PALETTES and theme != self.cfg.theme:
+            self.cfg.theme = theme
+            self.apply_theme()
+            self.save_settings(quiet=True)
 
     def toggle_theme(self):
-        self.cfg.theme = 'dark' if self.cfg.theme == 'light' else 'light'
+        if self.hub and self.hub.request_theme_toggle():
+            return
+        new_theme = 'dark' if self.cfg.theme == 'light' else 'light'
         if self.hub:
-            self.apply_theme()
+            self.set_theme(new_theme)
         else:
-            theme_transition(self.root, self.apply_theme)
-        self.save_settings(quiet=True)
+            theme_transition(self.root, lambda: self.set_theme(new_theme))
 
     def palette(self):
         return PALETTES[self.cfg.theme]

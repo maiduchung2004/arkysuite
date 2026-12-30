@@ -34,7 +34,6 @@ import win32api
 import win32con
 import win32gui
 import win32process
-import win32ui
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SHARED = os.path.join(os.path.dirname(ROOT), 'shared')
@@ -448,6 +447,7 @@ class GameWindow:
         if rect is None:
             return None
         ox, oy, w, h, cw, ch = rect
+        import win32ui
         hwnd_dc = win32gui.GetWindowDC(self.hwnd)
         mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
         mem_dc = mfc_dc.CreateCompatibleDC()

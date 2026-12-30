@@ -20,7 +20,6 @@ import http.client
 import json
 import math
 import os
-import platform
 import re
 import subprocess
 import sys
@@ -28,12 +27,6 @@ import threading
 import time
 import tkinter as tk
 import traceback
-import unicodedata
-import urllib.error
-import urllib.parse
-import urllib.request
-import webbrowser
-import zipfile
 from ctypes import wintypes
 from tkinter import font as tkfont
 
@@ -196,11 +189,13 @@ def _json(s):
 
 
 def _plain(s):
+    import unicodedata
     s = s.replace('đ', 'd').replace('Đ', 'D')
     return ''.join(ch for ch in unicodedata.normalize('NFKD', s) if not unicodedata.combining(ch))
 
 
 def _path_forms(path):
+    import urllib.parse
     path = (path or '').rstrip('\\/')
     if len(path) < 3:
         return set()
@@ -228,6 +223,7 @@ def _path_rule(paths, marker):
 
 
 def _word_forms(values, plain=False):
+    import urllib.parse
     forms = set()
     for v in values:
         forms |= {v, _json(v), urllib.parse.quote(v)}
@@ -488,6 +484,7 @@ def _scale():
 
 
 def _system():
+    import platform
     try:
         name = f'{platform.platform()} {platform.win32_edition() or ""}'.strip()
     except Exception:
@@ -587,6 +584,7 @@ def write_json(path, obj, indent=1):
 
 
 def _q(value):
+    import urllib.parse
     return urllib.parse.quote(str(value), safe='')
 
 
@@ -628,6 +626,7 @@ def explorer():
 
 def open_link(url):
     """An elevated tool opens the link through Explorer, so the browser keeps normal rights."""
+    import webbrowser
     try:
         if _elevated():
             subprocess.Popen([explorer(), url])
@@ -714,6 +713,7 @@ def make_zip(ctx, lang='en', details=None, shots=None, public=False):
                 src = os.path.join(hub_logs, name)
                 if os.path.isfile(src) and os.path.getsize(src) > 0:
                     files.append((f'logs/hub/{name}', src))
+    import zipfile
     part, done = path + '.part', {'details.txt'}
     with zipfile.ZipFile(part, 'w', zipfile.ZIP_DEFLATED) as z:
         z.writestr('details.txt', details if details is not None else full_text(ctx, lang))
@@ -767,9 +767,17 @@ class Cancelled(Exception):
     pass
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+def __getattr__(name):
+    if name == '_NoRedirect':
+        import urllib.request
+
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, req, fp, code, msg, headers, newurl):
+                return None
+
+        globals()['_NoRedirect'] = _NoRedirect
+        return _NoRedirect
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 class _Upload:
@@ -793,6 +801,7 @@ def feedback_url():
     if not url and getattr(sys, 'frozen', False):
         url = FEEDBACK_URL
     if url and 'unittest' in sys.modules:
+        import urllib.parse
         try:
             host = urllib.parse.urlsplit(url).hostname
         except ValueError:
@@ -804,9 +813,11 @@ def feedback_url():
 
 def _request(url, data, method, headers):
     """No redirects. Returns (status, at most 4 KB of body); no connection or timeout raises SendError(0)."""
+    import urllib.error
+    import urllib.request
     request = urllib.request.Request(url, data=data, method=method, headers=headers)
     try:
-        with urllib.request.build_opener(_NoRedirect).open(request, timeout=HTTP_TIMEOUT) as response:
+        with urllib.request.build_opener(__getattr__('_NoRedirect')).open(request, timeout=HTTP_TIMEOUT) as response:
             return response.status, response.read(4096)
     except urllib.error.HTTPError as e:
         e.close()
