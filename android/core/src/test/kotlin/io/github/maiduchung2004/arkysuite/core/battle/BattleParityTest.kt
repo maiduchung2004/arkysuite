@@ -21,7 +21,7 @@ class BattleParityTest {
     }
 
     @Test fun phoneScreens() {
-        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
+        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1057")
         assumeTrue(folder.isDirectory)
         val vision = RealBattleVision(BattleAssets.shared)
         val normalizer = FrameNormalizer()
@@ -66,7 +66,7 @@ class BattleParityTest {
     }
 
     @Test fun similarRomanStageNamesDifferAcrossAllSizes() {
-        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
+        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1057")
         val pairs = folder.listFiles().orEmpty()
             .filter { it.name.startsWith("stage_roman_1_") && it.extension == "png" }
             .sortedBy { it.name }
@@ -101,7 +101,7 @@ class BattleParityTest {
     }
 
     @Test fun stageClearedAndBelowMatchAllSizes() {
-        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
+        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1057")
         val files = folder.listFiles().orEmpty()
             .filter { it.name.startsWith("stage_") && it.extension == "png" }
             .sortedBy { it.name }
@@ -129,8 +129,8 @@ class BattleParityTest {
     }
 
     @Test fun nativeScreens() {
-        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1053")
-        val common = File("../../calib/game_common/epic_seven_1.0.1053")
+        val folder = File("../../auto-repeat-battle/calib/epic_seven_1.0.1057")
+        val common = File("../../calib/game_common/epic_seven_1.0.1057")
         assumeTrue(folder.isDirectory)
         val expected = mapOf(
             "stage_ready" to "stage",
@@ -230,7 +230,7 @@ class BattleParityTest {
 
     @Test fun everyMarkOnScreenStaysClearOfTheCut() {
         val calib = File("../../auto-repeat-battle/calib")
-        val folder = File(calib, "epic_seven_1.0.1053")
+        val folder = File(calib, "epic_seven_1.0.1057")
         val files = LabyrinthCalib.pictures(folder, File(calib, "regressions"), LabyrinthCalib.common)
         assumeTrue(files.isNotEmpty())
         val locks = ConcurrentHashMap<String, Geometry>()

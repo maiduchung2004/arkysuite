@@ -5,11 +5,13 @@ Tool -> hub: ready, sound, pin_game, topmost, compact, hidden, resizable: bool; 
   opens, safe to kill; used: counts as a run (Draft Helper, Gear Check); asks_to_report: the finished run offers a
   report, so the hub puts off its question about sending data.
 Hub -> tool: theme, language; blocked: name of the tool that is tapping, or null; close: true; report: 'bug' | 'idea'.
+Tool -> hub (admin): relaunch_admin: true.
 """
 import ctypes
 import json
 import os
 import queue
+import sys
 import threading
 import time
 import tkinter as tk
@@ -38,6 +40,45 @@ def topmost_before(hwnd):
 
 
 _MUTEXES = []
+
+ADMIN_TEXTS = {
+    'title_admin': {'vi': 'Cần quyền admin', 'en': 'Administrator rights needed'},
+    'msg_admin': {
+        'vi': 'Game đang chạy bằng quyền admin nên Windows chặn tool bấm vào game.\n'
+              'Mở lại tool bằng quyền admin?',
+        'en': 'The game runs as administrator, so Windows blocks the tool from clicking it.\n'
+              'Reopen the tool as administrator?'},
+    'warn_admin': {
+        'vi': 'Tool chưa có quyền admin nên không điều khiển được game (game đang chạy bằng quyền admin).',
+        'en': 'The tool is not running as administrator, so it cannot control the game (which is).'},
+    'admin_relaunch_fail': {
+        'vi': 'Không mở lại được tool bằng quyền admin. Hãy bấm chuột phải vào tool > Run as administrator.',
+        'en': 'Could not reopen the tool as administrator. Right-click the tool > Run as administrator.'},
+}
+
+
+def release_instances():
+    """Close held single-instance mutex handles (e.g. before relaunching elevated)."""
+    kernel32 = ctypes.windll.kernel32
+    for handle in list(_MUTEXES):
+        try:
+            kernel32.CloseHandle(wintypes.HANDLE(handle))
+        except (OSError, ctypes.ArgumentError):
+            pass
+    _MUTEXES.clear()
+
+
+def relaunch_as_admin(script=None, frozen_args=None):
+    """Ask Windows (UAC) to reopen this app elevated. Returns True if ShellExecuteW accepted it."""
+    if getattr(sys, 'frozen', False):
+        exe, params = sys.executable, frozen_args
+    else:
+        target = os.path.abspath(script or sys.argv[0])
+        exe, params = sys.executable, f'"{target}"'
+    try:
+        return ctypes.windll.shell32.ShellExecuteW(None, 'runas', exe, params, None, 1) > 32
+    except Exception:
+        return False
 
 
 def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True, front=True, on_fail=None):
@@ -128,6 +169,9 @@ class EmbeddedRoot(tk.Tk):
             return False
         self._send({'theme_toggle': True})
         return True
+
+    def request_admin_relaunch(self):
+        self._send({'relaunch_admin': True})
 
     def report(self, **state):
         changed = {k: v for k, v in state.items() if k not in self._sent or self._sent[k] != v}

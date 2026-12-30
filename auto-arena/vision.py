@@ -46,11 +46,18 @@ MARKERS = {
     'quick_toggle_off': ('npc_team_ready_normal', (703, 478, 730, 514), 2),
     'quick_toggle_on': ('npc_team_ready_quick', (703, 478, 730, 514), 2),
     'opponents_list': ('opponents_1hero_free', (385, 434, 578, 466), 1),
+    'hud_gold': ('opponents_1hero_free', (533, 13, 557, 37), 2),
     'refresh_free': ('opponents_1hero_free', (645, 76, 715, 98), 2),
+    'refresh_cooldown': ('opponents_refresh_cooldown', (636, 76, 695, 98), 2),
     'opponents_retry': ('opponents_retry_selected', (422, 480, 538, 515), 1),
     'popup_refresh': ('popup_refresh_free', (430, 145, 530, 180), 1),
+    'refresh_cancel': ('popup_refresh_free', (325, 358, 405, 388), 1),
     'refresh_free_pill': ('popup_refresh_free', (474, 360, 560, 388), 1),
     'refresh_confirm': ('popup_refresh_free', (566, 360, 642, 388), 1),
+    'refresh_gold_icon': ('popup_refresh_paid', (458, 358, 488, 388), 1),
+    'refresh_paid_confirm': ('popup_refresh_paid', (566, 360, 642, 388), 1),
+    'remaining_refreshes': ('popup_refresh_paid', (395, 300, 525, 323), 1),
+    'refresh_break_streak': ('popup_refresh_paid_break_streak', (300, 206, 660, 244), 1),
     'battle_streak': ('team_ready_normal', (125, 480, 305, 498), 0),
     'battle_quick_off': ('team_ready_normal', (703, 478, 730, 514), 2),
     'rank_up_line': ('rank_up', (458, 308, 502, 326), 1),
@@ -66,6 +73,8 @@ SLOT_TAP_X = 481
 # Measured on all 15 sizes: normal red <= 2.8, lost red >= 33.2; unselected gold <= 9.1, selected gold >= 90.0.
 RED_ROW_THRESHOLD = 20.0
 SELECTED_GOLD_THRESHOLD = 45.0
+# Measured on all 15 sizes: active cooldown p95 in 136..149; exhausted 0/30 p95 in 70..77.
+COOLDOWN_BRIGHT_P95 = 110.0
 
 TARGETS = {
     'connection_lost': {'connection_retry': 'connection_retry'},
@@ -152,21 +161,52 @@ class ArenaVision(VisionMixin):
                     x, y, w, h = marks[name][2]
                     targets['quick_toggle'] = x + w // 2, y + h // 2
                     break
-        if screen == 'popup_refresh_free' and self._visible(marks, 'refresh_free_pill') and self._visible(marks, 'refresh_confirm'):
-            x, y, w, h = marks['refresh_confirm'][2]
-            targets['confirm_refresh'] = x + w // 2, y + h // 2
+        if screen == 'popup_refresh_free':
+            if self._visible(marks, 'refresh_free_pill') and self._visible(marks, 'refresh_confirm'):
+                x, y, w, h = marks['refresh_confirm'][2]
+                targets['confirm_refresh'] = x + w // 2, y + h // 2
+            if self._visible(marks, 'refresh_cancel'):
+                x, y, w, h = marks['refresh_cancel'][2]
+                targets['cancel_refresh'] = x + w // 2, y + h // 2
+            rem = self._remaining_refreshes(frame, marks)
+            break_streak = self._visible(marks, 'refresh_break_streak')
+            return Observation(screen, targets, remaining_refreshes=rem, break_streak=break_streak)
+        if screen == 'popup_refresh_paid':
+            if self._visible(marks, 'refresh_cancel'):
+                x, y, w, h = marks['refresh_cancel'][2]
+                targets['cancel_refresh'] = x + w // 2, y + h // 2
+            cost = self._refresh_cost(frame, marks)
+            if self._visible(marks, 'refresh_gold_icon') and self._visible(marks, 'refresh_paid_confirm') and cost:
+                x, y, w, h = marks['refresh_paid_confirm'][2]
+                targets['confirm_refresh_paid'] = x + w // 2, y + h // 2
+            rem = self._remaining_refreshes(frame, marks)
+            break_streak = self._visible(marks, 'refresh_break_streak')
+            return Observation(screen, targets, refresh_cost=cost, remaining_refreshes=rem, break_streak=break_streak)
         if screen in OPPONENT_SCREENS:
-            _, dx_c, _ = offsets
+            _, dx_c, dx_r = offsets
             for i in range(3):
                 targets[f'slot_{i}'] = SLOT_TAP_X + dx_c, SLOT_TOP + SLOT_HEIGHT // 2 + SLOT_STRIDE * i
             if screen == 'opponents_selected' and self._visible(marks, 'npc_challenge'):
                 x, y, w, h = marks['npc_challenge'][2]
                 targets['challenge'] = x + w // 2, y + h // 2
+            cooldown_minutes = None
+            refresh_exhausted = False
             if self._visible(marks, 'refresh_free'):
                 x, y, w, h = marks['refresh_free'][2]
                 targets['refresh_free'] = x + w // 2, y + h // 2
+            else:
+                cd_box = frame[72:102, 585 + dx_r:735 + dx_r]
+                if cd_box.size and float(np.percentile(cd_box, 95)) < COOLDOWN_BRIGHT_P95:
+                    refresh_exhausted = True
+                elif self._visible(marks, 'refresh_cooldown'):
+                    x, y, w, h = marks['refresh_cooldown'][2]
+                    targets['refresh_paid'] = x + w // 2, y + h // 2
+                    cooldown_minutes = self._cooldown_minutes(frame, marks)
             lost, selected = self._opponent_slots(frame, dx_c)
-            return Observation(screen, targets, lost_slots=lost, selected_slot=selected)
+            gold = self._gold_balance(frame, marks)
+            return Observation(screen, targets, lost_slots=lost, selected_slot=selected,
+                               gold=gold, cooldown_minutes=cooldown_minutes,
+                               refresh_exhausted=refresh_exhausted)
         if screen in ('npc_list', 'npc_selected'):
             _, dx_c, _ = offsets
             _, selected = self._opponent_slots(frame, dx_c)
@@ -229,6 +269,95 @@ class ArenaVision(VisionMixin):
             return None
         display = (display.astype(np.float32) * (255 / int(peak))).clip(0, 255).astype(np.uint8)
         return self.numbers.read(display, (0, 3, display.shape[1], 22))
+
+    def _read_int(self, bgr):
+        val = self.numbers.read(bgr, (0, 0, bgr.shape[1], bgr.shape[0]))
+        if val is not None:
+            return val
+        val, sure, _ = self.numbers.read_knn_ex(bgr, (0, 0, bgr.shape[1], bgr.shape[0]))
+        return val if isinstance(val, int) and sure else None
+
+    def _gold_balance(self, frame, marks):
+        if not self._visible(marks, 'hud_gold'):
+            return None
+        x = marks['hud_gold'][2][0]
+        display = frame[12:37, x + 24:x + 110]
+        if display.size == 0:
+            return None
+        peak = int(display[3:-3].min(axis=2).max())
+        if peak < 30:
+            return None
+        display = (display.astype(np.float32) * (255 / peak)).clip(0, 255).astype(np.uint8)
+        return self.numbers.read(display, (0, 3, display.shape[1], 22))
+
+    def _refresh_cost(self, frame, marks):
+        if not self._visible(marks, 'refresh_gold_icon'):
+            return None
+        x, y, _, _ = marks['refresh_gold_icon'][2]
+        crop = frame[y + 2:y + 27, x + 34:x + 84, 2]
+        if crop.size == 0:
+            return None
+        peak = int(crop.max())
+        if peak < 120:
+            return None
+        bgr = cv2.cvtColor((crop.astype(np.float32) * (255 / peak)).clip(0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+        return self.numbers.read(bgr, (0, 1, bgr.shape[1], bgr.shape[0] - 1))
+
+    def _remaining_refreshes(self, frame, marks):
+        if not self._visible(marks, 'remaining_refreshes'):
+            return None
+        x, y, w, _ = marks['remaining_refreshes'][2]
+        sub = frame[y + 1:y + 23, x + w:x + w + 70].min(axis=2)
+        if sub.size == 0:
+            return None
+        peak = int(sub.max())
+        if peak < 120:
+            return None
+        norm = (sub.astype(np.float32) * (255 / peak)).clip(0, 255).astype(np.uint8)
+        mask = (norm > 160).astype(np.uint8)
+        n, _, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        comps = sorted((int(st[i][0]), int(st[i][1]), int(st[i][2]), int(st[i][3]))
+                       for i in range(1, n) if st[i][3] >= 8)
+        if len(comps) < 3:
+            return None
+        slash_x = comps[-3][0]
+        left_comps = comps[:-3]
+        if not left_comps:
+            return None
+        start_x = left_comps[0][0]
+        for i in range(len(left_comps) - 1, 0, -1):
+            prev_end = left_comps[i - 1][0] + left_comps[i - 1][2]
+            if left_comps[i][0] - prev_end > 4:
+                start_x = left_comps[i][0]
+                break
+        digits = norm[:, max(0, start_x - 1):max(start_x, slash_x)]
+        if digits.size == 0:
+            return None
+        padded = np.pad(digits, ((2, 2), (4, 4)), mode='constant', constant_values=0)
+        return self._read_int(cv2.cvtColor(padded, cv2.COLOR_GRAY2BGR))
+
+    def _cooldown_minutes(self, frame, marks):
+        if not self._visible(marks, 'refresh_cooldown'):
+            return None
+        x = marks['refresh_cooldown'][2][0]
+        sub = frame[76:98, x + 55:x + 92].min(axis=2)
+        if sub.size == 0:
+            return None
+        peak = int(sub.max())
+        if peak < 100:
+            return None
+        norm = (sub.astype(np.float32) * (255 / peak)).clip(0, 255).astype(np.uint8)
+        mask = (norm > 140).astype(np.uint8)
+        n, _, st, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
+        comps = sorted((int(st[i][0]), int(st[i][1]), int(st[i][2]), int(st[i][3]))
+                       for i in range(1, n) if st[i][3] >= 6)
+        if len(comps) < 2:
+            return None
+        digits = norm[:, max(0, comps[0][0] - 1):max(comps[0][0], comps[-1][0])]
+        if digits.size == 0:
+            return None
+        padded = np.pad(digits, ((2, 2), (4, 4)), mode='constant', constant_values=0)
+        return self._read_int(cv2.cvtColor(padded, cv2.COLOR_GRAY2BGR))
 
     def _visible(self, marks, name):
         score, brightness, _ = marks[name]

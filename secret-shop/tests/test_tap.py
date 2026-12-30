@@ -7,7 +7,7 @@ from _common import FakeWindow, shop, load_frame, report, temp_logs
 
 def clicks(tap_delay, tap_offset, n, point=(500, 300)):
     temp_logs()
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_fp_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')
     out = []
     win.click = lambda x, y, hold=shop.CLICK_HOLD: out.append((x, y, hold, time.perf_counter()))
     bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda *a: None,
@@ -48,9 +48,9 @@ def main():
 
     v = shop.Vision()
     calib = os.path.join(os.path.dirname(shop.ASSETS), 'calib')
-    img = load_frame(os.path.join(calib, 'epic_seven_1.0.1053/shop_top_fp_960x540.png'))
+    img = load_frame(os.path.join(calib, 'epic_seven_1.0.1057/shop_top_fp_960x540.png'))
     by = v.find_item(img, 'friendship')[0][1]
-    pop = load_frame(os.path.join(calib, 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png'))
+    pop = load_frame(os.path.join(calib, 'epic_seven_1.0.1057/popup_buy_friendship_960x540.png'))
     for name, im, (cx, cy, w, h) in (
             ('Buy từng dòng', img, (shop.BUY_ROW_BOX[0], by + shop.BUY_ROW_BOX[1]) + shop.BUY_ROW_BOX[2:]),
             ('Buy (popup)', pop, shop.BUTTON_BOXES[shop.BUY_CONFIRM])):

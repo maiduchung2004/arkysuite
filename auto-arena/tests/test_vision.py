@@ -9,7 +9,7 @@ from build_assets import build
 from vision import ArenaVision, ROOT, read_image
 
 
-VERSION = 'epic_seven_1.0.1053'
+VERSION = 'epic_seven_1.0.1057'
 CALIB = ROOT / 'calib' / VERSION
 COMMON = ROOT.parent / 'calib' / 'game_common' / VERSION
 SCREEN_BY_CAPTURE = {
@@ -21,8 +21,11 @@ SCREEN_BY_CAPTURE = {
     'npc_team_ready_quick': 'npc_team_quick',
     'opponents_1hero_free': 'opponents',
     'opponents_1hero_selected_free': 'opponents_selected',
+    'opponents_2hero_cooldown': 'opponents',
+    'opponents_3hero_cooldown': 'opponents',
     'opponents_after_loss': 'opponents',
     'opponents_refresh_cooldown': 'opponents',
+    'opponents_refresh_limit': 'opponents',
     'opponents_retry_selected': 'opponents_retry',
     'opponents_streak_selected_free': 'opponents_selected',
     'popup_promotion_reward': 'promotion_reward',
@@ -30,6 +33,7 @@ SCREEN_BY_CAPTURE = {
     'popup_purchase_quick_match_skystone': 'purchase_quick_match',
     'popup_refresh_free': 'popup_refresh_free',
     'popup_refresh_paid': 'popup_refresh_paid',
+    'popup_refresh_paid_break_streak': 'popup_refresh_paid',
     'popup_unassigned_hero': 'unassigned_hero',
     'quick_battle_victory': 'quick_victory',
     'rank_up': 'rank_up',
@@ -63,12 +67,16 @@ class ArenaVisionTest(unittest.TestCase):
             'npc_team_ready_quick': {'quick_match', 'quick_toggle'},
             'opponents_1hero_free': {*slots, 'refresh_free'},
             'opponents_1hero_selected_free': {*slots, 'challenge', 'refresh_free'},
+            'opponents_2hero_cooldown': {*slots, 'refresh_paid'},
+            'opponents_3hero_cooldown': {*slots, 'refresh_paid'},
             'opponents_after_loss': {*slots, 'refresh_free'},
-            'opponents_refresh_cooldown': set(slots),
+            'opponents_refresh_cooldown': {*slots, 'refresh_paid'},
+            'opponents_refresh_limit': set(slots),
             'opponents_retry_selected': {*slots, 'refresh_free'},
             'opponents_streak_selected_free': {*slots, 'challenge', 'refresh_free'},
-            'popup_refresh_free': {'confirm_refresh'},
-            'popup_refresh_paid': set(),
+            'popup_refresh_free': {'confirm_refresh', 'cancel_refresh'},
+            'popup_refresh_paid': {'confirm_refresh_paid', 'cancel_refresh'},
+            'popup_refresh_paid_break_streak': {'confirm_refresh_paid', 'cancel_refresh'},
             'team_ready_normal': {'start', 'quick_toggle'},
             'team_ready_quick': {'quick_match', 'quick_toggle'},
             'battle_auto_off': {'auto'},
@@ -96,8 +104,11 @@ class ArenaVisionTest(unittest.TestCase):
             'npc_list_selected': (frozenset(), 2),
             'opponents_1hero_free': (frozenset(), None),
             'opponents_1hero_selected_free': (frozenset(), 2),
+            'opponents_2hero_cooldown': (frozenset(), None),
+            'opponents_3hero_cooldown': (frozenset(), None),
             'opponents_after_loss': (frozenset({2}), None),
             'opponents_refresh_cooldown': (frozenset(), None),
+            'opponents_refresh_limit': (frozenset(), None),
             'opponents_retry_selected': (frozenset({2}), 2),
             'opponents_streak_selected_free': (frozenset(), 2),
         }
@@ -108,6 +119,46 @@ class ArenaVisionTest(unittest.TestCase):
                 with self.subTest(capture=path.name):
                     found = self.vision.inspect(read_image(path))
                     self.assertEqual((found.lost_slots, found.selected_slot), state)
+
+    def test_refresh_popups_and_cooldown_fields_at_every_saved_size(self):
+        normal_paid = [p for p in sorted(CALIB.glob('popup_refresh_paid_*.png')) if 'break_streak' not in p.name]
+        self.assertTrue(normal_paid)
+        for path in normal_paid:
+            with self.subTest(capture=path.name):
+                found = self.vision.inspect(read_image(path))
+                self.assertEqual(found.refresh_cost, 5000)
+                self.assertEqual(found.remaining_refreshes, 30)
+                self.assertFalse(found.break_streak)
+        break_paid = sorted(CALIB.glob('popup_refresh_paid_break_streak_*.png'))
+        self.assertTrue(break_paid)
+        for path in break_paid:
+            with self.subTest(capture=path.name):
+                found = self.vision.inspect(read_image(path))
+                self.assertEqual(found.refresh_cost, 5000)
+                self.assertEqual(found.remaining_refreshes, 1)
+                self.assertTrue(found.break_streak)
+        for capture in ('opponents_2hero_cooldown', 'opponents_3hero_cooldown', 'opponents_refresh_cooldown'):
+            paths = sorted(CALIB.glob(f'{capture}_*.png'))
+            self.assertTrue(paths, capture)
+            for path in paths:
+                with self.subTest(capture=path.name):
+                    found = self.vision.inspect(read_image(path))
+                    self.assertFalse(found.refresh_exhausted)
+                    self.assertIsInstance(found.cooldown_minutes, int)
+                    self.assertGreaterEqual(found.cooldown_minutes, 1)
+        limit_paths = sorted(CALIB.glob('opponents_refresh_limit_*.png'))
+        self.assertTrue(limit_paths)
+        for path in limit_paths:
+            with self.subTest(capture=path.name):
+                found = self.vision.inspect(read_image(path))
+                self.assertTrue(found.refresh_exhausted)
+                self.assertNotIn('refresh_paid', found.targets)
+        for capture, expected_gold in (('opponents_2hero_cooldown', 57344266),
+                                       ('opponents_3hero_cooldown', 57409266),
+                                       ('opponents_refresh_limit', 55899266)):
+            for path in sorted(CALIB.glob(f'{capture}_*.png')):
+                with self.subTest(capture=path.name):
+                    self.assertEqual(self.vision.inspect(read_image(path)).gold, expected_gold)
 
     def test_shared_interruptions(self):
         for capture, screen in (('popup_date_changed', 'date_changed'),

@@ -8,7 +8,7 @@ from _common import CALIB, shop, load_frame, report
 from build_assets import GAME_COMMON_CALIB, NATIVE, NATIVE_SIZES, NATIVE_TRUTH, simulate_window, to_base
 
 SCREENS = ('shop_top_fp', 'shop_bottom', 'popup_buy_friendship', 'popup_refresh')
-NATIVE_BS = 'epic_seven_1.0.1053'
+NATIVE_BS = 'epic_seven_1.0.1057'
 BS_16_9 = ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080')
 STONE5 = (206554924, 19065)
 TABLET_W = (1512, 1620, 1726, 1800)
@@ -103,7 +103,7 @@ def main():
     bot.vision = v
     steam = {}
     if not all(os.path.isfile(p) for p in paths.values()):
-        print('  (bỏ qua: không có đủ ảnh gốc calib/epic_seven_1.0.1053)')
+        print('  (bỏ qua: không có đủ ảnh gốc calib/epic_seven_1.0.1057)')
         return report(results + check_stone5(v, bot, steam) + check_tablet(v, bot) + check_live_tablet(v)
                       + check_date_changed(v) + check_after_refresh(v, bot))
     truth = next(iter(NATIVE_TRUTH.values()))

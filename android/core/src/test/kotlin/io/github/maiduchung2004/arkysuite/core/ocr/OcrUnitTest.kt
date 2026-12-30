@@ -59,7 +59,7 @@ class OcrUnitTest {
 
     @Test
     fun dimmedLastGroupIsNotReadAsAPrefix() {
-        val src = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
+        val src = frame("epic_seven_1.0.1057/shop_top_fp_960x540.png")
         val box = RealShopVision(assets).resourceBoxes(src)!!.first
         val lastComma = Segmenter.segment(src, box)!!.tokens.last { it is Token.Comma }
         val data = src.data.copyOf()
@@ -88,7 +88,7 @@ class OcrUnitTest {
 
     @Test
     fun acceptRules() {
-        val img = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
+        val img = frame("epic_seven_1.0.1057/shop_top_fp_960x540.png")
         val v = RealShopVision(assets)
         val box = v.resourceBoxes(img)!!.first
         assertEquals(210_685_606L, v.numbers.readKnnEx(img, box).value)
@@ -116,7 +116,7 @@ class OcrUnitTest {
 
     @Test
     fun unsureKnnDigitAcceptedOnlyWhenGlyphReaderAgrees() {
-        val img = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
+        val img = frame("epic_seven_1.0.1057/shop_top_fp_960x540.png")
         val box = v0().resourceBoxes(img)!!.first
         fun reader(margin: Float, glyph: Long?) = NumberReader(knnWithMargin(img, box, 1, margin), StubGlyphs(assets.glyphs, glyph))
         val k = reader(0.015f, null).readKnnEx(img, box)
@@ -132,7 +132,7 @@ class OcrUnitTest {
 
     @Test
     fun glyphSureDigitNeedsNoKnnMargin() {
-        val img = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
+        val img = frame("epic_seven_1.0.1057/shop_top_fp_960x540.png")
         val box = v0().resourceBoxes(img)!!.first
         fun gaps(at1: Double) = List(9) { if (it == 1) at1 else 0.2 }
         fun reader(glyph: Long?, g: List<Double>?) =
@@ -204,7 +204,7 @@ class OcrUnitTest {
 
     @Test
     fun darkBackgroundTrailingGradientIgnoredByGlyphReader() {
-        val src = frame("epic_seven_1.0.1053/shop_top_fp_960x540.png")
+        val src = frame("epic_seven_1.0.1057/shop_top_fp_960x540.png")
         val v = RealShopVision(assets)
         val box = v.resourceBoxes(src)!!.first
         val data = src.data.copyOf()

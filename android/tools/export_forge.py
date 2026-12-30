@@ -32,7 +32,7 @@ Sub-commands (each takes --out FILE_OR_DIR to write somewhere else):
                in calib/regressions the recordings rec_c (1206x543 -> 1199x540) and rec_a (966x543 -> 960x540), the
                'user' frames (966x543), every 8th rec_b frame (index % 8 == 0) and the 'user_1280' / 'challenge_1280'
                frames (1280x720 -> 960x540), the 'request_phone' frames (2400x1080 -> 1200x540); then every frame of
-               calib/epic_seven_1.0.1053 (BlueStacks and Steam; not the 4:3 / 16:10 frames, which :app crops to 16:9
+               calib/epic_seven_1.0.1057 (BlueStacks and Steam; not the 4:3 / 16:10 frames, which :app crops to 16:9
                and to_base stretches). The sets are the ordered lists of idle-forge/tests/calib_sets.json
              -> android/core/src/test/resources/fixtures/forge_digits_expected.json (LOCAL ONLY, git-ignored;
              ForgeDigitsParityTest skips when the file or calib/ is missing)
@@ -75,7 +75,7 @@ PC_W, PC_H = forge.BASE_W, forge.BASE_H
 TITLE_X, UPGRADE_BUTTON_X, MISSION_WORD_X, CRAFTING_LABEL_X = 51, 18, 791, 233
 LOCK_THRESHOLD, CRAFTING_TOL = 0.75, 4
 
-WIDE_CROPS = {'mission_word_wide': ('epic_seven_1.0.1053/main_fever_locked_2400x1080.png', (1023, 57, 1059, 71))}
+WIDE_CROPS = {'mission_word_wide': ('epic_seven_1.0.1057/main_fever_locked_2400x1080.png', (1023, 57, 1059, 71))}
 
 GROUP = {
     'TITLE_REGION': 'TL', 'CRAFTING_LABEL_REGION': 'C', 'UPGRADE_HEADER_REGION': 'WIDE', 'TAP_CLOSE_REGION': 'C',

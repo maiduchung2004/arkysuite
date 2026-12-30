@@ -12,7 +12,7 @@ from forge import (ASSETS, BASE_H, BASE_W, DIGIT_CHARS, DIGIT_W, ROOT, digit_ink
                    imwrite)
 
 CALIB = os.path.join(ROOT, 'calib')
-NATIVE = 'epic_seven_1.0.1053'
+NATIVE = 'epic_seven_1.0.1057'
 NATIVE_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
 N = NATIVE + '/'
 R = 'regressions/'

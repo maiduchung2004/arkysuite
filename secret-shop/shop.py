@@ -16,8 +16,6 @@ from datetime import datetime
 
 import cv2
 import numpy as np
-import pywintypes
-import win32process
 
 from i18n import t
 from adb_game import restore_emulator
@@ -29,8 +27,7 @@ import steam_window
 import tap_random
 from steam_window import (BASE_W, BASE_H, CLICK_HOLD, CLICK_MOVE_DELAY, CONN_BAND_ROW, CONN_EDGES,  # noqa: F401
                           CONN_PLAIN_Y, CONNECTION_TAP, MIN_SHARP_W, connection_band, connection_plain, imread,
-                          imwrite, imwrite_jpg, keep_awake, process_elevated)
-from steam_window import is_elevated as self_elevated
+                          imwrite, imwrite_jpg, keep_awake)
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 LEGACY_DATA = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else ROOT
@@ -241,14 +238,6 @@ class GameWindow(steam_window.GameWindow):
 
     def error(self, key):
         return failure(key)
-
-    def needs_admin(self):
-        """Game run as admin while the tool is not: Windows blocks the tool's clicks / screen capture."""
-        try:
-            _, pid = win32process.GetWindowThreadProcessId(self.hwnd)
-        except pywintypes.error:
-            return False
-        return process_elevated(pid) is True and not self_elevated()
 
 
 def _red_minus_blue(im):

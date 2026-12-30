@@ -1642,6 +1642,9 @@ class Interface(unittest.TestCase):
         a.edit(('pick', 'opp', 0))
         grid = a.picker.grid_
         everyone = len(grid.shown)
+        fw, fh = int(grid.filter_btn.cget('width')), int(grid.filter_btn.cget('height'))
+        self.assertEqual(fw, fh)
+        self.assertEqual(grid.entry.winfo_reqheight(), fh)
         grid.toggle_filter_popup()
         self.assertTrue(grid._popup and grid._popup.winfo_exists())
         self.assertTrue(grid._popup_canvas.tag_bind('ffire', '<Button-1>'))

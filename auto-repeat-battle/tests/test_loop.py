@@ -15,7 +15,7 @@ from build_assets import GAME_COMMON_CALIB  # noqa: E402
 
 import cv2  # noqa: E402
 
-BS = os.path.join(CALIB, 'epic_seven_1.0.1053')
+BS = os.path.join(CALIB, 'epic_seven_1.0.1057')
 
 
 def frame(name, folder=BS):

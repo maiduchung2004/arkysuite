@@ -134,6 +134,7 @@ def apply_base_styles(style, c, font=FONT):
     s.configure('TNotebook', background=c['bg'], tabmargins=0)
     s.configure('CardInner.TFrame', background=c['card'])
     s.configure('Card.TLabel', background=c['card'], foreground=c['fg'])
+    s.configure('CardMuted.TLabel', background=c['card'], foreground=c['muted'])
     s.configure('TScrollbar', background=c['panel'], troughcolor=c['panel'], bordercolor=c['panel'],
                 lightcolor=c['panel'], darkcolor=c['panel'])
     load_fonts()

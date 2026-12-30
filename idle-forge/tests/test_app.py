@@ -734,6 +734,36 @@ def adv_head_checks(results):
             check(results, f'tự đổi cỡ lúc Bắt đầu: cửa sổ {size[0]}x{size[1]}',
                   lambda: (ok and calls == [{(800, 600): (960, 540, True), (1500, 900): (1488, 837, True)}[size]],
                            str(calls)))
+        errors = []
+        saved_err = app.messagebox.showerror
+        app.messagebox.showerror = lambda *x, **k: errors.append(x[1])
+        try:
+            a.window.client_size = lambda: (800, 600)
+            a.window.set_client_size = lambda w, h, shrink=False: 'err_need_admin'
+            a.window.content_width = lambda: 960
+            ok = a.ensure_game_size()
+            check(results, 'ensure_game_size gặp err_need_admin -> dừng và báo lỗi dù cửa sổ đủ rộng',
+                  lambda: (ok is False and errors == [i18n.t('err_need_admin')], str(errors)))
+        finally:
+            app.messagebox.showerror = saved_err
+        asked, warns = [], []
+        saved_ask = app.messagebox.askyesno
+        saved_write = a.write
+        app.messagebox.askyesno = lambda *x, **k: asked.append(x[0]) or False
+        a.write = lambda msg, level='info': warns.append((msg, level))
+        a.source_var.set('steam')
+        a.find_window = lambda: True
+        a.window.count = 1
+        a.window.alive = lambda: True
+        a.window.needs_admin = lambda: True
+        try:
+            ok = a.ready_window()
+            check(results, 'ready_window: game admin + chọn Không -> dừng và cảnh báo',
+                  lambda: (ok is False and len(asked) == 1 and any(lvl == 'warn' for _, lvl in warns),
+                           f'ok={ok} asked={asked} warns={warns}'))
+        finally:
+            app.messagebox.askyesno = saved_ask
+            a.write = saved_write
         a.source_var.set('emulator')
         a.emu.show_source()
         a.advanced.toggle()

@@ -8,7 +8,7 @@ from _common import CALIB, shop, load_frame, report
 from build_assets import GAME_COMMON_CALIB
 import i18n
 
-LIVE = os.path.join(CALIB, 'epic_seven_1.0.1053')
+LIVE = os.path.join(CALIB, 'epic_seven_1.0.1057')
 CONN = GAME_COMMON_CALIB
 
 
@@ -100,7 +100,7 @@ def main():
                     status == 'ok' and val == 19342 and len(taps) >= 2 and taps[-1][1] >= 3.0,
                     f'{status} {val} {secs:.1f}s chạm {taps}'))
 
-    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
+    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057/popup_refresh_960x540.png'))
 
     def click_run(script):
         bot = shop.ShopBot.__new__(shop.ShopBot)

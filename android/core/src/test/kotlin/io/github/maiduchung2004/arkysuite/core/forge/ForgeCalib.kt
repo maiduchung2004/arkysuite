@@ -12,7 +12,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.roundToInt
 
 object ForgeCalib {
-    const val NATIVE = "epic_seven_1.0.1053"
+    const val NATIVE = "epic_seven_1.0.1057"
     const val REG = "regressions"
 
     val dir: File? by lazy {

@@ -1,4 +1,4 @@
-"""calib/epic_seven_1.0.1053 holds raw client captures; older images are saved at the old 966x543 base.
+"""calib/epic_seven_1.0.1057 holds raw client captures; older images are saved at the old 966x543 base.
 All are scaled to BASE_W x BASE_H (INTER_AREA) before cropping, as the bot does. Rerun after changing calib."""
 import os
 import cv2
@@ -8,9 +8,9 @@ from shop import BASE_H, BASE_W, find_resource_boxes
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CALIB = os.path.join(ROOT, 'calib')
-GAME_COMMON_CALIB = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', 'epic_seven_1.0.1053')
+GAME_COMMON_CALIB = os.path.join(os.path.dirname(ROOT), 'calib', 'game_common', 'epic_seven_1.0.1057')
 ASSETS = os.path.join(ROOT, 'assets')
-NATIVE = 'epic_seven_1.0.1053'
+NATIVE = 'epic_seven_1.0.1057'
 NATIVE_SIZES = ('960x540', '1280x720', '1440x810', '1920x1080')
 
 CALIB_TRUTH = {

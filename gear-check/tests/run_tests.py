@@ -474,7 +474,7 @@ class Inventory(unittest.TestCase):
             ('auto-labyrinth', 'battle'),
             ('auto-labyrinth', 'lobby'),
         ]:
-            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1053' / (screen + '_1280x720.png')
+            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1057' / (screen + '_1280x720.png')
             if path.exists():
                 self.assertIsNone(reader.read(build_assets.load(path)), str(path))
 
@@ -956,7 +956,7 @@ class Bulk(unittest.TestCase):
 
     def _private_bulk_files(self, name):
         import re
-        cal = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053'
+        cal = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1057'
         pat = re.compile(rf'^{name}_\d+x\d+\.png$')
         return sorted(p for p in cal.glob(f'{name}_*.png') if pat.match(p.name)) if cal.is_dir() else []
 
@@ -994,7 +994,7 @@ class Bulk(unittest.TestCase):
             ('draft-helper', 'draft'), ('draft-helper', 'pick'),
             ('auto-labyrinth', 'map'), ('auto-labyrinth', 'battle'), ('auto-labyrinth', 'lobby'),
         ]:
-            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1053' / (screen + '_1280x720.png')
+            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1057' / (screen + '_1280x720.png')
             if path.exists():
                 self.assertIsNone(reader.read(build_assets.load(path)), str(path))
 
@@ -1015,7 +1015,7 @@ class Bulk(unittest.TestCase):
         for fname, key in (('enhance_steam_88_1374x773.png', 'enhance_steam_88'),
                            ('enhance_steam_88_p6_1374x773.png', 'enhance_steam_88_p6'),
                            ('enhance_steam_88_reopen_1625x914.png', 'enhance_steam_88_reopen')):
-            steam_path = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053' / fname
+            steam_path = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1057' / fname
             if steam_path.is_file():
                 checked += 1
                 with self.subTest(path=steam_path.name):
@@ -1032,7 +1032,7 @@ class Bulk(unittest.TestCase):
             ('draft-helper', 'draft'), ('draft-helper', 'pick'),
             ('auto-labyrinth', 'map'), ('auto-labyrinth', 'battle'), ('auto-labyrinth', 'lobby'),
         ]:
-            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1053' / (screen + '_1280x720.png')
+            path = build_assets.ROOT.parent / tool / 'calib/epic_seven_1.0.1057' / (screen + '_1280x720.png')
             if path.exists():
                 self.assertIsNone(reader.read(build_assets.load(path)), str(path))
 
@@ -1046,7 +1046,7 @@ class Bulk(unittest.TestCase):
                 with self.subTest(path=path.name):
                     self.assertIsNone(reader.read(build_assets.load(path)))
         for fname in ('enhance_steam_88_1374x773.png', 'enhance_steam_88_p6_1374x773.png'):
-            steam_path = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053' / fname
+            steam_path = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1057' / fname
             if steam_path.is_file():
                 checked += 1
                 with self.subTest(path=steam_path.name):
@@ -1061,7 +1061,7 @@ class Interface(unittest.TestCase):
         blank = np.zeros((540, 960, 3), np.uint8)
         t0 = inventory.frame_thumb(blank)
         self.assertTrue(inventory.frames_same(t0, inventory.frame_thumb(blank.copy())))
-        cal = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1053'
+        cal = Path(app.HERE) / 'calib' / 'epic_seven_1.0.1057'
         p1, p2 = cal / 'enhance_steam_88_1374x773.png', cal / 'enhance_steam_88_p6_1374x773.png'
         if p1.is_file() and p2.is_file():
             import build_assets

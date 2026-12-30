@@ -21,13 +21,13 @@ def main():
         i18n.set_language(lang)
         cases = [
             ('Friendship đã bán -> không bấm Buy, bấm Refresh',
-             ('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', shop.Limits(), {'friendship': True}),
+             ('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', shop.Limits(), {'friendship': True}),
              lambda c, r: c == [shop.REFRESH_BTN]),
             ('Friendship còn hàng -> bấm Buy dòng 2',
-             ('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', shop.Limits(), {'friendship': True}),
+             ('epic_seven_1.0.1057/shop_top_fp_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', shop.Limits(), {'friendship': True}),
              lambda c, r: c == [buy_row2]),
             ('Covenant còn hàng -> bấm Buy dòng 4',
-             ('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', shop.Limits(), {'covenant': True}),
+             ('epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', shop.Limits(), {'covenant': True}),
              lambda c, r: c == [buy_row4]),
         ]
         for name, args, check in cases:

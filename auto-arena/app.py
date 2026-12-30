@@ -19,7 +19,9 @@ import numpy_threads
 
 numpy_threads.limit(1)
 
-from arena import ALL_SLOTS, FLAGS_PER_PURCHASE, MODES, NPC_SLOT, SKYSTONE_PER_PURCHASE, Options
+from arena import (ALL_SLOTS, FILTER_MODES, FLAGS_PER_PURCHASE, GOLD_PER_REFRESH, MAX_FILTER_HEROES,
+                   MODES, NPC_SLOT, SKYSTONE_PER_PURCHASE, Options)
+from hero_filter import HeroFilter, validate_icons
 from i18n import REASONS, translate
 from runner import RECENT_EVERY, RECENT_FRAMES, run_arena
 from vision import ArenaVision, ROOT
@@ -29,6 +31,8 @@ from base_frame import BASE_H, BASE_W
 from bot_base import DiagBuffer
 from emu_source import EmulatorSource, device_text
 import error_reports
+import hero_art
+from hero_grid import HeroPickerDialog, HeroPictures, default_translator
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, handle_capture_key, hotkey_ok, hotkey_text
 from hub_link import EmbeddedRoot, TOOL_SIZE, VERSION, single_instance, use_logo
 from lang import detect
@@ -40,6 +44,7 @@ import history_ui
 import run_records
 from run_records import start_log
 from sources import BlueStacksArena, SteamArena, find_source
+from steam_window import check_admin as check_steam_admin
 from theme import CORNERS, PALETTES
 from ui_style import (ADV_FIELD_W, BTN_GAP, BUTTON_PAD, CARD_GAP, CARD_PAD, COL_GAP, COMBO_PAD, ENTRY_PAD, FIELD_GAP, FONT_BODY,
                       FONT_VALUE, INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
@@ -63,9 +68,13 @@ MODE_HELP = ('NPC: runs the NPC Challenge tab and always fights slot 3.\n'
              'Players: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and only uses Free refresh.\n'
              'Opponent slots: choose which of the 3 opponent slots (1 to 3, top to bottom) to fight in Players mode (fixed to 3 in NPC mode).')
 OPTIONS_HELP = ('Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\n'
-                'Buy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.')
+                'Buy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.\n'
+                'Refresh with Gold: Players mode only, off by default. Gold only, never Skystone (5,000 Gold per refresh). A blank limit can spend all your Gold.')
+FILTER_HELP = ('Players mode only. Pick up to 4 heroes. Pick: fight only opponents whose defense has at least N of them. '
+               'Avoid: skip opponents with N or more of them. With no hero selected the filter is off. When no opponent '
+               'qualifies, the tool refreshes for free or waits for the cooldown.')
 SUMMARY = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}'
-SUMMARY_BATTLE = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}'
+SUMMARY_BATTLE = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {free} free / {gold} Gold ({spent} Gold)'
 HISTORY_TOTALS = 'Total: {runs} runs · {battles} battles · {wins} wins · {losses} losses'
 LOG_COLORS = {'time': 'muted', 'info': 'fg', 'win': 'ok', 'warn': 'warn', 'error': 'bad', 'done': 'ok'}
 PILL_STYLE = {'idle': 'muted', 'running': 'ok', 'done': 'ok', 'stopped': 'warn', 'failed': 'bad'}
@@ -74,7 +83,7 @@ RESULT_TEXT = {'done': 'Finished', 'stopped': 'Stopped', 'failed': 'Error'}
 HISTORY_COLUMNS = [('started', 'Started', 132), ('minutes', 'Min', 52), ('battles', 'Battles', 64),
                    ('wins', 'Wins', 56), ('losses', 'Losses', 56), ('result', 'Result', 76)]
 HISTORY_FIELDS = ['started', 'minutes', 'battles', 'wins', 'losses', 'purchases', 'refreshes',
-                  'mode', 'outcome', 'code', 'result']
+                  'free_refreshes', 'gold_refreshes', 'gold_spent', 'mode', 'outcome', 'code', 'result']
 DIAG_KEEP_RUNS = 5
 STOPPED_FRAMES = 3
 END_RE = re.compile(r'end:\s*(.+)$')
@@ -127,6 +136,9 @@ def parse_end_record(file):
         'losses': as_int('losses'),
         'purchases': as_int('purchases'),
         'refreshes': as_int('refreshes'),
+        'free_refreshes': as_int('free_refreshes'),
+        'gold_refreshes': as_int('gold_refreshes'),
+        'gold_spent': as_int('gold_spent'),
         'mode': mode_match.group(1) if mode_match else '',
     }
 
@@ -135,6 +147,191 @@ class SessionLog(RunLog):
     def __init__(self, file, queue):
         self.logfile = file
         self.on_log = lambda line, level: queue.put(('log', (line, level)))
+
+
+class SteppedSlider(tk.Canvas):
+    """Anti-aliased discrete integer slider with pill track, accent fill, step ticks, and ring thumb."""
+
+    def __init__(self, parent, skin, from_=1, to=2, value=1, command=None):
+        px = skin.px
+        self._skin = skin
+        self._from = int(from_)
+        self._to = max(int(from_) + 1, int(to))
+        self._value = max(self._from, min(self._to, int(value)))
+        self._state = 'normal'
+        self._command = command
+        self._colors = PALETTES['light']
+        self._hover = False
+        self._dragging = False
+        self._images = {}
+        super().__init__(parent, height=px(34), highlightthickness=0, bd=0, takefocus=True)
+        self.bind('<Configure>', lambda _e: self._draw())
+        self.bind('<Button-1>', self._on_press)
+        self.bind('<B1-Motion>', self._on_drag)
+        self.bind('<ButtonRelease-1>', self._on_release)
+        self.bind('<Motion>', self._on_motion)
+        self.bind('<Leave>', self._on_leave)
+        self.bind('<Left>', lambda _e: self._nudge(-1))
+        self.bind('<Right>', lambda _e: self._nudge(1))
+
+    def _keep(self, key, make):
+        img = self._images.get(key)
+        if img is None:
+            img = tk.PhotoImage(master=self, data=png_data(make()))
+            self._images[key] = img
+        return img
+
+    def set(self, value):
+        v = max(self._from, min(self._to, int(round(float(value)))))
+        if v != self._value:
+            self._value = v
+            self._draw()
+
+    def set_range(self, from_, to):
+        self._from = int(from_)
+        self._to = max(self._from + 1, int(to))
+        self._value = max(self._from, min(self._to, self._value))
+        self._draw()
+
+    def set_state(self, state):
+        if state != self._state:
+            self._state = state
+            self.configure(cursor='hand2' if state == 'normal' else '')
+            self._draw()
+
+    def set_colors(self, colors):
+        self._colors = colors
+        self._images.clear()
+        self._draw()
+
+    def configure(self, cnf=None, **kw):
+        redraw = False
+        if 'state' in kw:
+            self._state = str(kw.pop('state'))
+            redraw = True
+        if 'from_' in kw:
+            self._from = int(kw.pop('from_'))
+            redraw = True
+        if 'to' in kw:
+            self._to = max(self._from + 1, int(kw.pop('to')))
+            redraw = True
+        if cnf or kw:
+            super().configure(cnf or {}, **kw)
+        if redraw:
+            self._value = max(self._from, min(self._to, self._value))
+            super().configure(cursor='hand2' if self._state == 'normal' else '')
+            self._draw()
+
+    config = configure
+
+    def cget(self, key):
+        if key == 'state':
+            return self._state
+        return super().cget(key)
+
+    def _geometry(self):
+        px = self._skin.px
+        w = max(px(80), self.winfo_width() or self.winfo_reqwidth())
+        h = max(px(30), self.winfo_height() or self.winfo_reqheight())
+        pad_x = px(12)
+        cy = px(13)
+        return w, h, pad_x, w - pad_x, cy
+
+    def _step_x(self, val, x0, x1):
+        span = max(1, self._to - self._from)
+        return x0 + (x1 - x0) * (val - self._from) / span
+
+    def _val_from_x(self, x):
+        _, _, x0, x1, _ = self._geometry()
+        if x1 <= x0:
+            return self._from
+        frac = max(0.0, min(1.0, (x - x0) / (x1 - x0)))
+        return int(round(self._from + frac * (self._to - self._from)))
+
+    def _emit(self, val):
+        val = max(self._from, min(self._to, val))
+        if val != self._value:
+            self._value = val
+            self._draw()
+            if self._command:
+                self._command(val)
+
+    def _on_press(self, event):
+        if self._state != 'normal':
+            return
+        self.focus_set()
+        self._dragging = True
+        self._emit(self._val_from_x(event.x))
+        self._draw()
+
+    def _on_drag(self, event):
+        if self._state != 'normal' or not self._dragging:
+            return
+        self._emit(self._val_from_x(event.x))
+
+    def _on_release(self, _event):
+        if self._dragging:
+            self._dragging = False
+            self._draw()
+
+    def _on_motion(self, _event):
+        if self._state == 'normal' and not self._hover:
+            self._hover = True
+            self._draw()
+
+    def _on_leave(self, _event):
+        if self._hover:
+            self._hover = False
+            self._draw()
+
+    def _nudge(self, delta):
+        if self._state == 'normal':
+            self._emit(self._value + delta)
+
+    def _draw(self):
+        c = self._colors
+        px = self._skin.px
+        w, h, x0, x1, cy = self._geometry()
+        self.delete('all')
+        super().configure(bg=c['card'])
+        disabled = self._state != 'normal'
+        track_h = max(4, px(6))
+        track_w = max(8, int(round(x1 - x0)))
+        track_r = track_h / 2
+        track_fill = mix(c['card'], c['border'], 0.35 if disabled else 0.55)
+        track_img = self._keep(('track', track_w, track_h, track_fill),
+                               lambda: rounded_rect(track_w, track_h, track_r, track_fill))
+        self.create_image(x0, cy, anchor='w', image=track_img)
+
+        thumb_x = x0 if disabled else self._step_x(self._value, x0, x1)
+        active_w = int(round(thumb_x - x0))
+        if not disabled and active_w >= track_h:
+            accent = c['accent']
+            fill_img = self._keep(('fill', active_w, track_h, accent),
+                                  lambda: rounded_rect(active_w, track_h, track_r, accent))
+            self.create_image(x0, cy, anchor='w', image=fill_img)
+
+        dot_d = max(5, px(6))
+        font_norm = self._skin.font(FONT_BODY)
+        font_bold = self._skin.font(FONT_BODY + ('bold',))
+        for val in range(self._from, self._to + 1):
+            vx = self._step_x(val, x0, x1)
+            active = not disabled and val <= self._value
+            dot_col = c['disabled'] if disabled else (c['accent'] if active else mix(c['card'], c['muted'], 0.7))
+            dot_img = self._keep(('dot', dot_d, dot_col),
+                                 lambda d=dot_d, col=dot_col: rounded_rect(d, d, d / 2, col))
+            self.create_image(vx, cy, image=dot_img)
+            lbl_col = c['disabled'] if disabled else (c['fg'] if val == self._value else c['muted'])
+            self.create_text(vx, cy + px(14), text=str(val), fill=lbl_col,
+                             font=font_bold if (not disabled and val == self._value) else font_norm,
+                             anchor='center')
+
+        td = px(18 if (self._hover or self._dragging) and not disabled else 16)
+        ring = c['disabled'] if disabled else c['accent']
+        inner = mix(c['card'], c['bg'], 0.35) if disabled else (mix(c['card'], c['accent'], 0.14) if self._hover else c['card'])
+        thumb_img = self._keep(('thumb', td, inner, ring),
+                               lambda d=td, f=inner, b=ring: rounded_rect(d, d, d / 2, f, b, max(2.0, px(2.5))))
+        self.create_image(thumb_x, cy, image=thumb_img)
 
 
 class App:
@@ -244,6 +441,30 @@ class App:
         self.max_flags = tk.StringVar(value=flags)
         self.quick = tk.BooleanVar(value=saved.get('quick') is True)
         self.buy = tk.BooleanVar(value=saved.get('buy') is True)
+        self.buy_refresh_gold = tk.BooleanVar(value=saved.get('buy_refresh_gold') is True)
+        self.max_refresh_gold = tk.StringVar(value=str(saved.get('max_refresh_gold', '1')))
+        saved_fm = saved.get('filter_mode')
+        self.filter_mode = tk.StringVar(value=saved_fm if saved_fm in FILTER_MODES else 'pick')
+        raw_fh = saved.get('filter_heroes')
+        seen_fh = []
+        if isinstance(raw_fh, list):
+            for item in raw_fh:
+                if isinstance(item, str) and item and item not in seen_fh and len(seen_fh) < MAX_FILTER_HEROES:
+                    seen_fh.append(item)
+        self.filter_heroes = seen_fh
+        try:
+            saved_fmin = int(saved.get('filter_min', 1))
+        except (TypeError, ValueError):
+            saved_fmin = 1
+        self.filter_min = tk.IntVar(value=max(1, min(saved_fmin, max(1, len(self.filter_heroes)))))
+        self.keep_streak = tk.BooleanVar(value=saved.get('keep_streak') is True)
+        self.hero_pictures = HeroPictures(self.root)
+        self._hero_info = {}
+        self._hero_downloading = False
+        self._hero_load_error = False
+        self._hero_card_canvases = []
+        self._hero_card_tips = []
+        self._syncing_slider = False
         saved_hotkey = str(saved.get('stop_hotkey', DEFAULT_HOTKEY)).lower()
         self.stop_hotkey = saved_hotkey if hotkey_ok(saved_hotkey) else DEFAULT_HOTKEY
         saved_adb = saved.get('adb_serial')
@@ -369,6 +590,31 @@ class App:
         self.update_flag_cost()
         self.purchase_label.configure(compound='right',
                                       image=self.skin.item_icon(ROOT / 'assets', 'flag', 16, lead=4))
+        gold_row = ttk.Frame(options, style='CardInner.TFrame')
+        gold_row.pack(fill='x', pady=(px(FIELD_GAP), 0))
+        gold_row.columnconfigure(0, weight=1)
+        self.buy_refresh_gold_check = ttk.Checkbutton(gold_row, text=self.t('Refresh with Gold'),
+                                                      variable=self.buy_refresh_gold, style='TCheckbutton',
+                                                      command=self.update_controls)
+        self.buy_refresh_gold_check.grid(row=0, column=0, sticky='w', padx=(0, px(BTN_GAP)))
+        self.labels.append((self.buy_refresh_gold_check, 'Refresh with Gold'))
+        self.refresh_gold_cost = EstimateLabel(gold_row, self.skin, text_style='Card.TLabel')
+        self.refresh_gold_cost_tip = Tip(self.refresh_gold_cost, '', wrap=self.skin.px(220), left=True)
+        self.refresh_gold_cost.grid(row=0, column=1, sticky='e', padx=(0, px(BTN_GAP)))
+        self.refresh_gold_field = ttk.Entry(
+            gold_row, textvariable=self.max_refresh_gold, width=7, justify='right', validate='key',
+            style='Arena.TEntry',
+            validatecommand=(gold_row.register(lambda val: re.fullmatch(r'\d*', val) is not None), '%P'),
+        )
+        self.refresh_gold_field.grid(row=0, column=2, sticky='e')
+        self.refresh_gold_label = self.buy_refresh_gold_check
+        gold_hint = Placeholder(self.refresh_gold_field, self.max_refresh_gold, self.t('no limit'),
+                                off=lambda: self.mode.get() != 'battle' or not self.buy_refresh_gold.get())
+        self.labels.append((gold_hint.hint, 'no limit'))
+        self._hints.append(gold_hint)
+        self.gold_icon = self.skin.item_icon(ROOT.parent / 'secret-shop' / 'assets', 'gold', 16)
+        self.max_refresh_gold.trace_add('write', lambda *_: self.update_refresh_gold_cost())
+        self.update_refresh_gold_cost()
 
         self.advanced = CollapsibleSection(left, self.skin, on_toggle=lambda _opened: self.fit_window())
         self.advanced.label.configure(text=self.t('Advanced'))
@@ -428,8 +674,12 @@ class App:
         right.bind('<Configure>', lambda e: self.status.configure(wraplength=max(200, e.width - px(INSET))))
         self.status.pack(anchor='w', padx=(px(INSET), 0), pady=(px(CARD_GAP), 0))
 
-        self.tabs = ttk.Notebook(right)
-        self.tabs.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
+        self.right_body = ttk.Frame(right)
+        self.right_body.pack(fill='both', expand=True, pady=(px(CARD_GAP), 0))
+        self.right_body.columnconfigure(0, weight=1)
+        self.right_body.rowconfigure(0, weight=1)
+        self.tabs = ttk.Notebook(self.right_body)
+        self.tabs.grid(row=0, column=0, sticky='nsew')
 
         log_tab = self.skin.pane(self.tabs)
         self.tabs.add(log_tab, text=self.t('Log'))
@@ -447,7 +697,7 @@ class App:
                                        style='Log.TButton')
         self.copy_log_btn.pack(side='left')
         self.labels.extend(((self.copy_log_btn, 'Copy log'), (self.clear_log_btn, 'Clear')))
-        self.log_box = tk.Text(log_tab, height=12, width=48, state='disabled', font=self.skin.font(FONT_BODY),
+        self.log_box = tk.Text(log_tab, height=6, width=48, state='disabled', font=self.skin.font(FONT_BODY),
                                relief='flat', borderwidth=0, highlightthickness=0, wrap='word',
                                padx=px(INSET - PANE_PAD), pady=px(1), spacing1=1)
         log_scroll = ttk.Scrollbar(log_tab, orient='vertical', command=self.log_box.yview)
@@ -463,7 +713,7 @@ class App:
                                         padding=self.skin.pad((INSET - PANE_PAD, 1, INSET - PANE_PAD, 4)))
         self.history_totals.pack(side='top', fill='x')
         self.history = ttk.Treeview(hist_tab, columns=[col for col, _, _ in HISTORY_COLUMNS], show='headings',
-                                    height=9, selectmode='extended')
+                                    height=5, selectmode='extended')
         for name, _, width in HISTORY_COLUMNS:
             w = px(width)
             self.history.column(name, width=w, minwidth=w,
@@ -476,6 +726,67 @@ class App:
         history_ui.bind_tree(self)
         self.history_empty = ttk.Label(hist_tab, text=self.t('No runs yet.'), style='Empty.TLabel')
         self.labels.append((self.history_empty, 'No runs yet.'))
+
+        self.filter_card = ttk.Frame(self.right_body, style='Card.TFrame', padding=self.skin.pad(CARD_PAD))
+        self.filter_card.grid(row=1, column=0, sticky='nsew', pady=(px(CARD_GAP), 0))
+        fhead = ttk.Frame(self.filter_card, style='CardInner.TFrame')
+        fhead.pack(fill='x')
+        ftitle = ttk.Label(fhead, text=self.t('Opponent filter'), style='Section.TLabel')
+        ftitle.pack(side='left')
+        self.labels.append((ftitle, 'Opponent filter'))
+        finfo = info_button(fhead, self.skin,
+                            lambda: show_help(self.root, self.skin.colors, self.t('Opponent filter'),
+                                              self.t(FILTER_HELP), self.language),
+                            lang=lambda: self.language)
+        finfo.pack(side='left', padx=(px(INFO_GAP), 0))
+        self.help_entries.append((finfo, 'Opponent filter', FILTER_HELP))
+        ftrack = self.skin.segments(fhead)
+        ftrack.pack(side='right')
+        self.filter_mode_buttons = []
+        for col, (value, text) in enumerate((('pick', 'Pick'), ('avoid', 'Avoid'))):
+            seg = ttk.Radiobutton(ftrack, text=self.t(text), variable=self.filter_mode, value=value,
+                                  style='Arena.Seg.TRadiobutton', command=self.on_filter_mode_change)
+            seg.grid(row=0, column=col, sticky='ew')
+            self.labels.append((seg, text))
+            self.filter_mode_buttons.append(seg)
+        hero_row = ttk.Frame(self.filter_card, style='CardInner.TFrame')
+        hero_row.pack(fill='x', pady=(px(TITLE_GAP), px(8)))
+        for idx in range(MAX_FILTER_HEROES):
+            hero_row.columnconfigure(idx, weight=1, uniform='hero_card')
+            cv = tk.Canvas(hero_row, height=px(120), width=px(88), highlightthickness=0, cursor='hand2')
+            cv.grid(row=0, column=idx, sticky='nsew', padx=(0 if idx == 0 else px(BTN_GAP), 0))
+            cv.bind('<Button-1>', lambda e, i=idx: self.on_hero_card_click(e, i))
+            cv.bind('<Configure>', lambda _e, i=idx: self.render_hero_card(i))
+            tip = Tip(cv, '')
+            self._hero_card_canvases.append(cv)
+            self._hero_card_tips.append(tip)
+        controls_row = ttk.Frame(self.filter_card, style='CardInner.TFrame')
+        controls_row.pack(fill='x', pady=(px(4), 0))
+        self.filter_min_label = ttk.Label(controls_row, text='', style='Card.TLabel')
+        self.filter_min_label.pack(side='left', anchor='n', padx=(0, px(BTN_GAP)), pady=(px(3), 0))
+        self.filter_min_scale = SteppedSlider(controls_row, self.skin, from_=1,
+                                              to=max(2, len(self.filter_heroes)),
+                                              value=self.filter_min.get(),
+                                              command=self.on_filter_min_slide)
+        self.filter_min_scale.pack(side='left', fill='x', expand=True, padx=(0, px(16)))
+        self.keep_streak_check = ttk.Checkbutton(controls_row, text=self.t('Keep win streak'),
+                                                 variable=self.keep_streak, style='TCheckbutton',
+                                                 command=self.persist_settings)
+        self.keep_streak_check.pack(side='left', anchor='n', padx=(0, px(12)), pady=(px(3), 0))
+        self.labels.append((self.keep_streak_check, 'Keep win streak'))
+        self.clear_filter_btn = ttk.Button(controls_row, text=self.t('Clear all'),
+                                           command=self.clear_filter_heroes, style='Arena.Card.TButton')
+        self.clear_filter_btn.pack(side='right', anchor='n')
+        self.labels.append((self.clear_filter_btn, 'Clear all'))
+        self.hero_status_row = ttk.Frame(self.filter_card, style='CardInner.TFrame')
+        self.hero_status_label = ttk.Label(self.hero_status_row, text='', style='CardMuted.TLabel')
+        self.hero_status_label.pack(side='left')
+        self.hero_retry_btn = ttk.Button(self.hero_status_row, text=self.t('Retry'), style='Arena.Card.TButton',
+                                         command=lambda: self._start_hero_download(None))
+        self.hero_retry_btn.pack(side='right')
+        self.labels.append((self.hero_retry_btn, 'Retry'))
+        self._load_hero_info_if_present()
+        self.render_filter_panel()
 
         self.apply_theme()
         self.retranslate()
@@ -542,6 +853,8 @@ class App:
             off = lambda: self.mode.get() != 'battle'
         elif var is self.max_flags:
             off = lambda: not self.buy.get()
+        elif var is self.max_refresh_gold:
+            off = lambda: self.mode.get() != 'battle' or not self.buy_refresh_gold.get()
         hint = Placeholder(entry, var, self.t('no limit'), off=off)
         self.labels.append((hint.hint, 'no limit'))
         self._hints.append(hint)
@@ -572,6 +885,214 @@ class App:
         if limit is not None:
             self.max_flags.set(str(limit * FLAGS_PER_PURCHASE))
         return limit
+
+    def refresh_gold_limit(self):
+        value = self.max_refresh_gold.get()
+        if not value:
+            return None
+        try:
+            return max(0, int(value))
+        except ValueError:
+            return 0
+
+    def update_refresh_gold_cost(self):
+        limit = self.refresh_gold_limit()
+        if limit is None:
+            self.refresh_gold_cost.configure(text='', image='')
+            self.refresh_gold_cost_tip.text = ''
+        else:
+            cost = limit * GOLD_PER_REFRESH
+            text, rounded = compact_number(cost)
+            self.refresh_gold_cost.configure(image=self.gold_icon, text=f'≈{text}' if rounded else text)
+            self.refresh_gold_cost_tip.text = self.t('= {n} Gold', n=number(cost))
+
+    def _load_hero_info_if_present(self):
+        path = hero_art.heroes_path()
+        if not os.path.isfile(path):
+            path = hero_art.shipped_heroes_path()
+        try:
+            self._hero_info = hero_art.hero_info(heroes_file=path)
+        except (OSError, ValueError):
+            self._hero_info = {}
+
+    def _hero_display_name(self, code):
+        info = self._hero_info.get(code)
+        return info['name'] if isinstance(info, dict) and info.get('name') else code
+
+    def _elide_text(self, text, max_px, font):
+        if font.measure(text) <= max_px:
+            return text
+        ellipsis = '…'
+        lo, hi = 0, len(text)
+        while lo < hi:
+            mid = (lo + hi + 1) // 2
+            if font.measure(text[:mid].rstrip() + ellipsis) <= max_px:
+                lo = mid
+            else:
+                hi = mid - 1
+        return (text[:lo].rstrip() + ellipsis) if lo > 0 else ellipsis
+
+    def render_hero_card(self, idx):
+        if idx >= len(self._hero_card_canvases):
+            return
+        cv = self._hero_card_canvases[idx]
+        c = self.palette()
+        px = self.skin.px
+        w = max(px(72), cv.winfo_width() or cv.winfo_reqwidth())
+        h = max(px(88), cv.winfo_height() or cv.winfo_reqheight())
+        cv.delete('all')
+        cv.configure(bg=c['card'])
+        code = self.filter_heroes[idx] if idx < len(self.filter_heroes) else None
+        busy = self.worker is not None or self._hero_downloading or self._hero_load_error
+        r = px(CORNERS['control'])
+        border = mix(c['card'], c['border'], 0.45) if busy else (c['accent'] if code else mix(c['card'], c['muted'], 0.65))
+        fill = mix(c['bg'], c['card'], 0.5) if busy else (mix(c['card'], c['accent'], 0.08) if code else mix(c['card'], c['bg'], 0.35))
+        bg_img = self.hero_pictures.tile(w, h, r, fill, border)
+        cv.create_image(0, 0, anchor='nw', image=bg_img)
+        if not code:
+            cx, cy = w / 2, h / 2
+            d = px(38)
+            disc_back = mix(c['card'], c['bg'], 0.7)
+            disc_edge = c['disabled'] if busy else mix(c['card'], c['muted'], 0.85)
+            cv.create_image(cx, cy, image=self.hero_pictures.icon('', d, back=disc_back, edge=disc_edge))
+            arm = px(7)
+            plus_color = c['disabled'] if busy else c['muted']
+            cv.create_line(cx - arm, cy, cx + arm, cy, fill=plus_color, width=max(1, px(2)))
+            cv.create_line(cx, cy - arm, cx, cy + arm, fill=plus_color, width=max(1, px(2)))
+            self._hero_card_tips[idx].text = ''
+            cv.configure(cursor='' if busy else 'hand2')
+            return
+        # Filled card: round icon on top, thin 1px divider, hero name below, '×' top-right clear button.
+        name = self._hero_display_name(code)
+        div_y = int(h * 0.70)
+        icon_d = max(px(36), min(px(58), div_y - px(18)))
+        cv.create_image(w / 2, div_y / 2, image=self.hero_pictures.icon(code, icon_d, dim=busy))
+        cv.create_line(px(8), div_y, w - px(8), div_y, fill=mix(c['card'], c['border'], 0.9), width=1)
+        import tkinter.font as tkfont
+        font_spec = self.skin.font(FONT_BODY)
+        fnt = tkfont.Font(root=self.root, font=font_spec)
+        shown = self._elide_text(name, max(px(24), w - px(12)), fnt)
+        cv.create_text(w / 2, (div_y + h) / 2, text=shown, fill=c['disabled'] if busy else c['fg'],
+                       font=font_spec, anchor='center')
+        self._hero_card_tips[idx].text = name if shown != name else ''
+        if not busy:
+            bx, by = w - px(12), px(12)
+            cr = px(8)
+            cv.create_oval(bx - cr, by - cr, bx + cr, by + cr, fill=c['panel'], outline=c['border'],
+                           width=1, tags=('clear_x',))
+            cv.create_line(bx - px(3), by - px(3), bx + px(3), by + px(3), fill=c['muted'],
+                           width=max(1, px(1)), tags=('clear_x',))
+            cv.create_line(bx - px(3), by + px(3), bx + px(3), by - px(3), fill=c['muted'],
+                           width=max(1, px(1)), tags=('clear_x',))
+        cv.configure(cursor='' if busy else 'hand2')
+
+    def render_filter_panel(self):
+        count = len(self.filter_heroes)
+        max_n = max(1, count)
+        cur = max(1, min(int(self.filter_min.get()), max_n))
+        self._syncing_slider = True
+        try:
+            self.filter_min.set(cur)
+            self.filter_min_scale.configure(from_=1, to=max(2, count))
+            self.filter_min_scale.set(cur)
+        finally:
+            self._syncing_slider = False
+        self.filter_min_label.configure(text=self.t('Match at least: {n}', n=cur))
+        busy = self.worker is not None or self.mode.get() != 'battle'
+        self.filter_min_scale.configure(state='disabled' if (busy or count < 2) else 'normal')
+        self.filter_min_label.state(['disabled' if (busy or count < 2) else '!disabled'])
+        self.clear_filter_btn.configure(state='disabled' if (busy or count == 0) else 'normal')
+        for idx in range(MAX_FILTER_HEROES):
+            self.render_hero_card(idx)
+        if self._hero_downloading:
+            self.hero_status_label.configure(text=self.t('Loading hero data…'))
+            self.hero_retry_btn.pack_forget()
+            self.hero_status_row.pack(fill='x', pady=(px(4) if (px := self.skin.px) else 4, 0))
+        elif self._hero_load_error:
+            self.hero_status_label.configure(text=self.t('Could not download hero data.'))
+            self.hero_retry_btn.pack(side='right')
+            self.hero_status_row.pack(fill='x', pady=(self.skin.px(4), 0))
+        else:
+            self.hero_status_row.pack_forget()
+
+    def on_filter_mode_change(self):
+        self.persist_settings()
+
+    def on_filter_min_slide(self, value):
+        if self._syncing_slider:
+            return
+        max_n = max(1, len(self.filter_heroes))
+        n = max(1, min(max_n, int(round(float(value)))))
+        if n != self.filter_min.get():
+            self.filter_min.set(n)
+            self.filter_min_label.configure(text=self.t('Match at least: {n}', n=n))
+            self.persist_settings()
+
+    def clear_filter_heroes(self):
+        if not self.filter_heroes:
+            return
+        self.filter_heroes.clear()
+        self.filter_min.set(1)
+        self.render_filter_panel()
+        self.persist_settings()
+
+    def set_filter_hero(self, idx, code):
+        if code is None:
+            if idx < len(self.filter_heroes):
+                self.filter_heroes.pop(idx)
+        elif code in self.filter_heroes:
+            return
+        elif idx < len(self.filter_heroes):
+            self.filter_heroes[idx] = code
+        elif len(self.filter_heroes) < MAX_FILTER_HEROES:
+            self.filter_heroes.append(code)
+        self.filter_min.set(max(1, min(self.filter_min.get(), max(1, len(self.filter_heroes)))))
+        self.render_filter_panel()
+        self.persist_settings()
+
+    def on_hero_card_click(self, event, idx):
+        if self.worker is not None or self._hero_downloading or self._hero_load_error:
+            return
+        px = self.skin.px
+        cv = self._hero_card_canvases[idx]
+        if idx < len(self.filter_heroes):
+            w = cv.winfo_width() or cv.winfo_reqwidth()
+            if event.x >= w - px(24) and event.y <= px(24):
+                self.set_filter_hero(idx, None)
+                return
+        if not self._hero_info or not hero_art.has_round_icons():
+            self._start_hero_download(idx)
+            return
+        self._open_hero_picker(idx)
+
+    def _start_hero_download(self, open_slot):
+        if self._hero_downloading:
+            return
+        self._hero_downloading = True
+        self._hero_load_error = False
+        self.render_filter_panel()
+
+        def worker():
+            try:
+                hero_art.update_round_art(include_skins=True, log=lambda _msg: None)
+                self.events.put(('hero_art_ok', open_slot))
+            except Exception:
+                self.events.put(('hero_art_err', None))
+
+        Thread(target=worker, daemon=True).start()
+
+    def _open_hero_picker(self, idx):
+        current = self.filter_heroes[idx] if idx < len(self.filter_heroes) else None
+        disabled = [c for i, c in enumerate(self.filter_heroes) if i != idx]
+        heroes = sorted(((code, self._hero_display_name(code)) for code in self._hero_info),
+                        key=lambda item: item[1].lower())
+        HeroPickerDialog(
+            self.root, self.hero_pictures, self.skin.px, self.palette(),
+            self.t('Pick hero'), heroes, self._hero_info,
+            lambda value, i=idx: self.set_filter_hero(i, value),
+            dark=self.theme == 'dark', can_clear=current is not None,
+            disabled_codes=disabled, tr=default_translator(self.language),
+        )
 
     def show_hint(self):
         self.log_view.clear()
@@ -706,6 +1227,8 @@ class App:
         self.render_bar()
         self.render_status_pill()
         self.render_tiles()
+        self.filter_min_scale.set_colors(c)
+        self.render_filter_panel()
         if self.hub:
             self.hub.report(theme=self.theme)
 
@@ -769,6 +1292,8 @@ class App:
             self.hotkey_btn.configure(text=hotkey_text(self.stop_hotkey))
         self.show_title()
         self.update_flag_cost()
+        self.update_refresh_gold_cost()
+        self.render_filter_panel()
         self.emu.show_window_status()
         for hint in self._hints:
             hint.refresh()
@@ -1009,6 +1534,23 @@ class App:
         for check in self.slot_checks:
             check.configure(state=slot_state)
         self.slot_label.state(['!disabled' if battle_ready else 'disabled'])
+        self.buy_refresh_gold_check.configure(state=slot_state)
+        gold_ready = battle_ready and self.buy_refresh_gold.get()
+        self.refresh_gold_field.configure(state='normal' if gold_ready else 'disabled')
+        for label in (self.refresh_gold_label, self.refresh_gold_cost):
+            label.state(['!disabled' if gold_ready else 'disabled'])
+        for button in self.filter_mode_buttons:
+            button.configure(state=slot_state)
+        self.keep_streak_check.configure(state=slot_state)
+        if self.mode.get() == 'battle':
+            self.filter_card.grid()
+            self.right_body.rowconfigure(0, weight=1, uniform='')
+            self.right_body.rowconfigure(1, weight=0, uniform='')
+        else:
+            self.filter_card.grid_remove()
+            self.right_body.rowconfigure(0, weight=1, uniform='')
+            self.right_body.rowconfigure(1, weight=0, uniform='')
+        self.render_filter_panel()
         buy_ready = self.buy.get() and not busy
         self.purchase_field.configure(state='normal' if buy_ready else 'disabled')
         for label in (self.purchase_label, self.flag_cost):
@@ -1030,6 +1572,7 @@ class App:
 
     def settings_dict(self):
         limit = self.purchase_limit()
+        gold_limit = self.refresh_gold_limit()
         slots = list(self.player_slots)
         return {
             'source': self.source.get(),
@@ -1041,6 +1584,12 @@ class App:
             'max_purchases': '' if limit is None else str(limit),
             'quick': self.quick.get(),
             'buy': self.buy.get(),
+            'buy_refresh_gold': self.buy_refresh_gold.get(),
+            'max_refresh_gold': '' if gold_limit is None else str(gold_limit),
+            'filter_mode': self.filter_mode.get(),
+            'filter_heroes': list(self.filter_heroes),
+            'filter_min': int(self.filter_min.get()),
+            'keep_streak': self.keep_streak.get(),
             'sound': self.sound,
             'theme': self.theme,
             'language': self.language,
@@ -1053,11 +1602,26 @@ class App:
     def persist_settings(self):
         return save_json(self.settings, self.settings_dict())
 
+    def check_admin(self):
+        if self.emu.source_var.get() != 'steam':
+            return True
+        if not self.steam_window.alive():
+            self.steam_window.find()
+        return check_steam_admin(
+            self.root, self.steam_window, self.language, hub=self.hub,
+            on_decline=lambda msg: self.set_status(msg),
+            on_close=self.close,
+            ask=messagebox.askyesno, error=messagebox.showerror,
+            frozen_args='--run auto-arena/app.py' if os.environ.get('ARKYSUITE_DATA') else None,
+        )
+
     def begin(self):
         if self.worker is not None:
             return
         if getattr(self.root, 'blocked', None):
             self.set_status('Another tool is running.')
+            return
+        if self.emu.source_var.get() == 'steam' and not self.check_admin():
             return
         purchases = self.normalize_flags()
         mode = self.mode.get()
@@ -1065,6 +1629,14 @@ class App:
         if mode == 'battle' and not slots:
             self.set_status('Select at least one opponent slot.')
             return
+        filter_codes = tuple(self.filter_heroes) if mode == 'battle' else ()
+        if filter_codes:
+            missing = validate_icons(filter_codes)
+            if missing:
+                names = ', '.join(self._hero_display_name(c) for c in missing)
+                self.set_status(self.t('Missing icon for selected hero(es): {names}. Download hero data first.',
+                                       names=names))
+                return
 
         def limit(var, scale=1):
             value = var.get()
@@ -1074,7 +1646,13 @@ class App:
             options = Options(limit(self.battles), limit(self.minutes, 60),
                               limit(self.losses) if mode == 'battle' else None,
                               self.quick.get(), self.buy.get(), purchases,
-                              mode=mode, allowed_slots=slots if mode == 'battle' else (NPC_SLOT,))
+                              mode=mode, allowed_slots=slots if mode == 'battle' else (NPC_SLOT,),
+                              buy_refresh_gold=self.buy_refresh_gold.get() if mode == 'battle' else False,
+                              max_refresh_gold=self.refresh_gold_limit(),
+                              keep_streak=self.keep_streak.get() if mode == 'battle' else False,
+                              filter_mode=self.filter_mode.get(),
+                              filter_heroes=filter_codes,
+                              filter_min=int(self.filter_min.get()) if filter_codes else 1)
         except ValueError:
             self.set_status('Enter valid limits.')
             return
@@ -1169,6 +1747,9 @@ class App:
             'losses': getattr(result, 'losses', 0),
             'purchases': getattr(result, 'purchases', 0),
             'refreshes': getattr(result, 'refreshes', 0),
+            'free_refreshes': getattr(result, 'free_refreshes', 0),
+            'gold_refreshes': getattr(result, 'gold_refreshes', 0),
+            'gold_spent': getattr(result, 'gold_spent', 0),
             'mode': mode,
             'outcome': outcome or '',
             'code': code or '',
@@ -1230,6 +1811,9 @@ class App:
             log.log(translate(language, 'Players mode started.' if options.mode == 'battle' else 'NPC mode started.'))
             gate = usage_stats.for_run('auto-arena')
             vision = ArenaVision(ROOT / 'assets')
+            active_filter = (HeroFilter(options.filter_heroes, mode=options.filter_mode,
+                                        min_match=options.filter_min)
+                             if options.mode == 'battle' and options.filter_heroes else None)
             result = run_arena(
                 vision,
                 source,
@@ -1244,16 +1828,36 @@ class App:
                               flags=FLAGS_PER_PURCHASE, skystone=SKYSTONE_PER_PURCHASE),
                     'win',
                 ),
+                on_refresh_gold=lambda _run, spent: log.log(
+                    translate(language, 'Refreshed with Gold ({gold} Gold).', gold=number(spent)),
+                    'info',
+                ),
+                hero_filter=active_filter,
             )
             elapsed = monotonic() - started
             message = REASONS.get(result.stop_reason, 'The game screen could not be verified')
             complete = result.stop_reason in ('BATTLE_LIMIT', 'TIME_LIMIT', 'LOSS_LIMIT', 'OUT_OF_FLAGS', 'NO_OPPONENT')
             outcome = 'done' if complete else 'stopped' if result.stop_reason == 'STOPPED' else 'failed'
-            totals = {name: getattr(result, name) for name in ('battles', 'wins', 'losses', 'purchases', 'refreshes')}
-            summary = SUMMARY_BATTLE if options.mode == 'battle' else SUMMARY
+            totals = {
+                'battles': getattr(result, 'battles', 0),
+                'wins': getattr(result, 'wins', 0),
+                'losses': getattr(result, 'losses', 0),
+                'purchases': getattr(result, 'purchases', 0),
+                'refreshes': getattr(result, 'refreshes', 0),
+                'free_refreshes': getattr(result, 'free_refreshes', 0),
+                'gold_refreshes': getattr(result, 'gold_refreshes', 0),
+                'gold_spent': getattr(result, 'gold_spent', 0),
+            }
             level = 'done' if outcome == 'done' else 'warn' if outcome == 'stopped' else 'error'
             log.log(translate(language, message), level)
-            log.log(translate(language, summary).format(**totals), 'info')
+            if options.mode == 'battle':
+                log.log(translate(language, SUMMARY_BATTLE).format(
+                    battles=totals['battles'], wins=totals['wins'], losses=totals['losses'],
+                    purchases=totals['purchases'], free=totals['free_refreshes'],
+                    gold=totals['gold_refreshes'], spent=number(totals['gold_spent']),
+                ), 'info')
+            else:
+                log.log(translate(language, SUMMARY).format(**totals), 'info')
             if outcome == 'failed':
                 log.trace_window()
                 log.trace(lambda: f'last screen {result.last_screen} for '
@@ -1367,6 +1971,17 @@ class App:
                     self.stop.set()
                 elif event == 'status':
                     self.set_status(payload)
+                elif event == 'hero_art_ok':
+                    self._hero_downloading = False
+                    self._hero_load_error = False
+                    self._load_hero_info_if_present()
+                    self.render_filter_panel()
+                    if payload is not None and self.worker is None and self.mode.get() == 'battle':
+                        self._open_hero_picker(payload)
+                elif event == 'hero_art_err':
+                    self._hero_downloading = False
+                    self._hero_load_error = True
+                    self.render_filter_panel()
                 elif event == 'finish':
                     outcome, elapsed = payload
                     self.worker = None

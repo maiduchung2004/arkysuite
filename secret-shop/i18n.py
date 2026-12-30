@@ -5,6 +5,7 @@ _SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 from emu_source import TEXTS as EMU_TEXTS  # noqa: E402
+from hub_link import ADMIN_TEXTS  # noqa: E402
 from lang import Lang, detect      # noqa: E402,F401
 
 LANGUAGES = {'vi': 'Tiếng Việt', 'en': 'English'}
@@ -12,6 +13,7 @@ LANGUAGES = {'vi': 'Tiếng Việt', 'en': 'English'}
 
 STRINGS = {
     **EMU_TEXTS,
+    **ADMIN_TEXTS,
     'err_assets_missing': {
         'vi': 'Thiếu file mẫu assets/{name} (chạy build_assets.py)',
         'en': 'Missing template file assets/{name} (run build_assets.py)'},
@@ -352,18 +354,6 @@ STRINGS = {
     'win_found': {'vi': 'Đã tìm thấy ({w} × {h})', 'en': 'Found ({w} × {h})'},
     'win_found_min': {'vi': 'Đã tìm thấy (đang thu nhỏ)', 'en': 'Found (minimized)'},
     'win_not_found':{'vi': 'Không tìm thấy game', 'en': 'Game not found'},
-    'title_admin': {'vi': 'Cần quyền admin', 'en': 'Administrator rights needed'},
-    'msg_admin': {
-        'vi': 'Game đang chạy bằng quyền admin nên Windows chặn tool bấm vào game.\n'
-              'Mở lại tool bằng quyền admin?',
-        'en': 'The game runs as administrator, so Windows blocks the tool from clicking it.\n'
-              'Reopen the tool as administrator?'},
-    'warn_admin': {
-        'vi': 'Tool chưa có quyền admin nên không điều khiển được game (game đang chạy bằng quyền admin).',
-        'en': 'The tool is not running as administrator, so it cannot control the game (which is).'},
-    'admin_relaunch_fail': {
-        'vi': 'Không mở lại được tool bằng quyền admin. Hãy bấm chuột phải vào tool > Run as administrator.',
-        'en': 'Could not reopen the tool as administrator. Right-click the tool > Run as administrator.'},
     'status_idle': {'vi': 'Chưa chạy', 'en': 'Not started'},
     'status_scanning': {'vi': 'Đang quét thử...', 'en': 'Test scanning...'},
     'status_running': {'vi': 'Đang chạy', 'en': 'Running'},

@@ -9,6 +9,7 @@ import win32gui
 from _common import shop, report, ui_data
 import app
 import i18n
+import steam_window
 
 
 def main():
@@ -34,23 +35,23 @@ def main():
     results.append(('PostMessage bị chặn -> lỗi rõ ràng về quyền admin',
                     error == i18n.t('err_need_admin'), error))
 
-    own = shop.process_elevated(os.getpid())
-    results.append(('tiến trình test (quyền thường) -> không phải admin', own == shop.self_elevated(), str(own)))
-    system = shop.process_elevated(4)
+    own = steam_window.process_elevated(os.getpid())
+    results.append(('tiến trình test (quyền thường) -> không phải admin', own == steam_window.is_elevated(), str(own)))
+    system = steam_window.process_elevated(4)
     results.append(('tiến trình System -> admin (hoặc không rõ)', system in (True, None), str(system)))
 
-    real = shop.process_elevated, shop.self_elevated
+    real = steam_window.process_elevated, steam_window.is_elevated
     try:
-        shop.process_elevated = lambda pid: True
-        shop.self_elevated = lambda: False
+        steam_window.process_elevated = lambda pid: True
+        steam_window.is_elevated = lambda: False
         results.append(('game admin + tool thường -> cần quyền admin', win_needs(), ''))
-        shop.self_elevated = lambda: True
+        steam_window.is_elevated = lambda: True
         results.append(('game admin + tool admin -> không cần', not win_needs(), ''))
-        shop.process_elevated = lambda pid: None
-        shop.self_elevated = lambda: False
+        steam_window.process_elevated = lambda pid: None
+        steam_window.is_elevated = lambda: False
         results.append(('không rõ quyền của game -> không hỏi', not win_needs(), ''))
     finally:
-        shop.process_elevated, shop.self_elevated = real
+        steam_window.process_elevated, steam_window.is_elevated = real
 
     ui_data()
     owner = tk.Tk()
@@ -79,6 +80,23 @@ def main():
     results.append(('giao diện: hỏi mở lại bằng quyền admin, chọn Không -> không chạy',
                     asked == [i18n.t('title_admin')] and not started and a.bot is None
                     and i18n.t('warn_admin') in log and not errors, f'hỏi={asked} chạy={bool(started)} lỗi={errors}'))
+
+    hub_calls = []
+
+    class FakeHub:
+        def request_admin_relaunch(self):
+            hub_calls.append('relaunch')
+
+    fake_win = type('W', (), {'alive': lambda self: True, 'needs_admin': lambda self: True})()
+    standalone_calls = []
+    ok = steam_window.check_admin(
+        None, fake_win, 'en', hub=FakeHub(),
+        ask=lambda *a, **kw: True,
+        relaunch=lambda: standalone_calls.append(1) or True,
+    )
+    results.append(('trong Hub: chọn Có -> gửi relaunch_admin cho Hub thay vì tách cửa sổ rời',
+                    ok is False and hub_calls == ['relaunch'] and not standalone_calls,
+                    f'ok={ok} hub={hub_calls} standalone={standalone_calls}'))
     results.append(('không để lại cửa sổ Tk mặc định thừa cho các module chạy sau (cùng tiến trình run_tests.py)',
                     tk._default_root is default_root, repr(tk._default_root)))
     return report(results)

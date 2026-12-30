@@ -6,10 +6,10 @@ import time
 from _common import CALIB, shop, load_frame, report
 
 load = lambda name: load_frame(os.path.join(CALIB, name))   # noqa: E731
-COV = load('epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png')
-COV_SOLD = load('epic_seven_1.0.1053/shop_top_covenant_sold_960x540.png')
-FP = load('epic_seven_1.0.1053/shop_top_fp_960x540.png')
-BASE = load('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png')
+COV = load('epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png')
+COV_SOLD = load('epic_seven_1.0.1057/shop_top_covenant_sold_960x540.png')
+FP = load('epic_seven_1.0.1057/shop_top_fp_960x540.png')
+BASE = load('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png')
 X0 = 318
 
 

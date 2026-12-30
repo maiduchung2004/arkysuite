@@ -7,6 +7,7 @@ import ctypes
 import threading
 import time
 from ctypes import wintypes
+from tkinter import messagebox
 
 import cv2
 import numpy as np
@@ -14,8 +15,10 @@ import pywintypes
 import win32api
 import win32con
 import win32gui
+import win32process
 
 from base_frame import BASE_H, BASE_W  # noqa: E402,F401
+from hub_link import ADMIN_TEXTS, relaunch_as_admin, release_instances
 TITLES = ('Epic Seven', '에픽세븐')
 MIN_SHARP_W = 960
 CLICK_MOVE_DELAY = 0.05
@@ -346,6 +349,36 @@ def auto_size(cw, min_w=None):
     return w, w * 9 // 16
 
 
+def _admin_text(key, lang):
+    entry = ADMIN_TEXTS[key]
+    return entry.get(lang, entry['en'])
+
+
+def check_admin(root, window, lang, *, hub=None, on_decline=None, on_close=None,
+                ask=None, error=None, relaunch=None, title_error=None, frozen_args=None):
+    """Returns True if the run can proceed without elevating."""
+    needs = getattr(window, 'needs_admin', None)
+    if not (window and window.alive() and callable(needs) and needs()):
+        return True
+    ask_fn = ask or messagebox.askyesno
+    err_fn = error or messagebox.showerror
+    if ask_fn(_admin_text('title_admin', lang), _admin_text('msg_admin', lang), parent=root):
+        if hub is not None and hasattr(hub, 'request_admin_relaunch'):
+            hub.request_admin_relaunch()
+        else:
+            release_instances()
+            ok = relaunch() if relaunch is not None else relaunch_as_admin(frozen_args=frozen_args)
+            if ok:
+                if on_close is not None:
+                    on_close()
+            else:
+                err_fn(title_error or _admin_text('title_admin', lang),
+                       _admin_text('admin_relaunch_fail', lang), parent=root)
+    elif on_decline is not None:
+        on_decline(_admin_text('warn_admin', lang))
+    return False
+
+
 def connection_band(img, base_w=BASE_W):
     x = slice(20, base_w - 20)
 
@@ -419,8 +452,23 @@ class GameWindow:
     def is_topmost(self):
         return is_topmost(self.hwnd)
 
+    def needs_admin(self):
+        """Game run as admin while the tool is not: Windows blocks clicks and resize (UIPI)."""
+        if not self.hwnd:
+            return False
+        try:
+            _, pid = win32process.GetWindowThreadProcessId(self.hwnd)
+        except pywintypes.error:
+            return False
+        return process_elevated(pid) is True and not is_elevated()
+
     def client_size(self):
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        if not self.hwnd:
+            return 0, 0
+        try:
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        except pywintypes.error:
+            return 0, 0
         return cw, ch
 
     def cursor_on_game(self):
@@ -438,30 +486,38 @@ class GameWindow:
     def set_client_size(self, w, h, shrink=False):
         """Returns None on success, else an i18n error key. `shrink`: if the screen is too small, use the largest
         16:9 size that fits, as long as it is at least MIN_SHARP_W wide."""
-        if self.minimized() or win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_MAXIMIZE:
-            self.restore_no_focus()
-        if not win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
-            return 'size_fail_fullscreen'
-        left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        fw, fh = right - left - cw, bottom - top - ch
-        monitor = win32api.MonitorFromWindow(self.hwnd, win32con.MONITOR_DEFAULTTONEAREST)
-        ml, mt, mr, mb = win32api.GetMonitorInfo(monitor)['Work']
-        if shrink and (w + fw > mr - ml or h + fh > mb - mt):
-            fit = min(w, mr - ml - fw, (mb - mt - fh) * 16 // 9)
-            fit -= fit % 16
-            if fit >= self.MIN_SHARP_W:
-                w, h = fit, fit * 9 // 16
-        ww, wh = w + fw, h + fh
-        if ww > mr - ml or wh > mb - mt:
-            return 'size_fail_too_big'
-        x, y = min(max(left, ml), mr - ww), min(max(top, mt), mb - wh)
-        win32gui.SetWindowPos(self.hwnd, 0, x, y, ww, wh, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        return None if (cw, ch) == (w, h) else 'size_fail_other'
+        try:
+            if self.minimized() or win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_MAXIMIZE:
+                self.restore_no_focus()
+            if not win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
+                return 'size_fail_fullscreen'
+            left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+            fw, fh = right - left - cw, bottom - top - ch
+            monitor = win32api.MonitorFromWindow(self.hwnd, win32con.MONITOR_DEFAULTTONEAREST)
+            ml, mt, mr, mb = win32api.GetMonitorInfo(monitor)['Work']
+            if shrink and (w + fw > mr - ml or h + fh > mb - mt):
+                fit = min(w, mr - ml - fw, (mb - mt - fh) * 16 // 9)
+                fit -= fit % 16
+                if fit >= self.MIN_SHARP_W:
+                    w, h = fit, fit * 9 // 16
+            ww, wh = w + fw, h + fh
+            if ww > mr - ml or wh > mb - mt:
+                return 'size_fail_too_big'
+            x, y = min(max(left, ml), mr - ww), min(max(top, mt), mb - wh)
+            win32gui.SetWindowPos(self.hwnd, 0, x, y, ww, wh, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+            return None if (cw, ch) == (w, h) else 'size_fail_other'
+        except pywintypes.error as e:
+            return self.ADMIN_ERROR if e.winerror == 5 else 'size_fail_other'
 
     def _content_rect(self):
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        if not self.hwnd:
+            return None
+        try:
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        except pywintypes.error:
+            return None
         if cw <= 0 or ch <= 0:
             return None
         ratio = self.BASE_W / self.BASE_H

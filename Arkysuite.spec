@@ -14,7 +14,7 @@ TOOLS = {'secret-shop': ('app.py', 'shop.py', 'i18n.py', 'ocr.py', 'planner.py')
          'gear-check': ('app.py', 'i18n.py', 'score.py', 'inventory.py', 'gamewin.py', 'bulk.py'),
          'idle-forge': ('app.py', 'forge.py', 'i18n.py'),
          'auto-labyrinth': ('app.py', 'i18n.py', 'laby.py', 'laby_ui_style.py', 'routes.py'),
-         'auto-arena': ('app.py', 'arena.py', 'i18n.py', 'runner.py', 'sources.py', 'vision.py')}
+         'auto-arena': ('app.py', 'arena.py', 'hero_filter.py', 'i18n.py', 'runner.py', 'sources.py', 'vision.py')}
 code = [(f'{tool}/{name}', tool) for tool, names in TOOLS.items() for name in names] + [(f, 'shared') for f in glob.glob('shared/*.py')]
 datas = code + [
     ('gear-check/inventory.npz', 'gear-check'),

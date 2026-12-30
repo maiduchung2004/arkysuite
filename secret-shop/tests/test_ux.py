@@ -45,7 +45,7 @@ def main():
     ctypes.windll.kernel32.CloseHandle(ctypes.c_void_p(keep))
 
     temp_logs()
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')
     state = {'min': True}
     real_capture = win.capture
     win.minimized = lambda: state['min']
@@ -61,7 +61,7 @@ def main():
     results.append(('game thu nhỏ -> trạng thái "Đang chờ: game bị thu nhỏ", mở lại -> hết',
                     seen[:1] == ['wait_minimized'] and seen[-1] is None, str(seen)))
 
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')
     state = {'min': True, 'restored': 0}
     real_capture = win.capture
     win.minimized = lambda: state['min']
@@ -77,7 +77,7 @@ def main():
                     first and second and state['restored'] == 2 and len(notes) == 2
                     and all(a[1:] == ('warn',) for a in notes), f'{state["restored"]} lần mở, {lines}'))
 
-    bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {'friendship': True},
+    bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png'), shop.Limits(), {'friendship': True},
                         log=lambda *a: None)
     bot.vision.is_shop = lambda img: False
     msgs = {}

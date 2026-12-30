@@ -412,7 +412,7 @@ private class FilterButton(
     ctx: Context,
     onClick: () -> Unit,
 ) : LinearLayout(ctx) {
-    private val pill = GradientDrawable().apply { cornerRadius = Ui.PILL }
+    private val pill = GradientDrawable().apply { cornerRadius = Ui.corner(ctx, R.dimen.corner_control) }
     private val icon = ImageView(ctx)
     private val badge = TextView(ctx)
     private val idleFill = Ui.color(ctx, R.color.arky_bg)
@@ -433,7 +433,7 @@ private class FilterButton(
         isFocusable = true
         val insetY = Ui.dp(ctx, Ui.FIELD_INSET_DP)
         val mask = GradientDrawable().apply {
-            cornerRadius = Ui.PILL
+            cornerRadius = Ui.corner(ctx, R.dimen.corner_control)
             setColor(Color.WHITE)
         }
         background = RippleDrawable(

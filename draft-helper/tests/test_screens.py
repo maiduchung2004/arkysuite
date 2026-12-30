@@ -124,7 +124,7 @@ class Case(unittest.TestCase):
         return img
 
 
-CALIB = os.path.join(os.path.dirname(HERE), 'calib', 'epic_seven_1.0.1053')
+CALIB = os.path.join(os.path.dirname(HERE), 'calib', 'epic_seven_1.0.1057')
 NO_CARDS = (None,) * 5
 REAL_DRAFT = (
     ('vs_first_me', None, None, None), ('preban_first_me', None, None, None),

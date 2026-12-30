@@ -5,7 +5,7 @@ import time
 
 from _common import CALIB, shop, load_frame, report
 
-LIVE = os.path.join(CALIB, 'epic_seven_1.0.1053')
+LIVE = os.path.join(CALIB, 'epic_seven_1.0.1057')
 
 
 def make_bot(v, frames):

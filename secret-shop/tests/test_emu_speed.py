@@ -12,7 +12,7 @@ PICKED = {'capture': 'ldopengl', 'capture_ms': 9, 'screencap_ms': 214, 'touch': 
 
 
 class CountingWindow(FakeWindow):
-    def __init__(self, top='epic_seven_1.0.1053/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1053/shop_bottom_960x540.png', start='top', delay=0.017):
+    def __init__(self, top='epic_seven_1.0.1057/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1057/shop_bottom_960x540.png', start='top', delay=0.017):
         super().__init__(top, bottom, start)
         self.delay, self.captures = delay, 0
 
@@ -25,7 +25,7 @@ class CountingWindow(FakeWindow):
 class FakeAdbWindow(CountingWindow):
     via_adb = True
 
-    def __init__(self, top='epic_seven_1.0.1053/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1053/shop_bottom_960x540.png', start='top', delay=CAPTURE):
+    def __init__(self, top='epic_seven_1.0.1057/shop_top_fp_960x540.png', bottom='epic_seven_1.0.1057/shop_bottom_960x540.png', start='top', delay=CAPTURE):
         super().__init__(top, bottom, start, delay)
 
 
@@ -36,7 +36,7 @@ def make_bot(win, logs=None):
 
 
 def popup_settle_frames():
-    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
+    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057/popup_refresh_960x540.png'))
     moving = popup // 2
     bot = shop.ShopBot.__new__(shop.ShopBot)
     bot.limits = shop.Limits()
@@ -107,12 +107,12 @@ class SleepSpy:
 
 def loops_no_sleep():
     win = FakeAdbWindow(delay=0.1)
-    for name in ('epic_seven_1.0.1053/shop_bottom_960x540.png', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', LOADING):
+    for name in ('epic_seven_1.0.1057/shop_bottom_960x540.png', 'epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1057/popup_buy_friendship_960x540.png', LOADING):
         win.frames[name] = load_frame(os.path.join(CALIB, name))
     bot = make_bot(win)
-    bot.click_until = lambda point, cond, **k: win.frames['epic_seven_1.0.1053/popup_buy_friendship_960x540.png']
+    bot.click_until = lambda point, cond, **k: win.frames['epic_seven_1.0.1057/popup_buy_friendship_960x540.png']
     bot.close_popup = lambda *a, **k: (True, None)
-    before = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png'))
+    before = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png'))
 
     def wrong_item():
         try:
@@ -133,11 +133,11 @@ def loops_no_sleep():
         ('wait_result', 'top', lambda: bot.wait_result(1, None, lambda im: True, timeout=2.0)),
         ('wait_back', LOADING, lambda: covered(lambda: bot.need_shop(win.frames[LOADING]))),
         ('tap_until', LOADING, lambda: bot.tap_until(shop.REFRESH_BTN, lambda im: False, bot.vision.is_shop, None, None, 'open')),
-        ('available_rows', 'epic_seven_1.0.1053/shop_bottom_960x540.png',
-         lambda: bot.available_rows(win.frames['epic_seven_1.0.1053/shop_bottom_960x540.png'], 'friendship')),
-        ('wait_restored', 'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png',
-         lambda: bot.wait_restored(before, win.frames['epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png'], 300, timeout=0.3)),
-        ('buy', 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png', wrong_item),
+        ('available_rows', 'epic_seven_1.0.1057/shop_bottom_960x540.png',
+         lambda: bot.available_rows(win.frames['epic_seven_1.0.1057/shop_bottom_960x540.png'], 'friendship')),
+        ('wait_restored', 'epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png',
+         lambda: bot.wait_restored(before, win.frames['epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png'], 300, timeout=0.3)),
+        ('buy', 'epic_seven_1.0.1057/popup_buy_friendship_960x540.png', wrong_item),
     ]
     spy, slept = SleepSpy(), {}
     real = shop.time, shop.COVERED_WAIT, shop.POPUP_RECHECK
@@ -320,7 +320,7 @@ FULL_CYCLE = [('swipe', 'top'), ('arrive', 'top'), ('swipe', 'bottom'), ('arrive
 
 
 def refresh_baseline_frame():
-    win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', delay=0.005))
+    win = recording(FakeAdbWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', delay=0.005))
     _, bot = run_cycles(win)
     last_scan = bot.scan_and_buy.call_args.args[0]
     which, img = bot.baseline.call_args.args
@@ -330,7 +330,7 @@ def refresh_baseline_frame():
 def adb_cycle(which, want=FULL_CYCLE, start='top', mouse=(), scan=None, hwnd=None):
     """which: 0 = at run start, 1 = right after refresh. hwnd: emulator window (0: not found yet, bot cannot see the
     real mouse; None: not set)."""
-    win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start, delay=0.005))
+    win = recording(FakeAdbWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', start, delay=0.005))
     if hwnd is not None:
         win.hwnd = hwnd
     cycles, bot = run_cycles(win, mouse, scan)
@@ -378,7 +378,7 @@ def moved_while_buying():
 def mouse_while_swiping():
     out = []
     for to_top, start in ((True, 'bottom'), (False, 'top')):
-        win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start, delay=0.005))
+        win = recording(FakeAdbWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', start, delay=0.005))
         spots = iter(range(1 << 30))
         win.cursor_on_game = lambda spots=spots: (500 + next(spots), 400)
         bot = make_bot(win)
@@ -396,7 +396,7 @@ def mouse_while_swiping():
 
 
 def steam_cycles():
-    cycles, bot = run_cycles(recording(CountingWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')))
+    cycles, bot = run_cycles(recording(CountingWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')))
     x, y = shop.LIST_POINT
     s = ('sleep', shop.SCROLL_SETTLE)
     first = [('arrive', 'top'), ('wheel', x, y, 3), s, ('wheel', x, y, -6), s,
@@ -420,7 +420,7 @@ def bought_in_round_skips_recheck():
 
 def scan_once_swipes():
     logs = temp_logs()
-    win = recording(FakeAdbWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', delay=0.005))
+    win = recording(FakeAdbWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', delay=0.005))
     shop.scan_once(win)
     shots = [os.path.exists(os.path.join(logs, f'scan_{half}.png')) for half in ('top', 'bottom')]
     got = moves(win.events)
@@ -428,13 +428,13 @@ def scan_once_swipes():
 
 
 def slow_capture_settle():
-    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
+    popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057/popup_refresh_960x540.png'))
     win = FakeAdbWindow(delay=0.2)
     bot = make_bot(win)
     bot.wait_stable()
     stable_grabs = win.captures
 
-    win2 = FakeAdbWindow('epic_seven_1.0.1053/popup_refresh_960x540.png', 'epic_seven_1.0.1053/popup_refresh_960x540.png', delay=0.2)
+    win2 = FakeAdbWindow('epic_seven_1.0.1057/popup_refresh_960x540.png', 'epic_seven_1.0.1057/popup_refresh_960x540.png', delay=0.2)
     bot2 = make_bot(win2)
     t0 = time.time()
     not_before = t0 + 0.3

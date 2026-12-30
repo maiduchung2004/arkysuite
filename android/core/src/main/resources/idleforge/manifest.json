@@ -208,7 +208,7 @@
    "h": 14,
    "c": 3,
    "bgr_md5": "413ee7b53fc2c5765c32062a4f57a876",
-   "source": "build_assets.to_base(idle-forge/calib/epic_seven_1.0.1053/main_fever_locked_2400x1080.png)[57:71, 1023:1059]",
+   "source": "build_assets.to_base(idle-forge/calib/epic_seven_1.0.1057/main_fever_locked_2400x1080.png)[57:71, 1023:1059]",
    "source_sha256": "7abe54c34eec454a5ac1a72e6d4cf2551016645a6e4d1e4d084d65cb3c57830e"
   },
   "storage_digits.img": {

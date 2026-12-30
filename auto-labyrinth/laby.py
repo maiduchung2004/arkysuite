@@ -47,7 +47,8 @@ from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa
 from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, WhiteIcon,  # noqa: E402
                       is_picture_frozen, prepare_emulator, recover_frozen_capture, wake_frozen_window)
 from run_log import RunLog                                                # noqa: E402
-from steam_window import CONNECTION_TAP, capture_blocked, connection_error, wake_window_no_focus  # noqa: E402
+from steam_window import (CONNECTION_TAP, capture_blocked, connection_error, is_elevated,  # noqa: E402
+                          process_elevated, wake_window_no_focus)
 import tap_random                                                         # noqa: E402
 from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY                  # noqa: E402
 
@@ -381,33 +382,51 @@ class GameWindow:
     def is_topmost(self):
         return bool(win32gui.GetWindowLong(self.hwnd, win32con.GWL_EXSTYLE) & win32con.WS_EX_TOPMOST)
 
+    def needs_admin(self):
+        """Game run as admin while the tool is not: Windows blocks clicks and resize (UIPI)."""
+        if not self.hwnd:
+            return False
+        try:
+            _, pid = win32process.GetWindowThreadProcessId(self.hwnd)
+        except pywintypes.error:
+            return False
+        return process_elevated(pid) is True and not is_elevated()
+
     def client_size(self):
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        if not self.hwnd:
+            return 0, 0
+        try:
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        except pywintypes.error:
+            return 0, 0
         return cw, ch
 
     def set_client_size(self, w, h, shrink=False):
         """Returns None on success, else the i18n key of the error text."""
-        if self.minimized() or win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_MAXIMIZE:
-            self.restore_no_focus()
-        if not win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
-            return 'size_fail_fullscreen'
-        left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        fw, fh = right - left - cw, bottom - top - ch
-        monitor = win32api.MonitorFromWindow(self.hwnd, win32con.MONITOR_DEFAULTTONEAREST)
-        ml, mt, mr, mb = win32api.GetMonitorInfo(monitor)['Work']
-        if shrink and (w + fw > mr - ml or h + fh > mb - mt):
-            fit = min(w, mr - ml - fw, (mb - mt - fh) * 16 // 9)
-            fit -= fit % 16
-            if fit >= MIN_SHARP_W:
-                w, h = fit, fit * 9 // 16
-        ww, wh = w + fw, h + fh
-        if ww > mr - ml or wh > mb - mt:
-            return 'size_fail_too_big'
-        x, y = min(max(left, ml), mr - ww), min(max(top, mt), mb - wh)
-        win32gui.SetWindowPos(self.hwnd, 0, x, y, ww, wh, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
-        return None if (cw, ch) == (w, h) else 'size_fail_other'
+        try:
+            if self.minimized() or win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_MAXIMIZE:
+                self.restore_no_focus()
+            if not win32gui.GetWindowLong(self.hwnd, win32con.GWL_STYLE) & win32con.WS_CAPTION:
+                return 'size_fail_fullscreen'
+            left, top, right, bottom = win32gui.GetWindowRect(self.hwnd)
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+            fw, fh = right - left - cw, bottom - top - ch
+            monitor = win32api.MonitorFromWindow(self.hwnd, win32con.MONITOR_DEFAULTTONEAREST)
+            ml, mt, mr, mb = win32api.GetMonitorInfo(monitor)['Work']
+            if shrink and (w + fw > mr - ml or h + fh > mb - mt):
+                fit = min(w, mr - ml - fw, (mb - mt - fh) * 16 // 9)
+                fit -= fit % 16
+                if fit >= MIN_SHARP_W:
+                    w, h = fit, fit * 9 // 16
+            ww, wh = w + fw, h + fh
+            if ww > mr - ml or wh > mb - mt:
+                return 'size_fail_too_big'
+            x, y = min(max(left, ml), mr - ww), min(max(top, mt), mb - wh)
+            win32gui.SetWindowPos(self.hwnd, 0, x, y, ww, wh, win32con.SWP_NOZORDER | win32con.SWP_NOACTIVATE)
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+            return None if (cw, ch) == (w, h) else 'size_fail_other'
+        except pywintypes.error as e:
+            return 'err_need_admin' if e.winerror == 5 else 'size_fail_other'
 
     def cursor_on_game(self):
         try:
@@ -428,7 +447,12 @@ class GameWindow:
             raise
 
     def _content_rect(self):
-        _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        if not self.hwnd:
+            return None
+        try:
+            _, _, cw, ch = win32gui.GetClientRect(self.hwnd)
+        except pywintypes.error:
+            return None
         if cw <= 0 or ch <= 0:
             return None
         ratio = BASE_W / BASE_H

@@ -231,7 +231,7 @@ def main():
         results.append((f'đóng tool, bot vẫn chạy sau {waited:g}s -> {"đóng" if want == "destroy" else "chờ tiếp"}',
                         calls == [want], str(calls)))
 
-    pop = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_refresh_960x540.png'))
+    pop = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057/popup_refresh_960x540.png'))
     cx, cy, w, h = shop.BUTTON_BOXES[shop.REFRESH_CANCEL]
     corners = [(cx + sx * w * shop.TAP_BOX / 2, cy + sy * h * shop.TAP_BOX / 2) for sx in (-1, 1) for sy in (-1, 1)]
     brown = [any(int(r) > int(b) + 10 for b, g, r in pop[int(y) - 2:int(y) + 3, int(x) - 2:int(x) + 3].reshape(-1, 3))

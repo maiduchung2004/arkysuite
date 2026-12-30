@@ -2,85 +2,50 @@
 round = Pre-Ban icon ({code}_s.png, 112x112). Source: community repo CeciliaBot/E7Assets-Temp."""
 import json
 import os
-import re
 import sys
-from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 
 import stove
+import sys as _sys
+
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
+if _SHARED not in _sys.path:
+    _sys.path.append(_SHARED)
+import hero_art  # noqa: E402
 
 DATA = stove.DATA
 ART = os.path.join(DATA, 'assets', 'art')
 HEROES = os.path.join(DATA, 'assets', 'heroes.json')
 ITEMS = os.path.join(DATA, 'assets', 'items.json')
-TREE_URL = 'https://api.github.com/repos/CeciliaBot/E7Assets-Temp/git/trees/main?recursive=1'
-RAW_URL = 'https://raw.githubusercontent.com/CeciliaBot/E7Assets-Temp/main/assets/face/'
-OFFICIAL = 'https://static-pubcomm.onstove.com/'
-HERO_URL = OFFICIAL + 'gameRecord/epic7/epic7_hero.json'
+TREE_URL = hero_art.TREE_URL
+RAW_URL = hero_art.RAW_URL
+OFFICIAL = hero_art.OFFICIAL
+HERO_URL = hero_art.HERO_URL
 ITEM_URL = {'artifacts': OFFICIAL + 'gameRecord/epic7/epic7_artifact.json', 'sets': OFFICIAL + 'gameRecord/epic7/epic7_equip.json'}
 ITEM_ART = {'artifacts': OFFICIAL + 'event/live/epic7/guide/wearingStatus/images/artifact/{}_ico.png',
             'sets': OFFICIAL + 'event/live/epic7/guide/wearingStatus/images/sets/{}.png'}
-MAX_BYTES = 32 << 20
-CODE_RE = re.compile(r'[a-z0-9_]{1,40}')
-FILE_RE = re.compile(r'^assets/face/(c\d{4}(?:_s\d\d)?)_([ls])\.png$')
+MAX_BYTES = hero_art.MAX_BYTES
+CODE_RE = hero_art.CODE_RE
+FILE_RE = hero_art.FILE_RE
 
 
 def fetch(url, timeout=60, max_bytes=None):
-    import urllib.request
-    limit = MAX_BYTES if max_bytes is None else max_bytes
-    req = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
-    chunks, total = [], 0
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        while total <= limit:
-            chunk = r.read(min(1 << 20, limit + 1 - total))
-            if not chunk:
-                break
-            chunks.append(chunk)
-            total += len(chunk)
-    if total > limit:
-        raise ValueError('too large: ' + url)
-    return b''.join(chunks)
+    return hero_art.fetch(url, timeout=timeout, max_bytes=MAX_BYTES if max_bytes is None else max_bytes)
 
 
 def save_picture(url, path, timeout=60):
     """Writes to disk only when the content really is an image."""
-    data = fetch(url, timeout)
-    if not data or cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_UNCHANGED) is None:
-        raise ValueError('not an image: ' + url)
-    with open(path + '.part', 'wb') as f:
-        f.write(data)
-    os.replace(path + '.part', path)
+    return hero_art.save_picture(url, path, timeout, fetch_fn=fetch)
 
 
-def get_all(jobs, get, progress):
-    out = []
-    with ThreadPoolExecutor(6) as pool:
-        for got in pool.map(get, jobs):
-            out.append(got)
-            progress(len(out) / len(jobs))
-    return out
-
-
-def _hero_entry(h):
-    entry = {'name': h['name'], 'element': h['attribute_cd'], 'role': h['job_cd']}
-    grade = h.get('grade')
-    if type(grade) is not bool and str(grade) in ('3', '4', '5'):
-        entry['stars'] = int(grade)
-    return entry
+get_all = hero_art.get_all
+_hero_entry = hero_art.hero_entry
 
 
 def update_heroes(log=print):
-    heroes = {h['code']: _hero_entry(h) for h in json.loads(fetch(HERO_URL))['en']}
-    if not heroes:
-        raise ValueError('empty hero list')
-    os.makedirs(os.path.dirname(HEROES), exist_ok=True)
-    with open(HEROES + '.part', 'w', encoding='utf-8') as f:
-        json.dump(heroes, f, ensure_ascii=False, indent=1, sort_keys=True)
-    os.replace(HEROES + '.part', HEROES)
-    log(f'{len(heroes)} heroes')
-    return len(heroes)
+    return hero_art.update_heroes(heroes_file=HEROES, log=log, fetch_fn=fetch)
 
 
 def update(log=print, progress=lambda part: None):
@@ -139,20 +104,7 @@ def item_names():
 
 def hero_info():
     """{code: {name, element, role, stars?}}"""
-    with open(HEROES, encoding='utf-8') as f:
-        heroes = json.load(f)
-    if any('stars' not in h for h in heroes.values()):
-        shipped = os.path.join(stove.HERE, 'assets', 'heroes.json')
-        if os.path.normcase(os.path.abspath(shipped)) != os.path.normcase(os.path.abspath(HEROES)):
-            try:
-                with open(shipped, encoding='utf-8') as f:
-                    fallback = json.load(f)
-            except (OSError, ValueError):
-                fallback = {}
-            for code, h in heroes.items():
-                if 'stars' not in h and (stars := fallback.get(code, {}).get('stars')) is not None:
-                    h['stars'] = stars
-    return heroes
+    return hero_art.hero_info(heroes_file=HEROES, shipped_file=os.path.join(stove.HERE, 'assets', 'heroes.json'))
 
 
 def hero_names():

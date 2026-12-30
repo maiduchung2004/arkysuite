@@ -30,7 +30,7 @@ from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost
 from i18n import t
 from arb import (ASSETS, BASE_H, BASE_W, DATA, LOGS, MIN_CONTENT_W, EmuWindow, GameWindow, Recorder,
                   RepeatBot, Settings, delete_history, read_history, restore_history)
-from steam_window import auto_size, needs_resize
+from steam_window import auto_size, check_admin as check_steam_admin, needs_resize
 from numfmt import NO_DATA, compact_number, grouped
 from run_log import LogView
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FIELD_GAP, FONT_BODY, FONT_VALUE, INFO_GAP,
@@ -652,7 +652,7 @@ class App:
             self.write(t('size_auto', cw=cw, ch=ch, w=nw, h=nh))
             return True
         reason = t(error, w=w, h=h, cw=nw, ch=nh)
-        if self.window.content_width() >= MIN_CONTENT_W:
+        if error != 'err_need_admin' and self.window.content_width() >= MIN_CONTENT_W:
             self.write(t('size_auto_fail', reason=reason), 'warn')
             return True
         messagebox.showerror(t('title_error'), reason, parent=self.root)
@@ -1037,6 +1037,16 @@ class App:
         self.cfg.save()
         return True
 
+    def check_admin(self):
+        return check_steam_admin(
+            self.root, self.window, self.cfg.language, hub=self.hub,
+            on_decline=lambda msg: self.write(msg, 'warn'),
+            on_close=self.close,
+            ask=messagebox.askyesno, error=messagebox.showerror,
+            title_error=t('title_error'),
+            frozen_args='--run auto-repeat-battle/app.py' if os.environ.get('ARKYSUITE_DATA') else None,
+        )
+
     def ready_window(self):
         if self.hub and self.hub.blocked:
             messagebox.showerror(t('title_error'), t('err_other_tool', name=self.hub.blocked), parent=self.root)
@@ -1046,6 +1056,8 @@ class App:
             return False
         if self.emulator_mode():
             return self.emu.ready_emulator()
+        if not self.check_admin():
+            return False
         return self.ensure_game_size()
 
     def start(self):

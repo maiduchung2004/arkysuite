@@ -47,7 +47,7 @@ def main():
     results = []
     v = shop.Vision()
     fading = load_frame(os.path.join(LIVE, 'popup_mystic_fading_in.png'))
-    opened = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'popup_buy_mystic_960x540.png'))
+    opened = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057', 'popup_buy_mystic_960x540.png'))
     results.append(('ảnh thật: popup đang hiện dần khớp Mystic < 0.80, popup đã hiện hẳn >= 0.80',
                     v.popup_item_score(fading, 'mystic') < shop.POPUP_ITEM_THRESHOLD
                     <= v.popup_item_score(opened, 'mystic'),
@@ -57,7 +57,7 @@ def main():
     results.append(('popup chụp lúc đang hiện dần -> xem lại khung mới, đúng Mystic -> mua tiếp (không báo "sai món")',
                     outcome == 'mua tiếp' and not saved and secs < 0.5, f'{outcome} {secs:.2f}s {traces}'))
 
-    wrong = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053/popup_buy_friendship_960x540.png'))
+    wrong = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057/popup_buy_friendship_960x540.png'))
     outcome, saved, traces, secs = run(v, wrong, wrong)
     results.append(('popup đúng là món khác -> sau tối đa 1s vẫn không khớp -> huỷ, báo "sai món" như cũ',
                     outcome.startswith('báo lỗi') and saved == ['buy_wrong_item']

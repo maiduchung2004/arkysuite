@@ -31,7 +31,7 @@ class NativeBsFramesTest {
         return dir!!
     }
 
-    private fun calib(tool: String): File = calibDir("$tool/calib/epic_seven_1.0.1053")
+    private fun calib(tool: String): File = calibDir("$tool/calib/epic_seven_1.0.1057")
 
     private fun frames(dir: File): Map<String, Map<String, File>> {
         val re = Regex("(.+)_(\\d+x\\d+)\\.png")
@@ -304,7 +304,7 @@ class NativeBsFramesTest {
 
     @Test
     fun secretShop_dateChangedPopup_isNoKnownScreen() {
-        val dir = calibDir("calib/game_common/epic_seven_1.0.1053")
+        val dir = calibDir("calib/game_common/epic_seven_1.0.1057")
         val sizes = frames(dir)["popup_date_changed"].orEmpty()
         Assume.assumeTrue("no popup_date_changed frame", sizes.isNotEmpty())
         val fails = ArrayList<String>()
@@ -518,7 +518,7 @@ class NativeBsFramesTest {
 
     @Test
     fun idleForge_dateChangedPopup_noRequestNoTap() {
-        val common = calibDir("calib/game_common/epic_seven_1.0.1053")
+        val common = calibDir("calib/game_common/epic_seven_1.0.1057")
         val sizes = frames(common)["popup_date_changed"].orEmpty()
         Assume.assumeTrue("no popup_date_changed frame", sizes.isNotEmpty())
         val mains = frames(calib("idle-forge"))["main_fever_locked"].orEmpty()

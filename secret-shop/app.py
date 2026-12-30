@@ -31,11 +31,11 @@ from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa: F401
 from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken, MissedKeyWatch,  # noqa: F401
                     handle_capture_key, hotkey_from_event, hotkey_ok, hotkey_text, parse as parse_hotkey)
-from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, topmost_before
+from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, relaunch_as_admin as _relaunch_as_admin, remember_topmost, topmost_before
 from i18n import t
 from numfmt import NO_DATA, UNITS, compact_number, grouped, parse_number as parse_int
 from run_log import LogView
-from steam_window import auto_size, needs_resize
+from steam_window import auto_size, check_admin as check_steam_admin, is_elevated, needs_resize
 from ui_style import (ADV_FIELD_W, BAR_GAP, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FIELD_GAP, FONT_BODY, FONT_VALUE,
                       INFO_GAP, INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection, EstimateLabel, IconBar, Placeholder, Skin, Tip, apply_base_styles, apply_settings_control_height, attention, color_dropdown,
@@ -126,14 +126,7 @@ def duration(seconds):
 
 
 def relaunch_as_admin():
-    if getattr(sys, 'frozen', False):
-        exe, params = sys.executable, '--run secret-shop/app.py' if os.environ.get('ARKYSUITE_DATA') else None
-    else:
-        exe, params = sys.executable, f'"{os.path.abspath(sys.argv[0])}"'
-    try:
-        return ctypes.windll.shell32.ShellExecuteW(None, 'runas', exe, params, None, 1) > 32
-    except Exception:
-        return False
+    return _relaunch_as_admin(frozen_args='--run secret-shop/app.py' if os.environ.get('ARKYSUITE_DATA') else None)
 
 
 class App:
@@ -782,7 +775,7 @@ class App:
             return True
         reason = t(error, w=w, h=h, cw=self.window_size[0], ch=self.window_size[1])
         width = self.window.content_width()
-        if width >= shop.MIN_CONTENT_W:
+        if error != 'err_need_admin' and width >= shop.MIN_CONTENT_W:
             self.log(t('warn_prefix', msg=t('size_auto_fail', reason=reason)), 'warn')
             return True
         messagebox.showerror(t('title_error'), reason)
@@ -1014,16 +1007,15 @@ class App:
 
     def check_admin(self):
         """Returns True if it can continue without running as admin."""
-        if not (self.window_found and self.window.alive() and self.window.needs_admin()):
+        if not self.window_found:
             return True
-        if messagebox.askyesno(t('title_admin'), t('msg_admin')):
-            if relaunch_as_admin():
-                self.on_close()
-            else:
-                messagebox.showerror(t('title_error'), t('admin_relaunch_fail'))
-        else:
-            self.log(t('warn_prefix', msg=t('warn_admin')), 'warn')
-        return False
+        return check_steam_admin(
+            self.root, self.window, i18n.get_language(), hub=self.hub,
+            on_decline=lambda msg: self.log(t('warn_prefix', msg=msg), 'warn'),
+            on_close=self.on_close,
+            ask=messagebox.askyesno, error=messagebox.showerror,
+            relaunch=relaunch_as_admin, title_error=t('title_error'),
+        )
 
     def scan(self):
         if self.bot or self.scanning:
@@ -1746,7 +1738,7 @@ def selftest():
                      f'{len(vision.numbers.glyphs.templates)} glyph templates)')
     except Exception as e:
         lines.append(f'assets: ERROR {e!r}')
-    lines.append(f'tool elevated: {shop.self_elevated()}')
+    lines.append(f'tool elevated: {is_elevated()}')
     try:
         emus = detect_emulators()
         lines.append('emulators: ' + (', '.join(f"{e['name']} (adb {'OK' if e['adb'] else 'missing'})" for e in emus)

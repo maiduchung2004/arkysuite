@@ -18,7 +18,8 @@ from tkinter import messagebox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, 'shared'))
-from hub_link import MENU_W, TOOL_SIZE, VERSION, keep_awake, single_instance, use_logo      # noqa: E402
+from hub_link import (ADMIN_TEXTS, MENU_W, TOOL_SIZE, VERSION, keep_awake, relaunch_as_admin,  # noqa: E402
+                      release_instances, single_instance, use_logo)
 from lang import Lang, detect as detect_language    # noqa: E402
 from checklist import Checklist, SERVERS           # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
@@ -1094,6 +1095,8 @@ class Hub:
             self.run_ended(page, before)
         if message.get('used'):
             self.tool_was_used()
+        if message.get('relaunch_admin'):
+            self.relaunch_as_admin()
         if message.get('theme_toggle') and page is self.page:
             self._switch_theme('light' if self.cfg['theme'] == 'dark' else 'dark', source_page=page)
         elif 'theme' in message and page is self.page and message['theme'] != self.cfg['theme']:
@@ -1252,6 +1255,22 @@ class Hub:
                 win.wait_window()
             except tk.TclError:
                 pass
+
+    def relaunch_as_admin(self, launcher=None):
+        """Reopen the whole Hub elevated (e.g. when a Steam game runs as administrator)."""
+        if self.closing or any(p.state.get('busy') for p in self.pages):
+            return False
+        self.save()
+        release_instances()
+        ok = (launcher or (lambda: relaunch_as_admin(script=__file__, frozen_args=None)))()
+        if ok:
+            self.close(force=True)
+            return True
+        single_instance('Local\\E7Tools', TITLE, front=False)
+        lang = self.cfg.get('language')
+        msg = ADMIN_TEXTS['admin_relaunch_fail']
+        messagebox.showerror(TITLE, msg.get(lang, msg['en']), parent=self.root)
+        return False
 
     def close(self, force=False):
         if not force and not self.closing and self.cfg.get('close_to_tray'):

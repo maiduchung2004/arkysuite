@@ -81,9 +81,9 @@ def main():
     if item_errors:
         ok = False
 
-    drift_files = sorted(glob.glob(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_bottom_drift_*_1920x1080.png')))
+    drift_files = sorted(glob.glob(os.path.join(CALIB, 'epic_seven_1.0.1057', 'shop_bottom_drift_*_1920x1080.png')))
     bottoms = [bot._small(load_frame(f)) for f in drift_files]
-    top = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_1920x1080.png'))
+    top = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057', 'shop_top_fp_1920x1080.png'))
     drift = max(np.abs(a - b).mean() for a, b in itertools.combinations(bottoms, 2))
     moved = load_frame(drift_files[0])
     shifted = moved.copy()

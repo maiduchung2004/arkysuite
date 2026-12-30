@@ -61,7 +61,7 @@ class ShopMoneyTest {
     }
 
     private companion object {
-        const val GAME = "epic_seven_1.0.1053"
+        const val GAME = "epic_seven_1.0.1057"
         const val SIZES = 15
         const val SHOPS = 12
         const val POPUP_SHADE = 0.149

@@ -22,9 +22,9 @@ object LabyrinthCalib {
         listOf(File("../.."), File(".."), File(".")).first { File(it, "auto-labyrinth/assets").isDirectory }
     }
 
-    val native: File get() = File(repo, "auto-labyrinth/calib/epic_seven_1.0.1053")
-    val common: File get() = File(repo, "calib/game_common/epic_seven_1.0.1053")
-    val battle: File get() = File(repo, "auto-repeat-battle/calib/epic_seven_1.0.1053")
+    val native: File get() = File(repo, "auto-labyrinth/calib/epic_seven_1.0.1057")
+    val common: File get() = File(repo, "calib/game_common/epic_seven_1.0.1057")
+    val battle: File get() = File(repo, "auto-repeat-battle/calib/epic_seven_1.0.1057")
     val morale: File get() = File(repo, "auto-labyrinth/calib/video_20261129/morale")
     val assets: File get() = File(repo, "auto-labyrinth/assets")
 

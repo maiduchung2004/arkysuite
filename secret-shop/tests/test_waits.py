@@ -8,7 +8,7 @@ from _common import CALIB, shop, load_frame, report, temp_logs
 from build_assets import GAME_COMMON_CALIB
 import i18n
 
-LIVE = os.path.join(CALIB, 'epic_seven_1.0.1053')
+LIVE = os.path.join(CALIB, 'epic_seven_1.0.1057')
 ROW = 340
 POINTS = {shop.REFRESH_BTN: 'Refresh', shop.REFRESH_CONFIRM: 'Confirm refresh', shop.REFRESH_CANCEL: 'Cancel refresh',
           shop.BUY_CONFIRM: 'Confirm buy', shop.BUY_CANCEL: 'Cancel buy', shop.CONNECTION_TAP: 'message',

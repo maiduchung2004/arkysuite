@@ -9,7 +9,7 @@ import os
 from arb import ASSETS, ROOT, imwrite, load_frame
 
 CALIB = os.path.join(ROOT, 'calib')
-NATIVE = 'epic_seven_1.0.1053'
+NATIVE = 'epic_seven_1.0.1057'
 ALL_NATIVE_SIZES = (
     '960x540', '1280x720', '1440x810', '1600x900', '1920x1080',
     '1440x1080', '1512x1080', '1620x1080', '1726x1080', '1728x1080', '1800x1080',

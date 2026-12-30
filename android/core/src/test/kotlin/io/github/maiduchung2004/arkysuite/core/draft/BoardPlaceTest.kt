@@ -10,7 +10,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 class BoardPlaceTest {
-    private val folder = File("../../draft-helper/calib/epic_seven_1.0.1053")
+    private val folder = File("../../draft-helper/calib/epic_seven_1.0.1057")
 
     private fun picture(name: String): Img = VisionFixtures.decode(File(folder, "${name}_2400x1080.png"))
 

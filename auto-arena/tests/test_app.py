@@ -344,7 +344,7 @@ class ArenaAppTest(unittest.TestCase):
                 return 'opponents_list=0.40/b1.00'
 
         def fake_run_arena(_vision, _src, _opts, _stop, _log, _act, *, on_update=None, diag_buf=None,
-                           on_buy_flags=None):
+                           on_buy_flags=None, **_kw):
             diag_buf.remember(frame, now=1.0)
             diag_buf.remember(frame, now=2.0)
             return SimpleNamespace(
@@ -385,7 +385,7 @@ class ArenaAppTest(unittest.TestCase):
         source = SimpleNamespace(alive=lambda: True, client_size=lambda: (1280, 720), close=lambda: None, hwnd=0)
 
         def fake_run_arena(_vision, _src, _opts, _stop, _log, _act, *, on_update=None, diag_buf=None,
-                           on_buy_flags=None):
+                           on_buy_flags=None, **_kw):
             for i in range(6):
                 diag_buf.remember(frame, now=float(i))
             return SimpleNamespace(
@@ -412,5 +412,110 @@ class ArenaAppTest(unittest.TestCase):
         self.assertIn('RuntimeError: boom', err_log.read_text(encoding='utf-8'))
         show_err.assert_called_once()
         self.assertIn('logs\\app_error.log', show_err.call_args.args[1])
+
+    def test_opponent_filter_panel_visibility_and_persistence(self):
+        # NPC mode hides Opponent filter and disables Gold Refresh.
+        self.app.mode.set('npc')
+        self.app.on_mode_change()
+        self.assertEqual(self.app.filter_card.winfo_manager(), '')
+        self.assertEqual(str(self.app.buy_refresh_gold_check.cget('state')), 'disabled')
+
+        # Switch to Players mode: Opponent filter shows in bottom half of right_body.
+        self.app.mode.set('battle')
+        self.app.on_mode_change()
+        self.assertEqual(self.app.filter_card.winfo_manager(), 'grid')
+        self.assertEqual(str(self.app.buy_refresh_gold_check.cget('state')), 'normal')
+        self.assertFalse(self.app.buy_refresh_gold.get())
+        self.assertFalse(self.app.keep_streak.get())
+        self.assertEqual(self.app.refresh_gold_cost.cget('text'), '5,000')
+
+        # Add heroes, test no-duplicates, slider clamping, replace, clear.
+        self.app.set_filter_hero(0, 'c1001')
+        self.assertEqual(self.app.filter_heroes, ['c1001'])
+        self.assertEqual(str(self.app.filter_min_scale.cget('state')), 'disabled')
+        self.app.set_filter_hero(1, 'c1001')  # duplicate ignored
+        self.assertEqual(self.app.filter_heroes, ['c1001'])
+        self.app.set_filter_hero(1, 'c1062')
+        self.app.set_filter_hero(2, 'c2007')
+        self.assertEqual(str(self.app.filter_min_scale.cget('state')), 'normal')
+        self.app.on_filter_min_slide(3)
+        self.assertEqual(self.app.filter_min.get(), 3)
+        self.app.set_filter_hero(0, None)  # remove one -> slider clamps to 2
+        self.assertEqual(self.app.filter_heroes, ['c1062', 'c2007'])
+        self.assertEqual(self.app.filter_min.get(), 2)
+        self.app.set_filter_hero(0, 'c1005')  # replace
+        self.assertEqual(self.app.filter_heroes, ['c1005', 'c2007'])
+        self.app.buy_refresh_gold.set(True)
+        self.app.keep_streak.set(True)
+        self.app.filter_mode.set('avoid')
+        self.app.update_controls()
+        saved = self.app.settings_dict()
+        self.assertEqual(saved['filter_heroes'], ['c1005', 'c2007'])
+        self.assertEqual(saved['filter_mode'], 'avoid')
+        self.assertEqual(saved['filter_min'], 2)
+        self.assertTrue(saved['buy_refresh_gold'])
+        self.assertTrue(saved['keep_streak'])
+
+        # Switching back to NPC keeps saved settings intact.
+        self.app.mode.set('npc')
+        self.app.on_mode_change()
+        self.assertEqual(self.app.filter_card.winfo_manager(), '')
+        self.assertEqual(self.app.settings_dict()['filter_heroes'], ['c1005', 'c2007'])
+        self.assertTrue(self.app.settings_dict()['buy_refresh_gold'])
+
+        # Players mode Start refuses to run when a selected hero icon is missing.
+        self.app.mode.set('battle')
+        self.app.on_mode_change()
+        with patch('app.validate_icons', return_value=('c1005',)):
+            self.app.begin()
+        self.assertIsNone(self.app.worker)
+        self.assertIn('Missing icon', self.app.status_message)
+
+        # Retranslate and theme switch in Players mode.
+        self.app.set_language('vi')
+        self.assertEqual(self.app.filter_min_label.cget('text'), 'Khớp ít nhất: 2')
+        self.assertEqual(self.app.clear_filter_btn.cget('text'), 'Xoá hết')
+        self.assertEqual(str(self.app.clear_filter_btn.cget('state')), 'normal')
+        self.app.set_theme('dark')
+        self.app.root.update_idletasks()
+        self.assertLessEqual(self.app.root.winfo_reqheight(), TOOL_SIZE[1] - 4)
+
+        # Clear all empties heroes, resets slider to 1, and disables the button.
+        self.app.clear_filter_heroes()
+        self.assertEqual(self.app.filter_heroes, [])
+        self.assertEqual(self.app.filter_min.get(), 1)
+        self.assertEqual(str(self.app.clear_filter_btn.cget('state')), 'disabled')
+
+    def test_begin_stops_when_steam_needs_admin_and_user_declines(self):
+        self.app.emu.source_var.set('steam')
+        self.app.steam_window.alive = lambda: True
+        self.app.steam_window.needs_admin = lambda: True
+        with patch('app.messagebox.askyesno', return_value=False) as ask:
+            self.app.begin()
+        ask.assert_called_once()
+        self.assertIsNone(self.app.worker)
+        self.assertIn('administrator', self.app.status_message.lower())
+
+    def test_hero_picker_filter_btn_square_and_card_muted_bg(self):
+        import tkinter.ttk as ttk
+        from hero_grid import HeroPickerDialog
+        style = ttk.Style(self.app.root)
+        for theme in ('light', 'dark'):
+            self.app.set_theme(theme)
+            self.assertEqual(style.lookup('CardMuted.TLabel', 'background'), self.app.palette()['card'])
+        heroes = [('c1001', 'Ras'), ('c1002', 'Mercedes')]
+        info = {'c1001': {'element': 'fire', 'role': 'knight', 'stars': 3},
+                'c1002': {'element': 'fire', 'role': 'mage', 'stars': 4}}
+        dlg = HeroPickerDialog(self.app.root, self.app.hero_pictures, self.app.skin.px, self.app.palette(),
+                               'Pick hero', heroes, info, lambda _c: None, dark=True)
+        try:
+            g = dlg.grid_
+            dlg.update_idletasks()
+            self.assertEqual(int(g.filter_btn.cget('width')), int(g.filter_btn.cget('height')))
+            self.assertEqual(g.entry.winfo_reqheight(), int(g.filter_btn.cget('height')))
+            g.toggle('element', 'fire')
+            self.assertEqual(g.found.cget('text'), '2 found')
+        finally:
+            dlg.destroy()
 
 

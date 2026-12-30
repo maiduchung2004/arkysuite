@@ -26,7 +26,7 @@ def window(raw, rect):
 
 def rect_for(cw, ch):
     g = steam_window.GameWindow.__new__(steam_window.GameWindow)
-    g.hwnd = 0
+    g.hwnd = 1
     real = steam_window.win32gui.GetClientRect
     steam_window.win32gui.GetClientRect = lambda hwnd: (0, 0, cw, ch)
     try:

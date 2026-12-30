@@ -24,7 +24,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
-    version = 'epic_seven_1.0.1053'
+    version = 'epic_seven_1.0.1057'
     build(ROOT / 'calib' / version, ROOT.parent / 'calib' / 'game_common' / version, args.output)
 
 

@@ -133,7 +133,7 @@ def main():
         results.append(('dấu "+" cạnh số Skystone, cửa sổ 1024px mô phỏng từ ảnh gốc 1920x1080: đọc đúng 19,342',
                         all(g == (19342, 19342) for g in got), str(got)))
     else:
-        print('  (bỏ qua: không có ảnh gốc calib/epic_seven_1.0.1053)')
+        print('  (bỏ qua: không có ảnh gốc calib/epic_seven_1.0.1057)')
     for name, want in (('gold_137542415_sky_20714.png', (137542415, 20714)),
                        ('gold_135974415_sky_20561.png', (135974415, 20561)),
                        ('gold_133068415_sky_20093.png', (133068415, 20093))):

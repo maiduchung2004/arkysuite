@@ -35,7 +35,7 @@ REPO = os.path.dirname(ANDROID)
 SS = os.path.join(REPO, 'secret-shop')
 ARB = os.path.join(REPO, 'auto-repeat-battle')
 SHARED = os.path.join(REPO, 'shared')
-GAME_COMMON = os.path.join(REPO, 'calib', 'game_common', 'epic_seven_1.0.1053')
+GAME_COMMON = os.path.join(REPO, 'calib', 'game_common', 'epic_seven_1.0.1057')
 ARB_COMMON = ('battle_auto_on_', 'battle_auto_off_', 'battle_auto_locked_', 'story_dialog_skip_', 'skip_popup_story_')
 for p in (SS, SHARED):
     if p not in sys.path:
@@ -64,25 +64,25 @@ EXTRA_TRUTH = {
     'regressions/shop_top_gold_comma_1792x828.png': (55284424, 5630),
 }
 ITEMS_SEEN = {
-    'epic_seven_1.0.1053/shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
-    'epic_seven_1.0.1053/shop_top_covenant_sold_960x540.png': {'covenant': False},
-    'epic_seven_1.0.1053/shop_top_fp_covenant_sold_960x540.png': {'covenant': False, 'friendship': False},
-    'epic_seven_1.0.1053/shop_top_mystic_960x540.png': {'mystic': True},
-    'epic_seven_1.0.1053/shop_top_mystic_sold_960x540.png': {'mystic': False},
-    'epic_seven_1.0.1053/shop_top_fp_960x540.png': {'friendship': True},
-    'epic_seven_1.0.1053/shop_top_stone5_960x540.png': {'friendship': True},
+    'epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png': {'covenant': True, 'friendship': True},
+    'epic_seven_1.0.1057/shop_top_covenant_sold_960x540.png': {'covenant': False},
+    'epic_seven_1.0.1057/shop_top_fp_covenant_sold_960x540.png': {'covenant': False, 'friendship': False},
+    'epic_seven_1.0.1057/shop_top_mystic_960x540.png': {'mystic': True},
+    'epic_seven_1.0.1057/shop_top_mystic_sold_960x540.png': {'mystic': False},
+    'epic_seven_1.0.1057/shop_top_fp_960x540.png': {'friendship': True},
+    'epic_seven_1.0.1057/shop_top_stone5_960x540.png': {'friendship': True},
 }
 POPUP_ITEM = {
-    'epic_seven_1.0.1053/popup_buy_friendship_960x540.png': 'friendship',
-    'epic_seven_1.0.1053/popup_buy_covenant_960x540.png': 'covenant',
-    'epic_seven_1.0.1053/popup_buy_mystic_960x540.png': 'mystic',
+    'epic_seven_1.0.1057/popup_buy_friendship_960x540.png': 'friendship',
+    'epic_seven_1.0.1057/popup_buy_covenant_960x540.png': 'covenant',
+    'epic_seven_1.0.1057/popup_buy_mystic_960x540.png': 'mystic',
 }
 CONNECTION_TRUTH = {
     'steam_scaled_960x540/connection_error_countdown2_960x540.png': True,
     'steam_scaled_960x540/connection_error_countdown3_960x540.png': True,
     'steam_scaled_960x540/connection_error_retry_960x540.png': True,
     'steam_scaled_960x540/connection_loading_960x540.png': False,
-    'epic_seven_1.0.1053/popup_refresh_960x540.png': False,
+    'epic_seven_1.0.1057/popup_refresh_960x540.png': False,
 }
 SKIP_DIRS = ('ui_icons',)
 MADE_UP_KEPT = 20
@@ -231,7 +231,7 @@ def truth_for(source, rel):
         return None
     t = {}
     res = CALIB_TRUTH.get(rel) or EXTRA_TRUTH.get(rel)
-    if rel.startswith('epic_seven_1.0.1053/shop_bottom_drift_'):
+    if rel.startswith('epic_seven_1.0.1057/shop_bottom_drift_'):
         res = LIVE_TRUTH
     if res:
         t['gold'], t['skystone'] = res
@@ -311,7 +311,7 @@ def cmd_fixtures(out_dir):
         entry['vision'] = vision_entry(v, base, with_vectors=(source == 'ss'))
         entries.append(entry)
 
-    live = sorted((e for e in entries if e['source'] == 'ss' and e['name'].startswith('epic_seven_1.0.1053/shop_bottom_drift_')),
+    live = sorted((e for e in entries if e['source'] == 'ss' and e['name'].startswith('epic_seven_1.0.1057/shop_bottom_drift_')),
                   key=lambda e: e['name'])
     motion = []
     smalls = {e['name']: shop.ShopBot._small(None, imread(os.path.join(out_dir, e['base']))) for e in live}
@@ -322,7 +322,7 @@ def cmd_fixtures(out_dir):
                        'mean_abs_diff': r6(np.abs(smalls[a] - smalls[b]).mean())})
 
     geometry = []
-    shop_img = imread(os.path.join(SS, 'calib', 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
+    shop_img = imread(os.path.join(SS, 'calib', 'epic_seven_1.0.1057', 'shop_top_fp_covenant_960x540.png'))
     for name, (frame, want) in phone_frames(shop_img).items():
         stem = f'geometry/{name}.png'
         imwrite(os.path.join(out_dir, stem), frame)

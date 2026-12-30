@@ -476,17 +476,117 @@ class BattleModeTest(unittest.TestCase):
         self.assertEqual(run.refreshes, 1)
         self.assertEqual(run.lost_slots, set())
 
-    def test_paid_refresh_stops_without_tapping(self):
+    def test_paid_refresh_and_cooldown_rules(self):
+        # Cooldown alone waits instead of stopping with NO_OPPONENT (§5.1).
         run = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0,)), self.now)
-        self.assertIsNone(self.step(run, 'opponents', 'slot_0', lost_slots=frozenset({0})))
+        self.assertIsNone(self.step(run, 'opponents', 'slot_0', 'refresh_paid',
+                                    lost_slots=frozenset({0}), cooldown_minutes=5))
+        self.assertIsNone(run.stop_reason)
+        self.assertIsNotNone(run.waiting_cooldown_until)
+
+        # Exhausted daily refreshes (0/30) stop cleanly with NO_OPPONENT.
+        run = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0,)), self.now)
+        self.assertIsNone(self.step(run, 'opponents', 'slot_0',
+                                    lost_slots=frozenset({0}), refresh_exhausted=True))
         self.assertEqual(run.stop_reason, 'NO_OPPONENT')
 
+        # Unrequested paid popup stops with UNEXPECTED_POPUP.
         run = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0,)), self.now)
         self.assertEqual(self.step(run, 'opponents', 'slot_0', 'refresh_free', lost_slots=frozenset({0})),
                          Action('refresh_free', POINT))
         self.assertIsNone(self.step(run, 'popup_refresh_paid'))
-        self.assertEqual(run.stop_reason, 'NO_OPPONENT')
+        self.assertEqual(run.stop_reason, 'UNEXPECTED_POPUP')
         self.assertEqual(run.refreshes, 0)
+
+    def test_gold_refresh_one_shot_and_limits(self):
+        # Happy path: Gold Refresh enabled, sufficient Gold, verified cost -> Confirm once -> counted when board returns.
+        run = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0,),
+                               buy_refresh_gold=True, max_refresh_gold=1), self.now)
+        self.assertEqual(
+            self.step(run, 'opponents', 'slot_0', 'refresh_paid',
+                      lost_slots=frozenset({0}), gold=20000, cooldown_minutes=5),
+            Action('refresh_paid', POINT),
+        )
+        self.assertEqual(
+            self.step(run, 'popup_refresh_paid', 'confirm_refresh_paid', 'cancel_refresh',
+                      refresh_cost=5000, remaining_refreshes=10, gold=None),
+            Action('confirm_refresh_paid', POINT),
+        )
+        # While popup stays open past 9s, confirm_refresh_paid is NEVER retried (one-shot!).
+        self.now += 5
+        self.assertIsNone(self.step(run, 'popup_refresh_paid', 'confirm_refresh_paid', 'cancel_refresh',
+                                    refresh_cost=5000, remaining_refreshes=10))
+        self.assertEqual(self.step(run, 'opponents', 'slot_0', gold=15000), Action('slot_0', POINT))
+        self.assertEqual((run.gold_refreshes, run.gold_spent, run.free_refreshes, run.refreshes), (1, 5000, 0, 1))
+
+        # Limit reached -> wait for cooldown instead of tapping refresh_paid again.
+        run.pending = None
+        run.lost_slots.add(0)
+        self.assertIsNone(self.step(run, 'opponents', 'slot_0', 'refresh_paid',
+                                    lost_slots=frozenset({0}), gold=15000, cooldown_minutes=4))
+        self.assertIsNone(run.stop_reason)
+        self.assertIsNotNone(run.waiting_cooldown_until)
+
+        # Insufficient Gold or unknown currency -> Cancel and wait for cooldown.
+        for obs_kw in ({'refresh_cost': 5000, 'remaining_refreshes': 10, 'gold': 1000},
+                       {'refresh_cost': None, 'remaining_refreshes': 10, 'gold': 50000}):
+            r2 = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0,),
+                                  buy_refresh_gold=True, max_refresh_gold=1), self.now)
+            self.assertEqual(self.step(r2, 'opponents', 'slot_0', 'refresh_paid',
+                                       lost_slots=frozenset({0}), gold=obs_kw['gold'], cooldown_minutes=4),
+                             Action('refresh_paid', POINT))
+            self.assertEqual(self.step(r2, 'popup_refresh_paid', 'confirm_refresh_paid', 'cancel_refresh', **obs_kw),
+                             Action('cancel_refresh', POINT))
+            self.assertIsNone(self.step(r2, 'opponents', 'slot_0', 'refresh_paid',
+                                        lost_slots=frozenset({0}), gold=obs_kw['gold'], cooldown_minutes=4))
+            self.assertIsNotNone(r2.waiting_cooldown_until)
+            self.assertEqual(r2.gold_refreshes, 0)
+
+    def test_keep_streak_cancels_and_bypasses_filter_once(self):
+        from types import SimpleNamespace
+        empty_filter = SimpleNamespace(eligible_slots=frozenset(), has_unconfirmed=False)
+        run = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0, 1),
+                               buy_refresh_gold=True, max_refresh_gold=1, keep_streak=True), self.now,
+                       choose=lambda slots: slots[0])
+        act = run.advance(Observation('opponents', {'slot_0': POINT, 'slot_1': POINT, 'refresh_paid': POINT},
+                                      gold=50000, cooldown_minutes=5),
+                          self.now, filter_result=empty_filter)
+        self.assertEqual(act, Action('refresh_paid', POINT))
+        act = run.advance(Observation('popup_refresh_paid', {'confirm_refresh_paid': POINT, 'cancel_refresh': POINT},
+                                      refresh_cost=5000, remaining_refreshes=1, break_streak=True),
+                          self.now, filter_result=empty_filter)
+        self.assertEqual(act, Action('cancel_refresh', POINT))
+        act = run.advance(Observation('opponents', {'slot_0': POINT, 'slot_1': POINT, 'refresh_paid': POINT},
+                                      gold=50000, cooldown_minutes=5),
+                          self.now, filter_result=empty_filter)
+        self.assertEqual(act, Action('slot_0', POINT))
+        self.assertEqual(run.gold_refreshes, 0)
+
+    def test_unverified_heroes_stops_after_three_boards(self):
+        from types import SimpleNamespace
+        bad = SimpleNamespace(eligible_slots=frozenset(), has_unconfirmed=True)
+        run = ArenaRun(Options(5, 300, mode='battle', allowed_slots=(0, 1, 2)), self.now)
+        for i in range(2):
+            act = run.advance(Observation('opponents', {'slot_0': POINT, 'refresh_free': POINT}),
+                              self.now + i, filter_result=bad)
+            self.assertEqual(act, Action('refresh_free', POINT))
+            run.advance(Observation('popup_refresh_free', {'confirm_refresh': POINT, 'cancel_refresh': POINT},
+                                    remaining_refreshes=20), self.now + i, filter_result=bad)
+            run.pending = None
+            run.board_unverified_counted = False
+        self.assertIsNone(run.advance(Observation('opponents', {'slot_0': POINT, 'refresh_free': POINT}),
+                                      self.now + 5, filter_result=bad))
+        self.assertEqual(run.stop_reason, 'UNVERIFIED_HEROES')
+
+    def test_options_validation_extended(self):
+        for kwargs in ({'max_refresh_gold': -1}, {'filter_mode': 'bad'},
+                       {'filter_heroes': ('a', 'b', 'c', 'd', 'e')},
+                       {'filter_heroes': ('a', 'a')},
+                       {'filter_heroes': ('a', 'b'), 'filter_min': 3},
+                       {'filter_heroes': ('a',), 'filter_min': 0}):
+            with self.subTest(kwargs=kwargs):
+                with self.assertRaises(ValueError):
+                    Options(1, 60, **kwargs)
 
     def test_battle_quick_mode_and_flag_purchase(self):
         run = ArenaRun(Options(2, 120, mode='battle', allowed_slots=(0,), quick_battle=True,

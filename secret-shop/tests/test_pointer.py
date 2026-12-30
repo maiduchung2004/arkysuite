@@ -7,7 +7,7 @@ from _common import Done, FakeWindow, shop, load_frame, report, temp_logs
 def make_bot(cursor):
     """cursor(seconds since the bot was created) -> real mouse position on the game, or None."""
     temp_logs()
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_fp_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')
     t0 = time.time()
     win.cursor_on_game = lambda: cursor(time.time() - t0)
     logs, states = [], []
@@ -79,7 +79,7 @@ def main():
     results.append(('bấm Dừng khi đang chờ chuột -> dừng theo yêu cầu', kind == 'StopRequested', kind))
 
     bot, win, logs, _ = make_bot(lambda t: (500 + int(min(t, 0.4) * 1000) // 50, 400))
-    win.frames['popup'] = load_frame(f'{shop.ROOT}/calib/epic_seven_1.0.1053/popup_buy_friendship_960x540.png')
+    win.frames['popup'] = load_frame(f'{shop.ROOT}/calib/epic_seven_1.0.1057/popup_buy_friendship_960x540.png')
     win.pos = 'popup'
     bot.watch_pointer()
     time.sleep(0.1)
@@ -127,7 +127,7 @@ def main():
                     and state['restored'] == 1, f'{outcome}, mở lại {state["restored"]} lần'))
 
     temp_logs()
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_fp_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')
     win.minimized = lambda: True
     win.capture = lambda: None
     out = {}

@@ -1111,6 +1111,22 @@ class HubTest(unittest.TestCase):
         self.assertEqual(self.ask(self.shop, 'out = a.theme_var.get()'), 'light')
         self.close_all()
 
+    def test_hub_relaunch_as_admin(self):
+        h = self.open(theme='dark', tool='secret-shop')
+        closed, errors = [], []
+        h.close = lambda force=False: closed.append(force)
+        real_err = hub.messagebox.showerror
+        hub.messagebox.showerror = lambda *a, **kw: errors.append(a[1] if len(a) > 1 else '')
+        try:
+            self.assertFalse(h.relaunch_as_admin(launcher=lambda: False))
+            self.assertEqual(closed, [])
+            self.assertEqual(len(errors), 1)
+            self.assertTrue(h.relaunch_as_admin(launcher=lambda: True))
+            self.assertEqual(closed, [True])
+        finally:
+            hub.messagebox.showerror = real_err
+        h.root.destroy()
+
     def test_embedded_root_theme_ack_suppresses_echo(self):
         sent = []
         fake = object.__new__(hub_link.EmbeddedRoot)

@@ -8,7 +8,7 @@ import i18n
 import test_waits as waits
 
 LINE = re.compile(r'\d\d:\d\d:\d\d\.\d{3} \[(INFO|BUY|WARN|ERROR|DONE|STEP|TRACE)\] (\S.*)')
-SHOP = 'epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'
+SHOP = 'epic_seven_1.0.1057/shop_top_fp_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png'
 
 
 def lines(bot):

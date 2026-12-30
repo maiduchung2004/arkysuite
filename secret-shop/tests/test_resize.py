@@ -3,6 +3,7 @@ import sys
 import time
 import tkinter as tk
 
+import pywintypes
 import win32api
 import win32con
 import win32gui
@@ -67,6 +68,27 @@ def main():
         pump()
         err = win.set_client_size(1280, 720)
         results.append(('đang thu nhỏ -> mở lại rồi đổi', err is None and state()[0] == (1280, 720), f'lỗi={err}'))
+        real_pos = win32gui.SetWindowPos
+        try:
+            def raise_denied(*_a):
+                raise pywintypes.error(5, 'SetWindowPos', 'Access is denied.')
+            win32gui.SetWindowPos = raise_denied
+            err = win.set_client_size(1280, 720)
+            results.append(('SetWindowPos bị chặn quyền admin (5) -> err_need_admin',
+                            err == 'err_need_admin', f'lỗi={err}'))
+
+            def raise_invalid(*_a):
+                raise pywintypes.error(1400, 'SetWindowPos', 'Invalid window handle.')
+            win32gui.SetWindowPos = raise_invalid
+            err = win.set_client_size(1280, 720)
+            results.append(('SetWindowPos lỗi cửa sổ (1400) -> size_fail_other',
+                            err == 'size_fail_other', f'lỗi={err}'))
+        finally:
+            win32gui.SetWindowPos = real_pos
+        empty = shop.GameWindow()
+        results.append(('hwnd = 0 -> client_size=(0,0) và content_width=0',
+                        empty.client_size() == (0, 0) and empty.content_width() == 0,
+                        f'size={empty.client_size()} w={empty.content_width()}'))
         root.overrideredirect(True)
         pump()
         err = win.set_client_size(1280, 720)

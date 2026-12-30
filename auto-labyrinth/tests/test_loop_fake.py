@@ -997,8 +997,8 @@ class EmuWindowTests(unittest.TestCase):
             self.assertTrue(str(e.exception).startswith('err_emu_unsupported'))
 
 
-AL_CALIB = TOOL / 'calib' / 'epic_seven_1.0.1053'
-GC_CALIB = TOOL.parent / 'calib' / 'game_common' / 'epic_seven_1.0.1053'
+AL_CALIB = TOOL / 'calib' / 'epic_seven_1.0.1057'
+GC_CALIB = TOOL.parent / 'calib' / 'game_common' / 'epic_seven_1.0.1057'
 SIZES = ('960x540', '1280x720', '1440x810', '1600x900', '1920x1080', '1440x1080', '1512x1080', '1620x1080',
          '1726x1080', '1728x1080', '1800x1080', '2160x1080', '2340x1080', '2400x1080', '2520x1080')
 AL, GC = 'al', 'gc'

@@ -9,7 +9,7 @@ LIMIT = 0.5
 
 def once():
     temp_logs()
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_fp_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', start='top')
     bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda *a: None)
     marks = {}
     orig = bot.scroll_list

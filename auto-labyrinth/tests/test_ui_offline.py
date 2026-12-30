@@ -292,11 +292,59 @@ class ActionStateTests(unittest.TestCase):
         ui.hub_allows_game_action = Mock(return_value=True)
         ui.save_settings = Mock(return_value=True)
         ui.find_window = Mock(return_value=True)
+        ui.check_admin = Mock(return_value=True)
         ui.ensure_game_size = Mock(return_value=False)
         ui.start()
+        ui.check_admin.assert_called_once_with()
         ui.ensure_game_size.assert_called_once_with()
         ui.emu.ready_emulator.assert_not_called()
         self.assertIsNone(ui.bot)
+
+    def test_set_client_size_handles_pywintypes_error(self):
+        import pywintypes
+        from unittest.mock import patch
+        if str(APP.parent) not in sys.path:
+            sys.path.insert(0, str(APP.parent))
+        import laby
+        win = laby.GameWindow()
+        win.hwnd = 1
+        win.minimized = lambda: False
+        with patch.object(laby.win32gui, 'GetWindowLong', return_value=laby.win32con.WS_CAPTION), \
+             patch.object(laby.win32gui, 'GetWindowRect', return_value=(0, 0, 1000, 600)), \
+             patch.object(laby.win32gui, 'GetClientRect', return_value=(0, 0, 960, 540)), \
+             patch.object(laby.win32api, 'MonitorFromWindow', return_value=1), \
+             patch.object(laby.win32api, 'GetMonitorInfo', return_value={'Work': (0, 0, 1920, 1080)}), \
+             patch.object(laby.win32gui, 'SetWindowPos',
+                          side_effect=pywintypes.error(5, 'SetWindowPos', 'Access is denied.')):
+            self.assertEqual(win.set_client_size(1280, 720), 'err_need_admin')
+        with patch.object(laby.win32gui, 'GetWindowLong', return_value=laby.win32con.WS_CAPTION), \
+             patch.object(laby.win32gui, 'GetWindowRect', return_value=(0, 0, 1000, 600)), \
+             patch.object(laby.win32gui, 'GetClientRect', return_value=(0, 0, 960, 540)), \
+             patch.object(laby.win32api, 'MonitorFromWindow', return_value=1), \
+             patch.object(laby.win32api, 'GetMonitorInfo', return_value={'Work': (0, 0, 1920, 1080)}), \
+             patch.object(laby.win32gui, 'SetWindowPos',
+                          side_effect=pywintypes.error(1400, 'SetWindowPos', 'Invalid window handle.')):
+            self.assertEqual(win.set_client_size(1280, 720), 'size_fail_other')
+        empty = laby.GameWindow()
+        self.assertEqual(empty.client_size(), (0, 0))
+        self.assertEqual(empty.content_width(), 0)
+
+    def test_ensure_game_size_stops_on_admin_error(self):
+        import steam_window as steam
+        box = SimpleNamespace(showerror=Mock())
+        ui = load_controller('ensure_game_size', auto_size=steam.auto_size, MIN_SHARP_W=960, MIN_CONTENT_W=720,
+                             needs_resize=steam.needs_resize, messagebox=box)
+        ui.root = object()
+        ui.window = Mock()
+        ui.window.minimized.return_value = False
+        ui.window.client_size.side_effect = [(800, 600), (800, 600)]
+        ui.window.set_client_size.return_value = 'err_need_admin'
+        ui.window.content_width.return_value = 960
+        ui.find_window = Mock()
+        ui.write = Mock()
+        self.assertFalse(ui.ensure_game_size())
+        box.showerror.assert_called_once()
+        self.assertEqual(box.showerror.call_args.args[1], 'err_need_admin')
 
     def test_emulator_launch_refuses_while_the_bot_has_no_emulator_window(self):
         box = SimpleNamespace(showerror=Mock())

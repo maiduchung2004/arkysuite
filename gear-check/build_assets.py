@@ -16,7 +16,7 @@ import inventory as inv
 import score
 
 ROOT = Path(__file__).resolve().parent
-CALIB_BS = ROOT / 'calib/epic_seven_1.0.1053'
+CALIB_BS = ROOT / 'calib/epic_seven_1.0.1057'
 
 
 def load(path):

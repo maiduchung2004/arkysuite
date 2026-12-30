@@ -9,8 +9,8 @@ from _common import CALIB, shop, load_frame, report
 def main():
     v = shop.Vision()
     bot = shop.ShopBot.__new__(shop.ShopBot)
-    a = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_960x540.png'))
-    other = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_top_fp_covenant_960x540.png'))
+    a = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057', 'shop_top_fp_960x540.png'))
+    other = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057', 'shop_top_fp_covenant_960x540.png'))
     b = a.copy()
     x0, x1, size = shop.ICON_X, shop.ICON_X + shop.ICON_SIZE, shop.ICON_SIZE
     b[185:185 + size, x0:x1] = other[403:403 + size, x0:x1]
@@ -22,7 +22,7 @@ def main():
         ('hai danh sách thật khác nhau -> mới', v.icons_changed(v.row_icons(a), v.row_icons(other)), ''),
     ]
     import glob
-    drift = sorted(glob.glob(os.path.join(CALIB, 'epic_seven_1.0.1053', 'shop_bottom_drift_*_1920x1080.png')))
+    drift = sorted(glob.glob(os.path.join(CALIB, 'epic_seven_1.0.1057', 'shop_bottom_drift_*_1920x1080.png')))
     f1, f2 = (load_frame(p) for p in drift[:2])
     results.append(('hai khung liền nhau của cùng danh sách (nền có vệt sáng trôi) -> không coi là mới',
                     not v.icons_changed(v.row_icons(f1), v.row_icons(f2)), ''))

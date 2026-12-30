@@ -11,7 +11,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.abspath(__file__))
 ASSETS = os.path.join(ROOT, 'assets')
 CALIB = os.path.join(ROOT, 'calib')
-NATIVE = 'epic_seven_1.0.1053'
+NATIVE = 'epic_seven_1.0.1057'
 BASE = '960x540'
 ALL_NATIVE_SIZES = (
     '960x540', '1280x720', '1440x810', '1600x900', '1920x1080',

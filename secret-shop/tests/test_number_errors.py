@@ -95,7 +95,7 @@ def main():
 
     temp_logs()
     out = {}
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_fp_960x540.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_fp_960x540.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')
     bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda *a: None,
                         on_finish=lambda reason: out.setdefault('reason', reason))
     bot.vision.read_resource = lambda img, which, expected=None: None

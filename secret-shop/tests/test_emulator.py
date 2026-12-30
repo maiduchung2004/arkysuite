@@ -1389,7 +1389,7 @@ def scan_minimized_midway():
 
     class Win(FakeWindow):
         def __init__(self):
-            super().__init__('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
+            super().__init__('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', start='top')
             self.iconic, self.shots, self.restores = False, 0, 0
             self.prepare = dict
 
@@ -1434,7 +1434,7 @@ def scan_window_problems():
         'top' / 'bottom' = first / second scroll."""
 
         def __init__(self, problem, when):
-            super().__init__('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
+            super().__init__('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', start='top')
             self.problem, self.when, self.shots, self.wheels, self.bad = problem, when, 0, 0, False
 
         def wheel(self, x, y, notches):
@@ -1485,7 +1485,7 @@ def minimized_after_capture():
 
     class Win(FakeWindow):
         def __init__(self, at, user=False):
-            super().__init__('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png', start='top')
+            super().__init__('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png', start='top')
             self.at, self.user, self.shots, self.iconic, self.restores = at, user, 0, False, 0
 
         def minimized(self):

@@ -109,7 +109,7 @@ tasks.test {
         "calibRepeatBattle" to fileTree("../../auto-repeat-battle/calib"),
         "calibDraftHelper" to fileTree("../../draft-helper/calib"),
         "calibAutoLabyrinth" to fileTree("../../auto-labyrinth/calib") {
-            include("epic_seven_1.0.1053/**", "video_20261129/morale/**")
+            include("epic_seven_1.0.1057/**", "video_20261129/morale/**")
         },
         "calibGameCommon" to fileTree("../../calib/game_common"),
         "draftData" to fileTree("../draft-data"),

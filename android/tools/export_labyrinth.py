@@ -45,7 +45,7 @@ from base_layout import to_base  # noqa: E402
 
 GENERATOR_VERSION = 1
 WORKERS = 4
-NATIVE = 'epic_seven_1.0.1053'
+NATIVE = 'epic_seven_1.0.1057'
 CALIB = os.path.join(LABY_DIR, 'calib', NATIVE)
 COMMON = os.path.join(REPO, 'calib', 'game_common', NATIVE)
 DEFAULT_NAMES = os.path.join(ANDROID, 'core', 'src', 'main', 'resources', 'labyrinth')

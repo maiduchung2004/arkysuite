@@ -15,7 +15,7 @@ from build_assets import GAME_COMMON_CALIB  # noqa: E402
 import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 
-BS = os.path.join(CALIB, 'epic_seven_1.0.1053')
+BS = os.path.join(CALIB, 'epic_seven_1.0.1057')
 STAGE_NAMES = ('stage_ready', 'stage_roman_1', 'stage_view_story')
 STAGE_DIM, TEAM_DIM = 0.75, 0.72
 AGAIN = 0.25

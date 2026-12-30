@@ -8,14 +8,27 @@ from arena import ArenaRun
 
 
 POLL_SECONDS = 0.25
-
-
-POLL_SECONDS = 0.25
+COOLDOWN_POLL_FAR = 10.0
+COOLDOWN_POLL_NEAR = 1.0
+COOLDOWN_NEAR_SECONDS = 10.0
 LOG_UNKNOWN = 1.0
 RECENT_FRAMES = 30
 RECENT_EVERY = 0.5
 NO_ANSWER_STOPS = ('NO_ANSWER', 'PURCHASE_UNPROVEN', 'QUICK_MODE_UNPROVEN')
 SELECT_ACTIONS = ('select_npc', 'slot_0', 'slot_1', 'slot_2')
+
+
+def _cooldown_sleep(run, now, options):
+    remaining = run.waiting_cooldown_until - now
+    if remaining <= 0:
+        return POLL_SECONDS
+    step = COOLDOWN_POLL_NEAR if remaining <= COOLDOWN_NEAR_SECONDS else min(COOLDOWN_POLL_FAR, remaining - COOLDOWN_NEAR_SECONDS)
+    if options.max_seconds is not None:
+        left = options.max_seconds - (now - run.started)
+        if left <= 0:
+            return 0.0
+        step = min(step, left)
+    return max(0.0, step)
 
 
 def _window_text(source):
@@ -28,7 +41,7 @@ def _still_text(diag_buf):
 
 
 def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotonic, on_update=None,
-              diag_buf=None, on_buy_flags=None):
+              diag_buf=None, on_buy_flags=None, on_refresh_gold=None, hero_filter=None):
     """Source supplies capture, input_available and click. Stop is a threading.Event."""
     started = clock()
     run = ArenaRun(options, started)
@@ -37,7 +50,8 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
     run.last_screen_at = started
     last_tapped_frame = None
     activity_sent = False
-    last_counts = (run.battles, run.purchases, run.refreshes)
+    last_counts = (run.battles, run.purchases, run.free_refreshes, run.gold_refreshes)
+    last_filter_sig = None
     seen_screen = None
     seen_at = started
     unknown_since = None
@@ -100,9 +114,27 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
                     diag_buf.remember(image, now=captured_at)
         frame = vision.inspect(image)
         note_screen(frame.screen, captured_at)
+        filter_result = None
+        if (hero_filter is not None and options.mode == 'battle'
+                and frame.screen in ArenaRun.OPPONENTS and run.pending is None
+                and isinstance(image, np.ndarray) and image.ndim == 3):
+            allowed_now = [s for s in options.allowed_slots if s not in (run.lost_slots | frame.lost_slots)]
+            filter_result = hero_filter.evaluate_board(image, allowed_slots=allowed_now,
+                                                       lost_slots=(run.lost_slots | frame.lost_slots))
+            sig = tuple((r.slot, r.matched, r.count, r.unconfirmed, r.eligible) for r in filter_result.rows)
+            if sig != last_filter_sig:
+                last_filter_sig = sig
+                for line in filter_result.log_lines():
+                    log.trace(lambda l=line: l)
         prev_purchases = run.purchases
         prev_balance = run.balance_before_buy
-        action = run.advance(frame, clock(), stopped=stop.is_set())
+        prev_free_ref = run.free_refreshes
+        prev_wins = run.wins
+        prev_gold_ref = run.gold_refreshes
+        prev_gold_spent = run.gold_spent
+        action = run.advance(frame, clock(), stopped=stop.is_set(), filter_result=filter_result)
+        if run.free_refreshes > prev_free_ref or run.wins > prev_wins:
+            last_filter_sig = None
         if run.purchases > prev_purchases:
             if prev_balance is not None:
                 bal, price = prev_balance
@@ -111,9 +143,16 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
                           f'flags={flags} proof=number')
             if on_buy_flags is not None:
                 on_buy_flags(run)
+        if run.gold_refreshes > prev_gold_ref:
+            delta = run.gold_spent - prev_gold_spent
+            log.trace(lambda g=frame.gold, d=delta, n=run.gold_refreshes:
+                      f'refresh_gold: status=ok gold_after={g} spent={d} count={n}')
+            last_filter_sig = None
+            if on_refresh_gold is not None:
+                on_refresh_gold(run, delta)
         if run.stop_reason in NO_ANSWER_STOPS and tapped_name:
             log_no_answer(tapped_name, tapped_at if tapped_at is not None else captured_at, tapped_attempt)
-        counts = (run.battles, run.purchases, run.refreshes)
+        counts = (run.battles, run.purchases, run.free_refreshes, run.gold_refreshes)
         if counts != last_counts:
             last_counts = counts
             if on_update is not None:
@@ -154,5 +193,6 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
             tapped_at = clock()
             tapped_attempt = attempt
             last_tapped_frame = image.copy()
-        stop.wait(POLL_SECONDS)
+        wait = _cooldown_sleep(run, clock(), options) if run.waiting_cooldown_until is not None else POLL_SECONDS
+        stop.wait(wait)
     return run

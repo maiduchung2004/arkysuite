@@ -17,7 +17,7 @@ def main():
     kernel32.SetThreadExecutionState = lambda flags: calls.append(flags) or 1
     try:
         temp_logs()
-        bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {}, log=lambda *a: None)
+        bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png'), shop.Limits(), {}, log=lambda *a: None)
         bot._run()
     finally:
         kernel32.SetThreadExecutionState = real
@@ -42,7 +42,7 @@ def main():
     root.destroy()
 
     temp_logs()
-    win = FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png')
+    win = FakeWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png')
     logs = []
     out = {}
     bot = shop.ShopBot(win, shop.Limits(), {'friendship': True}, log=lambda m, level='info': logs.append(m),
@@ -68,7 +68,7 @@ def main():
 
     temp_logs()
     out = {}
-    bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1053/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1053/shop_bottom_960x540.png'), shop.Limits(), {'friendship': True},
+    bot = shop.ShopBot(FakeWindow('epic_seven_1.0.1057/shop_top_after_refresh_1920x1080.png', 'epic_seven_1.0.1057/shop_bottom_960x540.png'), shop.Limits(), {'friendship': True},
                         log=lambda *a: None, on_finish=lambda r: out.setdefault('reason', r))
     bot.pause()
     bot.start()
