@@ -1,10 +1,10 @@
 {
  "format": 1,
- "matches": 74116,
+ "matches": 88369,
  "first_day": "2026-10-14",
- "last_day": "2026-12-28",
- "model_sha256": "5abaf233d779df03fc7fce40b6e1e22683981877bda92c183be4683af44ceda4",
- "file": "data-1e6a973624e1551c.zip",
- "size": 1051636,
- "sha256": "1e6a973624e1551c4a3d7b304771180265ce557b9ef99518e7b229ec160654bd"
+ "last_day": "2026-12-30",
+ "model_sha256": "e66598411a40e88ed55c49b1d3c4f6dd975e49995eda2947e25ce95faf8a3d2c",
+ "file": "data-7025c80300c01769.zip",
+ "size": 1085790,
+ "sha256": "7025c80300c01769758d067df2181523f27ee90a0f9ad67b1f5974bdec798e94"
 }
