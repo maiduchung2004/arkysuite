@@ -68,4 +68,4 @@ Click the **bug icon** in the top-right corner of any tool to send a report or i
 
 ## License
 
-GPLv3 - see [LICENSE](LICENSE) (applies to source code only, not game assets). Bundled MaaTouch is under Apache License 2.0 — see [shared/maatouch](shared/maatouch/README.md).
+GPLv3 - see [LICENSE](LICENSE) (applies to source code only, not game assets). Bundled MaaTouch is under Apache License 2.0 - see [shared/maatouch](shared/maatouch/README.md).
