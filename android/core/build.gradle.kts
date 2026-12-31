@@ -118,6 +118,12 @@ tasks.test {
         "appColors" to fileTree("../app/src/main/res") { include("values*/colors.xml") },
         "appBuildRules" to fileTree("../app") { include("proguard-rules.pro", "build.gradle.kts") },
         "appStrings" to fileTree("../app/src/main/res") { include("values*/strings.xml", "raw/keep.xml", "raw/*draft*") },
+        "appManifest" to fileTree("../app/src/main") { include("AndroidManifest.xml") },
+        "appResources" to fileTree("../app/src/main/res") { include("xml/**", "raw/attention.wav", "drawable*/ic_tool_*") },
+        "draftHelperSounds" to fileTree("../../draft-helper/assets") { include("*.wav") },
+        "pcAttentionSound" to fileTree("../../assets") { include("attention.wav") },
+        "pcSendingQuestion" to fileTree("../../shared") { include("opt_in.py") },
+        "pcRepeatBattleTexts" to fileTree("../../auto-repeat-battle") { include("i18n.py") },
     )
     for ((name, tree) in diskInputs) {
         inputs.files(tree).withPropertyName(name).withPathSensitivity(PathSensitivity.RELATIVE).optional()

@@ -35,10 +35,12 @@ class RealShopVision(
         val exact = Ncc.exact
         markCache?.let { if (it.img === img && it.exact == exact) return it.result }
         val m = Ncc.best(img, assets.shopMark, layout.SHOP_MARK_REGION)
-        val t = assets.shopMark
-        val bright = ImgOps.meanInRect(img, m.x, m.y, m.x + t.width, m.y + t.height) / max(1.0, shopMarkMean)
-        return Pair(m, bright).also { markCache = MarkCache(img, exact, it) }
+        return Pair(m, brightness(img, m, assets.shopMark, shopMarkMean)).also { markCache = MarkCache(img, exact, it) }
     }
+
+    /** Relative to the template: the match score alone ignores brightness. */
+    private fun brightness(img: Img, m: Match, mark: Img, markMean: Double = mark.mean()): Double =
+        ImgOps.meanInRect(img, m.x, m.y, m.x + mark.width, m.y + mark.height) / max(1.0, markMean)
 
     override fun shopMark(img: Img): Pair<Double, Double> {
         val (m, bright) = shopMarkMatch(img)
@@ -69,6 +71,13 @@ class RealShopVision(
 
     override fun isBuyPopup(img: Img): Boolean = buyPopupMatch(img).score >= ShopLayout.SCREEN_THRESHOLD
     override fun isRefreshPopup(img: Img): Boolean = refreshPopupMatch(img).score >= ShopLayout.SCREEN_THRESHOLD
+
+    /** Not under the darkening loading overlay, which [isBuyPopup] still matches. */
+    override fun isBuyPopupClear(img: Img): Boolean = isClear(img, buyPopupMatch(img), assets.buyPopup)
+    override fun isRefreshPopupClear(img: Img): Boolean = isClear(img, refreshPopupMatch(img), assets.refreshPopup)
+
+    private fun isClear(img: Img, m: Match, header: Img): Boolean =
+        m.score >= ShopLayout.SCREEN_THRESHOLD && brightness(img, m, header) > ShopLayout.SHOP_BRIGHT
 
 
     fun itemMatches(img: Img, item: Item): List<Match> =

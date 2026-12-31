@@ -770,6 +770,42 @@ class StartTests(WaitCase):
                 self.assertEqual(bot.outcome, 'stopped', bot.result)
                 self.assertEqual(len(game.at(name)), 1)
 
+    def test_stop_inside_a_click_means_no_tap(self):
+        """Stop is pressed while click() takes its picture (`capture`), before or after it is recognised, or while the
+        pointer moves to the button (`pointer_moves`)."""
+        real = laby.LabyrinthBot.click
+
+        def run(name, nth, when, tap_delay):
+            calls = []
+
+            def click(bot, at, check, what, *args, **kw):
+                calls.append(what)
+                if what != name or calls.count(name) != nth:
+                    return real(bot, at, check, what, *args, **kw)
+                if when == 'recognition':
+                    return real(bot, at, lambda im: bot.stop() or check(im), what, *args, **kw)
+                if when == 'recognised':
+                    return real(bot, at, lambda im: (check(im), bot.stop())[0], what, *args, **kw)
+                step = getattr(bot.win, when)
+                setattr(bot.win, when, lambda: bot.stop() or step())
+                try:
+                    return real(bot, at, check, what, *args, **kw)
+                finally:
+                    setattr(bot.win, when, step)
+            with mock.patch.object(laby.LabyrinthBot, 'click', click):
+                return play(SITES[name][0], {'tap_delay': tap_delay}, ignored={name: NEVER})
+
+        for name in ('Select Team', 'Start', 'Retry', 'Confirm (Free)', 'Clear Portal', 'Leave'):
+            for nth in (1, 2):
+                for when, tap_delay in (('capture', False), ('recognition', False), ('recognised', False),
+                                        ('pointer_moves', False), ('pointer_moves', True)):
+                    with self.subTest(button=name, nth=nth, when=when, tap_delay=tap_delay):
+                        game, bot, _, _ = run(name, nth, when, tap_delay)
+                        self.assertEqual(bot.outcome, 'stopped', bot.result)
+                        self.assertEqual(len(game.at(name)), nth - 1)
+                        if nth == 1:
+                            self.assertEqual((bot.loading, bot.confirm_taps), (None, 0))
+
     def test_a_minimized_game_uses_up_no_wait(self):
         class HiddenWindow(FakeWindow):
             def minimized(self):

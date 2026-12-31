@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.11.1](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.11.1) - 2026-12-31
+
+### Changed
+
+- **Auto Arena (PC): *Buy flags* pays with Friendship Points first.** The option *Buy flags with Skystone* is now *Buy flags*. It uses the daily Friendship Points offer (100 for 5 flags) while the game has it selected, then Skystone (30 for 5 flags), and *Max flags* counts both.
+- **PC: the one-tool-at-a-time rule now also covers tools opened outside Arkysuite.** Starting a second tool there shows a message instead of sending taps beside the first one. A short gap when two tools were started almost together is closed too.
+- **Auto Arena (PC): *Refresh with Gold* shows *from 5,000 Gold*,** because the price rises with each refresh in a row and returns to 5,000 after a battle.
+
+### Fixed
+
+- **Auto Arena (PC): flag purchases could spend the wrong currency.** The tool expected Skystone even when the game had Friendship Points selected, spent them and then stopped. It now checks the selected currency before it taps *Buy*, and does not buy when that is unclear.
+- **Auto Arena (PC): purchase taps the game ignored.** *Buy* for flags and *Confirm* for a Gold refresh now wait until the popup has opened.
+- **Auto Arena (PC): the opponent filter was skipped on new lists.** Pick and Avoid now also apply to the lists that appear after a battle or a refresh.
+- **Auto Arena (PC): *Refresh with Gold* could compare the price with an old Gold balance or count a refresh wrongly.** It now reads the balance and price for each refresh and counts it only once the opponents have changed.
+- **Auto Arena (PC): the window was smaller than the other tools when Windows display scaling is above 100%.** It now follows the scaling like the rest of Arkysuite.
+- **Auto Arena (PC): needless free refreshes.** The yellow flash while a list changes is no longer read as lost opponents, and the status line now says when the tool waits for the free refresh.
+- **Stop now also holds back a tap that was about to go out.** On PC, Auto Repeat Battle no longer buys Energy with Leif, and Secret Shop no longer confirms a refresh, once Stop has been pressed. In Artena's Idle Forge (PC and Android) the second Stop does the same.
+- **Secret Shop (PC and Android): the popup is checked again right before *Confirm*.** While the purchase or refresh popup is covered, the tool waits instead of tapping. If the purchase popup shows another item, it cancels and stops.
+- **Secret Shop (PC, emulators): a scroll the game ignored could end the run with an error.** The tool now looks at the list again and scrolls once more.
+
 ## [1.11.0](https://github.com/maiduchung2004/arkysuite/releases/tag/v1.11.0) - 2026-12-30
 
 ### Added

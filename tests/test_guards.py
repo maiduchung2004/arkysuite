@@ -237,6 +237,25 @@ class ClickerUiContractTest(unittest.TestCase):
                 problems.append(f'{tool}/app.py: uses Listbox instead of Treeview')
         self.assertEqual(problems, [])
 
+    def test_every_tool_declares_dpi_awareness(self):
+        """Without the call Windows reports 96 dpi: at 125% scaling the tool draws smaller than the others and reads
+        shrunken game window sizes."""
+        import ast
+        tools, _ = _hub_registry()
+        missing = []
+        for tool in tools:
+            folder = os.path.join(ROOT, tool)
+            calls = []
+            for name in os.listdir(folder):
+                if name.endswith('.py'):
+                    with open(os.path.join(folder, name), encoding='utf-8') as f:
+                        calls += [n for n in ast.walk(ast.parse(f.read())) if isinstance(n, ast.Call)
+                                  and getattr(n.func, 'attr', '') == 'SetProcessDpiAwareness'
+                                  and [getattr(a, 'value', None) for a in n.args] == [2]]
+            if not calls:
+                missing.append(tool)
+        self.assertEqual(missing, [])
+
     def test_clicker_default_hotkeys_are_unique(self):
         import ast
         _, clickers = _hub_registry()

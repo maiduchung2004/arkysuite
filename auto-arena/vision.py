@@ -13,7 +13,7 @@ sys.path.insert(0, str(ROOT.parent / 'shared'))
 from base_frame import BASE_H, BASE_W
 from base_layout import layout, shift_reg, to_base
 from bot_base import VisionMixin
-from arena import Observation, SKYSTONE_PER_PURCHASE
+from arena import FRIENDSHIP, FRIENDSHIP_PER_PURCHASE, Observation, SKYSTONE, SKYSTONE_PER_PURCHASE
 
 
 # Calibration state, template crop, horizontal anchor (left, centre, right).
@@ -27,6 +27,8 @@ MARKERS = {
     'cancel_quick_match': ('popup_purchase_quick_match_skystone', (320, 371, 402, 394), 1),
     'skystone': ('popup_purchase_flags_skystone', (518, 238, 565, 305), 1),
     'flag_price': ('popup_purchase_flags_skystone', (527, 290, 550, 307), 1),
+    'friendship': ('popup_purchase_flags_friendship', (302, 238, 349, 305), 1),
+    'friendship_price': ('popup_purchase_flags_friendship', (306, 290, 340, 307), 1),
     'buy': ('popup_purchase_flags_skystone', (529, 394, 588, 433), 1),
     'quick_victory': ('quick_battle_victory', (374, 90, 585, 150), 1),
     'quick_confirm': ('quick_battle_victory', (523, 459, 596, 493), 1),
@@ -66,15 +68,48 @@ MARKERS = {
     'promotion_close': ('popup_promotion_reward', (435, 376, 525, 424), 1),
 }
 
+# Currency on the flag purchase popup: left edge of its box, markers, price.
+FLAG_OPTIONS = {
+    FRIENDSHIP: (284, ('friendship', 'friendship_price'), FRIENDSHIP_PER_PURCHASE),
+    SKYSTONE: (500, ('skystone', 'flag_price'), SKYSTONE_PER_PURCHASE),
+}
+FLAG_OPTION_W = 175
+FLAG_OPTION_Y = 231, 327
+# The selected box has a bright border on all four sides: >= 209 there, <= 27 around the other box at all 15 sizes.
+FLAG_BORDER_ON = 150
+FLAG_BORDER_OFF = 80
+
 SLOT_TOP = 128
 SLOT_HEIGHT = 80
 SLOT_STRIDE = 96
 SLOT_TAP_X = 481
 # Measured on all 15 sizes: normal red <= 2.8, lost red >= 33.2; unselected gold <= 9.1, selected gold >= 90.0.
 RED_ROW_THRESHOLD = 20.0
+# Rows flash yellow while a list is replaced, which is red too. Green minus blue: lost row <= 4.8, flash >= 133.
+YELLOW_ROW_THRESHOLD = 20.0
 SELECTED_GOLD_THRESHOLD = 45.0
 # Measured on all 15 sizes: active cooldown p95 in 136..149; exhausted 0/30 p95 in 70..77.
 COOLDOWN_BRIGHT_P95 = 110.0
+
+PORTRAIT_D = 54
+AVATAR_X = 262.0
+PORTRAIT_X0 = 459.5
+PORTRAIT_STRIDE = 62.0
+PORTRAIT_Y_OFFSET = 42.0
+# Measured on the 135 saved lists: empty std <= 16.1 (highest in a selected row), portrait std >= 29.4 (icons >= 30.5).
+EMPTY_STD = 20.0
+# Close to the empty side: the darkest hero (c1178) can come down to about 23.5 on a list.
+OCCUPIED_STD = 22.0
+# Measured on the 135 saved lists, lowest portrait of a row: same list >= 0.98, other lists <= 0.54, any two sizes.
+SAME_PORTRAIT = 0.75
+BOARD_D = 18
+
+PRICE_INK = 120
+# Wider than any gap inside a number (4 px).
+PRICE_CLEAR = 6
+# The price is centred: first + last ink column is 60 or 61 at every saved size, and also for the 5 and 6 digits on
+# Secret Shop's buy button. A number cut on either side is off centre; 1 px more here would pass a sliver of a "1".
+PRICE_CENTRED = range(59, 63)
 
 TARGETS = {
     'connection_lost': {'connection_retry': 'connection_retry'},
@@ -100,6 +135,40 @@ COVERED_ANCHORS = ('npc_list', 'opponents_list', 'npc_reward', 'battle_streak', 
 
 def read_image(path):
     return cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
+
+
+def portrait_mask(size=PORTRAIT_D):
+    """Inner circle excluding top-left class/shield badge, top-right level badge, and bottom stars."""
+    yy, xx = np.mgrid[:size, :size]
+    center = (size - 1) / 2.0
+    r2 = (xx - center) ** 2 + (yy - center) ** 2
+    mask = (
+        (r2 <= (size * 0.42) ** 2)
+        & ~((xx < size * 0.34) & (yy < size * 0.42))
+        & ~((xx > size * 0.66) & (yy < size * 0.42))
+        & (yy < size * 0.76)
+    )
+    return mask
+
+
+PORTRAIT_MASK = portrait_mask()
+BOARD_MASK = portrait_mask(BOARD_D)
+
+
+class BoardPicture:
+    """One opponent list as pictures: in each row the player's avatar and the 4 defense portraits."""
+
+    def __init__(self, portraits):
+        self.portraits = portraits  # (3 rows, 5 places, pixels), unit length, all 0 for an empty place
+
+    def differs(self, other):
+        """True for another list. Two rows must differ, so that a message over one row is not a new list."""
+        alike = (self.portraits * other.portraits).sum(axis=2)
+        empty, other_empty = ~self.portraits.any(axis=2), ~other.portraits.any(axis=2)
+        alike[empty & other_empty] = 1.0
+        # An avatar too dark to compare on one side says nothing; the defense decides.
+        alike[:, 0][empty[:, 0] | other_empty[:, 0]] = 1.0
+        return int((alike.min(axis=1) < SAME_PORTRAIT).sum()) >= 2
 
 
 def load_number_reader():
@@ -139,7 +208,7 @@ class ArenaVision(VisionMixin):
         for name, (_, (x0, y0, x1, y1), anchor) in MARKERS.items():
             region = shift_reg((x0 - 30, max(0, y0 - 20), x1 + 30, min(BASE_H, y1 + 20)),
                                offsets[anchor], frame.shape[1])
-            if name == 'hud_skystone':
+            if name in ('hud_gold', 'hud_skystone'):
                 region = 420, 8, frame.shape[1] - 105, 44
             matches[name] = self._locate(frame, name, region)
         return frame, offsets, matches
@@ -206,19 +275,39 @@ class ArenaVision(VisionMixin):
             gold = self._gold_balance(frame, marks)
             return Observation(screen, targets, lost_slots=lost, selected_slot=selected,
                                gold=gold, cooldown_minutes=cooldown_minutes,
-                               refresh_exhausted=refresh_exhausted)
+                               refresh_exhausted=refresh_exhausted, board=self._board_picture(frame, dx_c))
         if screen in ('npc_list', 'npc_selected'):
             _, dx_c, _ = offsets
             _, selected = self._opponent_slots(frame, dx_c)
             return Observation(screen, targets, selected_slot=selected)
-        price = None
-        if screen == 'purchase_flags' and all(self._visible(marks, name) for name in ('skystone', 'flag_price', 'buy')):
-            x, y, w, h = marks['buy'][2]
-            targets['buy_flags'] = x + w // 2, y + h // 2
-            price = SKYSTONE_PER_PURCHASE
+        price = currency = None
+        if screen == 'purchase_flags':
+            option = self._selected_flag_option(frame, offsets[1])
+            if option and all(self._visible(marks, name) for name in (*FLAG_OPTIONS[option][1], 'buy')):
+                x, y, w, h = marks['buy'][2]
+                targets['buy_flags'] = x + w // 2, y + h // 2
+                currency, price = option, FLAG_OPTIONS[option][2]
         if screen not in ('purchase_flags', *TEAM_SCREENS):
             return Observation(screen, targets)
-        return Observation(screen, targets, self._flag_balance(frame, marks), self._skystone_balance(frame, marks), price)
+        return Observation(screen, targets, self._flag_balance(frame, marks), self._skystone_balance(frame, marks), price,
+                           currency)
+
+    def _selected_flag_option(self, frame, dx_c):
+        """The currency Buy would spend, None unless exactly one option has its border and the other has none."""
+        light = frame[:, :, 1:].min(axis=2)
+        top, bottom = FLAG_OPTION_Y
+        selected = []
+        for currency, (left, _, _) in FLAG_OPTIONS.items():
+            left += dx_c
+            right = left + FLAG_OPTION_W
+            edges = [light[y - 4:y + 5, left + 10:right - 10].max(axis=0) for y in (top, bottom)]
+            edges += [light[top + 10:bottom - 10, x - 4:x + 5].max(axis=1) for x in (left, right)]
+            levels = [float(np.percentile(edge, 10)) for edge in edges]
+            if min(levels) >= FLAG_BORDER_ON:
+                selected.append(currency)
+            elif max(levels) > FLAG_BORDER_OFF:
+                return None
+        return selected[0] if len(selected) == 1 else None
 
     def _opponent_slots(self, frame, dx_c):
         lost = set()
@@ -229,13 +318,33 @@ class ArenaVision(VisionMixin):
             mid = frame[y0 + 4:y0 + 18, 300 + dx_c:420 + dx_c].mean(axis=(0, 1))
             right = frame[y0 + 6:y1 - 14, 708 + dx_c:734 + dx_c].mean(axis=(0, 1))
             red = min(float(mid[2] - max(mid[0], mid[1])), float(right[2] - max(right[0], right[1])))
-            if red >= RED_ROW_THRESHOLD:
+            yellow = max(float(mid[1] - mid[0]), float(right[1] - right[0]))
+            if red >= RED_ROW_THRESHOLD and yellow < YELLOW_ROW_THRESHOLD:
                 lost.add(i)
             bottom = frame[y1 - 8:y1, 400 + dx_c:680 + dx_c].mean(axis=(0, 1))
             gold = float(min(bottom[2], bottom[1]) - bottom[0])
             if gold >= SELECTED_GOLD_THRESHOLD:
                 selected.append(i)
         return frozenset(lost), (selected[0] if len(selected) == 1 else None)
+
+    def _board_picture(self, frame, dx_c):
+        """Returns a BoardPicture, or None while a row lacks every defense portrait. A dark avatar is an empty place."""
+        portraits = np.zeros((3, 5, 3 * int(BOARD_MASK.sum())), np.float32)
+        columns = AVATAR_X, *(PORTRAIT_X0 + PORTRAIT_STRIDE * k for k in range(4))
+        for slot in range(3):
+            y = SLOT_TOP + PORTRAIT_Y_OFFSET + SLOT_STRIDE * slot
+            for place, x in enumerate(columns):
+                patch = cv2.getRectSubPix(frame, (PORTRAIT_D, PORTRAIT_D), (x + dx_c, y))
+                std = float(patch[PORTRAIT_MASK].std())
+                if std <= EMPTY_STD or place == 0 and std < OCCUPIED_STD:
+                    continue
+                if std < OCCUPIED_STD:
+                    return None
+                small = cv2.resize(patch, (BOARD_D, BOARD_D), interpolation=cv2.INTER_AREA)
+                small = small[BOARD_MASK].astype(np.float32)
+                small -= small.mean()
+                portraits[slot, place] = small.ravel() / np.linalg.norm(small)
+        return BoardPicture(portraits) if portraits[:, 1:].any(axis=(1, 2)).all() else None
 
     def _flag_balance(self, frame, marks):
         if not self._visible(marks, 'flag_cost'):
@@ -278,10 +387,10 @@ class ArenaVision(VisionMixin):
         return val if isinstance(val, int) and sure else None
 
     def _gold_balance(self, frame, marks):
-        if not self._visible(marks, 'hud_gold'):
+        if not self._visible(marks, 'hud_gold') or marks['hud_skystone'][0] < 0.85:
             return None
-        x = marks['hud_gold'][2][0]
-        display = frame[12:37, x + 24:x + 110]
+        # Between the two icons: the bar moves and the space grows with the number.
+        display = frame[12:37, marks['hud_gold'][2][0] + 21:marks['hud_skystone'][2][0] - 2]
         if display.size == 0:
             return None
         peak = int(display[3:-3].min(axis=2).max())
@@ -291,16 +400,22 @@ class ArenaVision(VisionMixin):
         return self.numbers.read(display, (0, 3, display.shape[1], 22))
 
     def _refresh_cost(self, frame, marks):
-        if not self._visible(marks, 'refresh_gold_icon'):
+        if not self._visible(marks, 'refresh_gold_icon') or not self._visible(marks, 'refresh_paid_confirm'):
             return None
         x, y, _, _ = marks['refresh_gold_icon'][2]
-        crop = frame[y + 2:y + 27, x + 34:x + 84, 2]
+        crop = frame[y + 2:y + 27, x + 30:marks['refresh_paid_confirm'][2][0], 2]
         if crop.size == 0:
             return None
         peak = int(crop.max())
         if peak < 120:
             return None
-        bgr = cv2.cvtColor((crop.astype(np.float32) * (255 / peak)).clip(0, 255).astype(np.uint8), cv2.COLOR_GRAY2BGR)
+        norm = (crop.astype(np.float32) * (255 / peak)).clip(0, 255).astype(np.uint8)
+        ink = np.flatnonzero((norm[1:-1] > PRICE_INK).any(axis=0))
+        # A cut number would read as a smaller one.
+        if (not len(ink) or ink[0] < 1 or ink[-1] >= norm.shape[1] - PRICE_CLEAR
+                or ink[0] + ink[-1] not in PRICE_CENTRED):
+            return None
+        bgr = cv2.cvtColor(norm[:, max(0, ink[0] - 4):], cv2.COLOR_GRAY2BGR)
         return self.numbers.read(bgr, (0, 1, bgr.shape[1], bgr.shape[0] - 1))
 
     def _remaining_refreshes(self, frame, marks):

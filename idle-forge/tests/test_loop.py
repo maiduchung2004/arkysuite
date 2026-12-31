@@ -380,7 +380,9 @@ class FakeWindow:
         self.violations.append(f'{self.state}: click {point} is not on a known button')
         raise AssertionError(self.violations[-1])
 
-    def click(self, bx, by, hold=None):
+    def click(self, bx, by, hold=None, before_down=None):
+        if before_down:
+            before_down()
         n = len(self.clicks)
         self._click(bx, by)
         if len(self.clicks) > n and self.clicks[-1][1] in self.popup_on:
@@ -1584,8 +1586,8 @@ check('request: card tap ignored once -> tapped again, claimed once, closed',
 
 
 class SlowOpenWindow(FakeWindow):
-    def click(self, bx, by, hold=None):
-        super().click(bx, by, hold)
+    def click(self, bx, by, hold=None, before_down=None):
+        super().click(bx, by, hold, before_down)
         if self.clicks and self.clicks[-1][1] == 'request_btn' and self.state == 'request' and 'popup' not in self.until:
             self.state = 'unknown'
             self.until['popup'], self.until['popup_state'] = time.time() + 1.0, 'request'
@@ -1902,7 +1904,9 @@ else:
         def pick(self, _):
             return F[self.step]
 
-        def click(self, bx, by, hold=None):
+        def click(self, bx, by, hold=None, before_down=None):
+            if before_down:
+                before_down()
             p = (bx, by)
             self.taps.append((self.step, p))
             self._check_zone(p)
@@ -1940,7 +1944,9 @@ else:
             super().__init__()
             self.step = 'u11'
 
-        def click(self, bx, by, hold=None):
+        def click(self, bx, by, hold=None, before_down=None):
+            if before_down:
+                before_down()
             p = (bx, by)
             self.taps.append((self.step, p))
             self._check_zone(p)

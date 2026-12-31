@@ -4,9 +4,11 @@ import io.github.maiduchung2004.arkysuite.core.bot.ShopBot
 import io.github.maiduchung2004.arkysuite.core.geometry.FrameNormalizer
 import io.github.maiduchung2004.arkysuite.core.geometry.GeometryDetector
 import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.image.ImgOps
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.arr
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures.obj
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -58,6 +60,26 @@ class ShopMoneyTest {
             }
         }
         assertTrue("$compared", compared > 0)
+    }
+
+    @Test
+    fun loadingOverlayOnAPopupIsSeenOnEverySize() {
+        val lowest = HashMap<String, Pair<Double, String>>()
+        for (size in sizes()) for ((kind, img) in size.popups) {
+            val v = size.vision
+            val isRefresh = kind == "popup_refresh"
+            val (match, header) = if (isRefresh) v.refreshPopupMatch(img) to v.assets.refreshPopup else v.buyPopupMatch(img) to v.assets.buyPopup
+            val bright = ImgOps.meanInRect(img, match.x, match.y, match.x + header.width, match.y + header.height) / header.mean()
+            println("popup brightness ${size.name} $kind ${"%.3f".format(bright)}")
+            lowest.merge(if (isRefresh) "refresh" else "buy", bright to "${size.name} $kind") { a, b -> if (a.first <= b.first) a else b }
+            val popup = if (isRefresh) v::isRefreshPopup else v::isBuyPopup
+            val clear = if (isRefresh) v::isRefreshPopupClear else v::isBuyPopupClear
+            assertTrue("${size.name} $kind $bright", clear(img))
+            val dimmed = VisionFixtures.dimmed(img, 0.6)
+            assertTrue("${size.name} $kind dimmed", popup(dimmed))
+            assertFalse("${size.name} $kind dimmed is clear", clear(dimmed))
+        }
+        println("lowest popup brightness $lowest")
     }
 
     private companion object {

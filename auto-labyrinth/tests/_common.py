@@ -22,9 +22,10 @@ DATA = os.path.join(TMP, 'data')
 os.environ['ARKYSUITE_DATA'] = DATA
 
 import adb_game  # noqa: E402
+import hub_link  # noqa: E402
 
 
-def _no_adb_server(serial, service, timeout=10.0):
+def _no_adb_server(serial, service, timeout=10.0, before_send=None):
     raise adb_game.AdbServerDown('tests never talk to the real adb server')
 
 
@@ -36,6 +37,7 @@ def _no_restore(win, on_restored=None):
     raise AssertionError('tests never restore a real emulator window')
 
 
+hub_link.TapRight.NAME += f'_test_{os.getpid()}'  # never the name real tools use
 adb_game.adb_open = _no_adb_server
 adb_game.listening_pids = lambda: {}
 adb_game.port_open = lambda serial, timeout=0.1: False

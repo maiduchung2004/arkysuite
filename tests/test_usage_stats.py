@@ -1,6 +1,7 @@
 """Never sends to the real network: fake sender or opener, temporary folder for the state file."""
 import ast
 import email.message
+import gc
 import io
 import json
 import os
@@ -30,6 +31,8 @@ from rounded import RoundButton  # noqa: E402
 
 class UsageStatsTest(unittest.TestCase):
     def setUp(self):
+        # Tk must be freed by this thread: a later test's thread that collects it ends the whole run.
+        self.addCleanup(gc.collect)
         self.tmp = tempfile.TemporaryDirectory()
         self.dir = self.tmp.name
         self.env = mock.patch.dict(os.environ, {'ARKYSUITE_USAGE_DIR': self.dir})

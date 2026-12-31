@@ -21,11 +21,12 @@ TEXT = {
     'Options': 'Tuỳ chọn',
     'Limits': 'Giới hạn',
     'Quick Battle': 'Đánh nhanh',
-    'Buy flags with Skystone': 'Mua cờ bằng Skystone',
+    'Buy flags': 'Mua cờ',
     'Max flags': 'Cờ tối đa',
+    'Up to {n} Skystone': 'Tối đa {n} Skystone',
     'Refresh with Gold': 'Refresh bằng Gold',
     'Max refreshes': 'Làm mới tối đa',
-    '= {n} Gold': '= {n} Gold',
+    'from {n} Gold': 'từ {n} Gold',
     'Opponent filter': 'Lọc đối thủ',
     'Pick': 'Chọn',
     'Avoid': 'Né',
@@ -88,6 +89,8 @@ TEXT = {
     'Could not save settings.': 'Không lưu được cài đặt.',
     'Another tool is running.': 'Một công cụ khác đang chạy.',
     'Looking for game…': 'Đang tìm game…',
+    'Fighting in Arena…': 'Đang đánh Arena…',
+    'No opponent to fight. Waiting for the free refresh…': 'Không còn đối thủ để đánh. Đang chờ làm mới miễn phí…',
     'Game not found or unavailable.': 'Không tìm thấy hoặc không thể dùng cửa sổ game.',
     'NPC mode started.': 'Đã bắt đầu chế độ NPC.',
     'Players mode started.': 'Đã bắt đầu chế độ Người chơi.',
@@ -98,7 +101,9 @@ TEXT = {
     'Out of flags': 'Đã hết cờ',
     'Out of Quick Match chances': 'Đã hết lượt Đánh nhanh',
     'No eligible opponent left (refresh is not free)': 'Không còn đối thủ phù hợp (hết lượt làm mới)',
-    'Could not verify the purchase': 'Chưa xác minh được giao dịch mua cờ',
+    'Could not verify the purchase': 'Chưa xác minh được giao dịch',
+    'The last purchase was tapped but not verified, so it is not counted: {price} {currency}.':
+        'Giao dịch cuối đã bấm nhưng chưa xác minh được nên chưa tính vào tổng: {price} {currency}.',
     'The game screen could not be verified': 'Chưa xác minh được màn hình game',
     'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}':
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}',
@@ -106,16 +111,16 @@ TEXT = {
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}  Làm mới: {refreshes}',
     'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {free} free / {gold} Gold ({spent} Gold)':
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}  Làm mới: {free} miễn phí / {gold} Gold ({spent} Gold)',
-    'Bought {flags} flags ({skystone} Skystone).': 'Đã mua {flags} cờ ({skystone} Skystone).',
+    'Bought {flags} flags ({price} {currency}).': 'Đã mua {flags} cờ ({price} {currency}).',
     'Saved {n} recent frames to {folder}.': 'Đã lưu {n} khung hình gần nhất vào {folder}.',
     'Details: logs\\app_error.log': 'Chi tiết: logs\\app_error.log',
     'Unexpected error: {err}': 'Lỗi không mong đợi: {err}',
-    'NPC: runs the NPC Challenge tab and always fights slot 3.\nPlayers: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and only uses Free refresh.\nOpponent slots: choose which of the 3 opponent slots (1 to 3, top to bottom) to fight in Players mode (fixed to 3 in NPC mode).':
-        'NPC: chạy ở tab NPC Challenge và luôn đánh ô thứ 3.\nNgười chơi: chạy ở tab Opponents, chọn ngẫu nhiên trong các ô đối thủ còn hợp lệ, bỏ qua đối thủ đã thua, làm mới danh sách sau khi thắng và chỉ bấm Refresh khi miễn phí.\nÔ đối thủ: chọn các ô trong 3 đối thủ (1 đến 3, từ trên xuống dưới) được phép đánh ở chế độ Người chơi (chế độ NPC cố định ô 3).',
-    'Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\nBuy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.\nRefresh with Gold: Players mode only, off by default. Gold only, never Skystone (5,000 Gold per refresh). A blank limit can spend all your Gold.':
-        'Đánh nhanh: dùng lượt Đánh nhanh có sẵn, rồi đánh thường đến khi đủ Số trận.\nMua cờ bằng Skystone: mặc định tắt. Mỗi 5 cờ giá 30 Skystone. Số cờ tối đa được làm tròn xuống bội số của 5. Để trống giới hạn có thể tiêu hết Skystone.\nRefresh bằng Gold: chỉ ở chế độ Người chơi, mặc định tắt. Chỉ dùng Gold, không dùng Skystone (5.000 Gold mỗi lần). Để trống giới hạn có thể tiêu hết Gold.',
-    'Players mode only. Pick up to 4 heroes. Pick: fight only opponents whose defense has at least N of them. Avoid: skip opponents with N or more of them. With no hero selected the filter is off. When no opponent qualifies, the tool refreshes for free or waits for the cooldown.':
-        'Chỉ dùng ở chế độ Người chơi. Chọn tối đa 4 hero. Chọn: chỉ đánh đối thủ có ít nhất N hero trong số đã chọn. Né: bỏ qua đối thủ có từ N hero trở lên trong số đó. Không chọn hero nào thì tắt lọc. Khi không có đối thủ hợp lệ, công cụ làm mới miễn phí hoặc chờ hết thời gian chờ.',
+    'NPC: runs the NPC Challenge tab and always fights slot 3.\nPlayers: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and uses Free refresh, or Gold if Refresh with Gold is on.\nOpponent slots: choose which of the 3 opponent slots (1 to 3, top to bottom) to fight in Players mode (fixed to 3 in NPC mode).':
+        'NPC: chạy ở tab NPC Challenge và luôn đánh ô thứ 3.\nNgười chơi: chạy ở tab Opponents, chọn ngẫu nhiên trong các ô đối thủ còn hợp lệ, bỏ qua đối thủ đã thua, làm mới danh sách sau khi thắng, bấm Refresh khi miễn phí, hoặc bằng Gold nếu bật Refresh bằng Gold.\nÔ đối thủ: chọn các ô trong 3 đối thủ (1 đến 3, từ trên xuống dưới) được phép đánh ở chế độ Người chơi (chế độ NPC cố định ô 3).',
+    'Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\nBuy flags: off by default. Each 5 flags cost 100 Friendship Points while the game offers it (once a day), then 30 Skystone. Max flags counts both and rounds down to a multiple of 5. A blank limit can spend all your Skystone.\nRefresh with Gold: Players mode only, off by default. Gold only, never Skystone. The price rises with each refresh in a row and returns to 5,000 Gold after a battle. A blank limit can spend all your Gold.':
+        'Đánh nhanh: dùng lượt Đánh nhanh có sẵn, rồi đánh thường đến khi đủ Số trận.\nMua cờ: mặc định tắt. Mỗi 5 cờ giá 100 Friendship Points khi game còn cho mua (1 lần mỗi ngày), sau đó giá 30 Skystone. Cờ tối đa tính cả hai loại và được làm tròn xuống bội số của 5. Để trống giới hạn có thể tiêu hết Skystone.\nRefresh bằng Gold: chỉ ở chế độ Người chơi, mặc định tắt. Chỉ dùng Gold, không dùng Skystone. Giá tăng sau mỗi lần làm mới liên tiếp và về 5.000 Gold sau khi đánh một trận. Để trống giới hạn có thể tiêu hết Gold.',
+    'Players mode only. Pick up to 4 heroes. Pick: fight only opponents whose defense has at least N of them. Avoid: skip opponents with N or more of them. With no hero selected the filter is off. When no opponent qualifies, the tool refreshes for free, or with Gold if Refresh with Gold is on, or waits for the cooldown.':
+        'Chỉ dùng ở chế độ Người chơi. Chọn tối đa 4 hero. Chọn: chỉ đánh đối thủ có ít nhất N hero trong số đã chọn. Né: bỏ qua đối thủ có từ N hero trở lên trong số đó. Không chọn hero nào thì tắt lọc. Khi không có đối thủ hợp lệ, công cụ làm mới miễn phí, hoặc bằng Gold nếu bật Refresh bằng Gold, hoặc chờ hết thời gian chờ.',
 }
 
 REASONS = {

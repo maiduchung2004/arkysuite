@@ -579,8 +579,8 @@ class App:
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
-                    thickness=6)
-        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
+                    thickness=self.skin.tight(6))
+        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=self.skin.tight((12, 3, 12, 5)))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
@@ -1047,9 +1047,13 @@ class App:
             frozen_args='--run auto-repeat-battle/app.py' if os.environ.get('ARKYSUITE_DATA') else None,
         )
 
+    def show_other_tool(self):
+        messagebox.showerror(t('title_error'), t('err_other_tool', name=hub_link.other_tool(self.hub, self.cfg.language)),
+                             parent=self.root)
+
     def ready_window(self):
         if self.hub and self.hub.blocked:
-            messagebox.showerror(t('title_error'), t('err_other_tool', name=self.hub.blocked), parent=self.root)
+            self.show_other_tool()
             return False
         if not self.find_window():
             messagebox.showerror(t('title_error'), t(self.emu.not_found_error_key()), parent=self.root)
@@ -1065,6 +1069,13 @@ class App:
             return
         if not self.ready_window():
             return
+        with hub_link.TapRight() as right:
+            if right:
+                self.begin_run(right)
+            else:
+                self.show_other_tool()
+
+    def begin_run(self, right):
         if self.cfg.pin_game:
             self.pin_game(True)
         self.emu.remember_devices()
@@ -1083,6 +1094,7 @@ class App:
         self.forget_history_undo()
         self.set_state('running')
         self.bot.start()
+        right.until(self.bot.thread)
         if self.cfg.tracker:
             self.show_tracker()
 

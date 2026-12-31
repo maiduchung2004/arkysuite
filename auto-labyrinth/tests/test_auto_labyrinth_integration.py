@@ -120,7 +120,7 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
     def test_fake_hub_blocks_other_tool_and_clears_block(self):
         tell_busy = method(self.hub, 'Hub', 'tell_busy')
         send = method(self.hub, 'Page', 'send', json=json)
-        poll = method(parsed('shared/hub_link.py'), 'EmbeddedRoot', '_poll')
+        poll = method(parsed('shared/hub_link.py'), 'EmbeddedRoot', '_poll', keep_ui_scale=lambda root: None)
 
         def simulated_page(name):
             page = SimpleNamespace(name=name, state={}, proc=SimpleNamespace(stdin=io.BytesIO()))
@@ -158,7 +158,7 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
         app = parsed(SCRIPT)
         busy = ast.literal_eval(assignment(app, 'BUSY'))
         pending = object()
-        poll = method(parsed('shared/hub_link.py'), 'EmbeddedRoot', '_poll')
+        poll = method(parsed('shared/hub_link.py'), 'EmbeddedRoot', '_poll', keep_ui_scale=lambda root: None)
         app_class = next(node for node in app.body if isinstance(node, ast.ClassDef) and node.name == 'App')
         init = next(node for node in app_class.body if isinstance(node, ast.FunctionDef) and node.name == '__init__')
         self.assertTrue(any(
@@ -170,11 +170,12 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
         for command in ('start', 'record'):
             with self.subTest(command=command):
                 showerror = Mock()
-                gate = method(app, 'App', 'hub_allows_game_action', HUB_PENDING=pending,
-                              messagebox=SimpleNamespace(showerror=showerror), t=lambda key, **_: key)
+                texts = {'messagebox': SimpleNamespace(showerror=showerror), 't': lambda key, **_: key}
+                gate = method(app, 'App', 'hub_allows_game_action', HUB_PENDING=pending, **texts)
+                other = method(app, 'App', 'show_other_tool', other_tool=lambda hub, _lang: hub.blocked,
+                               i18n=SimpleNamespace(get_language=lambda: 'en'), **texts)
                 action = method(app, 'App', command, BUSY=busy, HUB_PENDING=pending,
-                                messagebox=SimpleNamespace(showerror=showerror),
-                                t=lambda key, **_: key)
+                                **texts)
                 remote = SimpleNamespace(blocked=pending, _inbox=Queue(), _poll=lambda: None,
                                          after=lambda *_: None)
                 fake = SimpleNamespace(closing=False, state='idle', root=object(), hub=remote,
@@ -182,6 +183,7 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
                                        window=SimpleNamespace(alive=Mock(return_value=False)), save_settings=Mock(return_value=True), find_window=Mock(return_value=False))
                 fake.ready_window = lambda: fake.find_window()
                 fake.hub_allows_game_action = lambda: gate(fake)
+                fake.show_other_tool = lambda: other(fake)
                 action(fake)
                 fake.find_window.assert_not_called()
                 fake.window.alive.assert_not_called()

@@ -88,7 +88,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | Setting | Meaning |
 |---|---|
 | Steam / STOVE or Emulator | Where the game runs; remembered (the first time, the one the tool finds) |
-| Buttons at the top right | End sound (another on an error; a short one with a flashing taskbar icon when the game window needs you); keep the game on top; small bar (while running); light / dark; Arkysuite on GitHub, *Report a problem or send feedback* (bug button with a menu), *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon) |
+| Buttons at the top right | End sound (another on an error; a short one with a flashing taskbar icon when the game window needs you); keep the game on top; small bar (while running); light / dark; Arkysuite on GitHub, *Report a problem or send feedback* (bug button with a menu), *Support Arkysuite* (bank transfer QR or GitHub Sponsors) |
 | Max buys (next to each item) | Purchases per item in one run; the tool stops when every ticked item reaches its limit |
 | Max refreshes | 1 refresh = 3 Skystone (total shown left of the field) |
 | Stop after (minutes) | Run time limit, pauses not counted; an unconfirmed buy or refresh popup is cancelled, so nothing is spent. Blank or 0 = off |
@@ -109,7 +109,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 - A button that gets no answer is pressed again: at most 3 times, 2.5 s apart. **Confirm** is pressed again only when a new picture
   still shows the same popup and your gold / Skystone did not change. If the game lags and takes two presses, it can still spend twice.
 - **Stop** while the refresh popup is open presses *Cancel*, so no Skystone is spent.
-- After waiting for your mouse, it checks the screen again before it clicks.
+- Right before **Confirm**, and after waiting for your mouse, it checks the screen again before it clicks.
 - If the game loses its connection, it taps the message so the game reconnects.
 - If a window covers the shop or another screen opens, it does not click: it waits for the shop (15 s for a covered shop, 30–60 s for another
   screen), then scans the list again. If the shop does not come back, it stops and saves a screenshot.
@@ -127,7 +127,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | Could not scroll the list / The mouse kept moving over the game window | Keep your mouse off the game while the tool runs, then start again |
 | The game lost its connection to the server | The tool waits up to 60 s for the game to reconnect, then goes on where it was. If it stops, check the shop and start again |
 | Clicked Confirm but the popup did not close | The purchase or refresh may have gone through or not: check the shop, your gold and Skystone, then start again |
-| The game screen changed while waiting for the mouse | Go back to the Secret Shop and start again |
+| The game screen changed right before a click | Go back to the Secret Shop and start again |
 | Administrator rights needed / Windows blocks the tool from clicking the game | The game runs as administrator: answer **Yes** to reopen the tool as administrator |
 | Could not read gold / Skystone, or read it wrong | The run goes on with the number the tool worked out. When it ends, please press **Report** in the window that asks |
 | The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |

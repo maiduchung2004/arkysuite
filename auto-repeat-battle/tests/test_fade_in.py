@@ -165,7 +165,9 @@ class FakeGame:
     def press_start_as_player(self):
         self.show('battle')
 
-    def click(self, bx, by, hold=0):
+    def click(self, bx, by, hold=0, before_down=None):
+        if before_down:
+            before_down()
         if self.last == 'gone':
             raise AssertionError('tap on an unknown screen')
         point = bx, by

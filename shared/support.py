@@ -5,7 +5,7 @@ from tkinter import messagebox
 from flat_menu import FlatMenu, mix_color
 
 REPO_URL = 'https://github.com/maiduchung2004/arkysuite'
-SPONSOR_URL = ''
+SPONSOR_URL = 'https://github.com/sponsors/maiduchung2004'
 QR_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'donate_qr.png')
 
 TEXTS = {
@@ -68,8 +68,7 @@ def support_menu(button, colors, lang):
                      command=lambda: show_qr(button, colors, lang), state='normal' if has_qr else 'disabled')
     menu.add_command(label=text('menu_leaderboard', lang),
                      command=lambda: open_leaderboard(button, lang))
-    menu.add_command(label=text('menu_sponsors', lang) + ('' if SPONSOR_URL else text('soon', lang)),
-                     command=lambda: webbrowser.open(SPONSOR_URL), state='normal' if SPONSOR_URL else 'disabled')
+    menu.add_command(label=text('menu_sponsors', lang), command=lambda: webbrowser.open(SPONSOR_URL))
     show_menu(menu, button)
 
 

@@ -486,6 +486,33 @@ def main():
         dev = FakeDevice()
 
         def run(srv):
+            touch, asked = start(), []
+
+            def refuse():
+                asked.append('open')
+                raise KeyError('stop')
+            try:
+                touch.tap(20, 20, before_down=refuse)
+            except KeyError:
+                asked.append('refused')
+            time.sleep(0.05)
+            before = list(dev.lines)
+            touch.tap(20, 20, before_down=lambda: asked.append('allowed'))
+            wait_until(lambda: len(dev.lines) >= 4)
+            touch.close()
+            try:
+                touch.tap(20, 20, before_down=lambda: asked.append('closed'))
+            except adb_game.TouchNotSent:
+                asked.append('not sent')
+            return asked, before
+        asked, before = on_device(dev, run)
+        results.append(('before_down: asked after the connection check; a refusal sends nothing and leaves MaaTouch usable',
+                        asked == ['open', 'refused', 'allowed', 'not sent'] and before == [] and len(dev.lines) == 4,
+                        f'{asked} {before} {dev.lines}'))
+
+        dev = FakeDevice()
+
+        def run(srv):
             touch = start()
             out = {}
             try:

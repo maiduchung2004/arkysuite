@@ -20,7 +20,9 @@ from hero_filter import (
     identify_board,
     validate_icons,
 )
-from vision import ROOT, SLOT_STRIDE, SLOT_TOP, read_image
+from arena import Options
+from runner import run_arena
+from vision import ArenaVision, ROOT, SLOT_STRIDE, SLOT_TOP, read_image
 
 VERSION = 'epic_seven_1.0.1057'
 CALIB = ROOT / 'calib' / VERSION
@@ -79,6 +81,13 @@ class HeroFilterLogicTest(unittest.TestCase):
             self.assertNotIn(2, res.eligible_slots)
             self.assertTrue(res.has_unconfirmed)
 
+    def test_avoid_mode_rejects_a_row_without_portraits(self):
+        a, b = self._make_icon(10), self._make_icon(20)
+        hf = HeroFilter.from_templates({'h_a': [a]}, mode='avoid', min_match=1)
+        res = hf.evaluate_board(self._make_board([[], [b], [b, b, b]]))
+        self.assertEqual(res.eligible_slots, frozenset({1, 2}))
+        self.assertEqual([row.unconfirmed for row in res.rows], [True, False, False])
+
     def test_skin_variant_counts_as_same_hero(self):
         base, skin = self._make_icon(30), self._make_icon(31)
         board = self._make_board([[skin], [], []])
@@ -93,6 +102,41 @@ class HeroFilterLogicTest(unittest.TestCase):
             with self.assertRaises(MissingHeroIconError) as ctx:
                 HeroFilter(('c1001',), data_dir=td)
             self.assertEqual(ctx.exception.missing_codes, ('c1001',))
+
+
+class Pictures:
+    """Source, stop and log for run_arena. shown: (capture name or picture, n) in turn; 0 = until the next tap, n = n times."""
+
+    def __init__(self, shown):
+        self.shown = [(n, read_image(CALIB / f'{name}_1280x720.png') if isinstance(name, str) else name) for name, n in shown]
+        self.now, self.taps = 0.0, []
+
+    def capture(self):
+        left, image = self.shown[0]
+        if left == 1:
+            self.shown.pop(0)
+        elif left:
+            self.shown[0] = left - 1, image
+        return image
+
+    def click(self, *_point, before_down=None):
+        if before_down:
+            before_down()
+        self.shown.pop(0)
+
+    def input_available(self):
+        return True
+
+    def wait(self, seconds):
+        self.now += seconds
+
+    def is_set(self):
+        return self.now > 40 or not self.shown
+
+    def trace(self, text):
+        line = text()
+        if line.startswith('tap '):
+            self.taps.append(line.split()[1])
 
 
 @unittest.skipUnless(CALIB.is_dir() and _has_round_art(), 'local calib captures or draft-helper round art unavailable')
@@ -123,6 +167,60 @@ class HeroFilterCalibTest(unittest.TestCase):
         self.assertEqual(res_avoid.eligible_slots, frozenset({0}))
         self.assertFalse(res_avoid.has_unconfirmed)
         self.assertEqual(len(res_avoid.log_lines()), 3)
+
+    def test_rows_with_few_heroes_are_confirmed_at_every_saved_size(self):
+        hf = HeroFilter(('c1009',), mode='avoid', min_match=1, data_dir=str(DH_DATA))
+        for path in sorted(CALIB.glob('opponents_*.png')):
+            if 'opponents_3hero' in path.name:
+                continue
+            with self.subTest(capture=path.name):
+                res = hf.evaluate_board(read_image(path))
+                self.assertFalse(res.has_unconfirmed)
+                self.assertEqual(res.eligible_slots, frozenset({0, 1, 2}))
+
+    def test_real_pictures_filter_the_board_after_a_win_and_pay_once_for_a_late_board(self):
+        vision = ArenaVision(ROOT / 'assets')
+        # Every row of the streak board holds the avoided c1166.
+        for shown, options, taps, result in (
+                ((('opponents_1hero_free', 0), ('opponents_1hero_selected_free', 0), ('team_ready_normal', 0),
+                  ('battle_auto_off', 0), ('victory', 0), ('opponents_streak_selected_free', 0),
+                  ('popup_refresh_free', 0), ('opponents_streak_selected_free', 3), ('opponents_3hero_cooldown', 0)), {},
+                 ['slot_2', 'challenge', 'start', 'auto', 'confirm_result', 'refresh_free', 'confirm_refresh'],
+                 (1, 0, 0)),
+                ((('opponents_3hero_cooldown', 0), ('popup_refresh_paid', 0), ('opponents_3hero_cooldown', 3),
+                  ('opponents_2hero_cooldown', 0), ('popup_refresh_paid_break_streak', 0),
+                  ('opponents_2hero_cooldown', 0)),
+                 {'buy_refresh_gold': True, 'max_refresh_gold': None},
+                 ['refresh_paid', 'confirm_refresh_paid'] * 2, (0, 1, 5000))):
+            with self.subTest(taps=taps):
+                game = Pictures(shown)
+                hero_filter = HeroFilter(('c1166',), mode='avoid', min_match=1, data_dir=str(DH_DATA))
+                run = run_arena(vision, game, Options(None, None, mode='battle', allowed_slots=(2,),
+                                                      filter_heroes=('c1166',), filter_mode='avoid', **options),
+                                game, game, lambda: None, clock=lambda: game.now, hero_filter=hero_filter)
+                self.assertEqual(game.taps, taps)
+                self.assertEqual((run.free_refreshes, run.gold_refreshes, run.gold_spent), result)
+
+    def test_a_half_drawn_list_is_never_challenged(self):
+        # Every row of this list holds the avoided c1062; with portraits 2 to 4 not drawn yet each one looks allowed.
+        full = read_image(CALIB / 'opponents_streak_selected_free_1280x720.png')
+        half, k = full.copy(), 4 / 3
+        for slot in range(3):
+            y0, y1 = round((SLOT_TOP + 8 + SLOT_STRIDE * slot) * k), round((SLOT_TOP + 74 + SLOT_STRIDE * slot) * k)
+            half[y0:y1, round(488 * k):round(676 * k)] = half[y0:y1, round(690 * k):round(692 * k)].mean(axis=(0, 1))
+        hero_filter = HeroFilter(('c1062',), mode='avoid', min_match=1, data_dir=str(DH_DATA))
+        self.assertEqual([hero_filter.evaluate_board(image).eligible_slots for image in (half, full)],
+                         [frozenset({0, 1, 2}), frozenset()])
+        for case, slot, shown, taps in (
+                ('selected before the run', 2, [(half, 1), (full, 0)], ['refresh_free']),
+                ('selected before the run, two half pictures', 2, [(half, 2), (full, 0)], ['refresh_free']),
+                ('drawn after the slot tap', 0, [(half, 0), (full, 0)], ['slot_0', 'refresh_free'])):
+            with self.subTest(case=case):
+                game = Pictures(shown)
+                run_arena(ArenaVision(ROOT / 'assets'), game,
+                          Options(None, None, mode='battle', allowed_slots=(slot,), filter_heroes=('c1062',), filter_mode='avoid'),
+                          game, game, lambda: None, clock=lambda: game.now, hero_filter=hero_filter)
+                self.assertEqual(game.taps, taps)
 
     def test_negative_frames_return_no_hero(self):
         for capture in ('npc_list_ready', 'victory', 'defeat'):

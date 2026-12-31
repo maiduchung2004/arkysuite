@@ -47,6 +47,9 @@ steam_window.GameWindow.find = lambda self: False
 
 import forge  # noqa: E402
 import adb_game  # noqa: E402
+import hub_link  # noqa: E402
+
+hub_link.TapRight.NAME += f'_test_{os.getpid()}'  # never the name real tools use
 
 forge.SETTINGS, forge.LOGS = SETTINGS, LOGS
 forge.HISTORY = os.path.join(LOGS, 'history.csv')
@@ -54,7 +57,7 @@ forge.DIAG = os.path.join(LOGS, 'diag')
 forge.GameWindow.find = lambda self: False
 
 
-def _no_adb_server(serial, service, timeout=10.0):
+def _no_adb_server(serial, service, timeout=10.0, before_send=None):
     raise adb_game.AdbServerDown('tests never talk to the real adb server')
 
 

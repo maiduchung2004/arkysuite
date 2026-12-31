@@ -41,7 +41,7 @@ order is: sell, FEVER, Missions, Requests, upgrades, Challenge.
 |---|---|
 | Check every (seconds) | How often the tool looks at the game (default 5) |
 | Stop after (minutes) | Stops after this time and shows a progress bar (blank = no limit) |
-| Buttons at the top right | Sound at the end; keep the game on top; show the small bar; light / dark; Arkysuite on GitHub; *Report a problem or send feedback*; *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon). Help: [SUPPORT.md](../SUPPORT.md) |
+| Buttons at the top right | Sound at the end; keep the game on top; show the small bar; light / dark; Arkysuite on GitHub; *Report a problem or send feedback*; *Support Arkysuite* (bank transfer QR or GitHub Sponsors). Help: [SUPPORT.md](../SUPPORT.md) |
 | Compact tracker while running | A small bar instead of the window while it runs |
 | *Game window* *(Steam / STOVE)* | **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (a window that is too small becomes 960 × 540) |
 | *Advanced:* ADB address *(Emulator)* | Manual ADB address (for example `127.0.0.1:5555`); blank = auto-detect |

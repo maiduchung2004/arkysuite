@@ -19,6 +19,7 @@ import emu_source  # noqa: E402
 from fakes import FakeHub, crash_callback_checks, look_checks, stop_key_checks  # noqa: E402
 import forge  # noqa: E402
 import history_ui  # noqa: E402
+import hub_link  # noqa: E402
 import i18n  # noqa: E402
 import run_records  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
@@ -165,6 +166,9 @@ class FakeBot:
 
     def start(self):
         self._alive.set()
+
+    def join(self):
+        """Frees the right to tap at once: these tests start many runs."""
 
     def stop(self, now=False):
         self.stops.append(now)
@@ -643,6 +647,11 @@ def emulator_checks(results):
                     and 'Running on: BlueStacks (emulator-5554, 1280 × 720)' in log, log[:120]))
     FakeBot.last.finish_run()
     a.pump()
+    with hub_link.TapRight():
+        a.start()
+    other = i18n.t('err_other_tool', name=hub_link.OTHER_TOOL[i18n.get_language()])
+    results.append(('another tool taps the game: Start is refused and says so', a.bot in (None, FakeBot.last)
+                    and a.state != 'running' and ERRORS[-1][1] == other, f'{a.state} {ERRORS[-1:]}'))
 
     use_emu(a, FakeEmu(serial='R58M123ABC'))
     a.find_window()

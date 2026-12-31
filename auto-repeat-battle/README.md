@@ -28,7 +28,7 @@ stages or **Stop after (minutes)** is set. The *History* tab lists every run: se
 
 | Setting | Meaning |
 |---|---|
-| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then Arkysuite on GitHub, *Report a problem or send feedback* and *Support Arkysuite* (bank transfer QR; GitHub Sponsors coming soon) |
+| Buttons at the top right | Sound at the end; keep the game on top (turning it off or closing the tool restores the previous state); show the small bar (while running); light / dark; then Arkysuite on GitHub, *Report a problem or send feedback* and *Support Arkysuite* (bank transfer QR or GitHub Sponsors) |
 | *Modes:* Auto always on | Turns the **AUTO** button in battle back on when it is off. Off by default: **AUTO** must already be on in battle. The AUTO switch under the Supporter on the team screen is left as you set it |
 | Compact tracker while running | A small bar replaces the window while it runs |
 | *Advanced:* Game window *(Steam / STOVE)* | No size setting: **Start** resizes the game window by itself when it is not 16:9 or narrower than 960 px (to 960 × 540 at the smallest) |

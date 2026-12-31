@@ -15,7 +15,12 @@ LOG_UNKNOWN = 1.0
 RECENT_FRAMES = 30
 RECENT_EVERY = 0.5
 NO_ANSWER_STOPS = ('NO_ANSWER', 'PURCHASE_UNPROVEN', 'QUICK_MODE_UNPROVEN')
-SELECT_ACTIONS = ('select_npc', 'slot_0', 'slot_1', 'slot_2')
+# A list picture in these states can authorise a slot or Challenge tap, so it is judged.
+FILTERED_PENDING = (None, 'slot_0', 'slot_1', 'slot_2', 'challenge')
+
+
+class StopPressed(Exception):
+    """Ends a tap before its button goes down."""
 
 
 def _cooldown_sleep(run, now, options):
@@ -41,17 +46,19 @@ def _still_text(diag_buf):
 
 
 def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotonic, on_update=None,
-              diag_buf=None, on_buy_flags=None, on_refresh_gold=None, hero_filter=None):
+              diag_buf=None, on_buy_flags=None, on_refresh_gold=None, on_wait=None, hero_filter=None):
     """Source supplies capture, input_available and click. Stop is a threading.Event."""
     started = clock()
     run = ArenaRun(options, started)
     run.last_image = None
     run.last_screen = 'unknown'
     run.last_screen_at = started
+    run.unproven_purchase = None  # (tap, price, currency) from the tap until its proof
     last_tapped_frame = None
     activity_sent = False
     last_counts = (run.battles, run.purchases, run.free_refreshes, run.gold_refreshes)
     last_filter_sig = None
+    waiting = False
     seen_screen = None
     seen_at = started
     unknown_since = None
@@ -87,6 +94,10 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
         run.last_screen = name
         run.last_screen_at = at
 
+    def hold_after_stop():
+        if stop.is_set():
+            raise StopPressed
+
     def log_no_answer(name, since, attempt):
         secs = max(0.0, clock() - since)
         try_part = f', try {attempt}/3' if attempt else ''
@@ -116,7 +127,7 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
         note_screen(frame.screen, captured_at)
         filter_result = None
         if (hero_filter is not None and options.mode == 'battle'
-                and frame.screen in ArenaRun.OPPONENTS and run.pending is None
+                and frame.screen in ArenaRun.OPPONENTS and run.pending in FILTERED_PENDING
                 and isinstance(image, np.ndarray) and image.ndim == 3):
             allowed_now = [s for s in options.allowed_slots if s not in (run.lost_slots | frame.lost_slots)]
             filter_result = hero_filter.evaluate_board(image, allowed_slots=allowed_now,
@@ -127,26 +138,29 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
                 for line in filter_result.log_lines():
                     log.trace(lambda l=line: l)
         prev_purchases = run.purchases
-        prev_balance = run.balance_before_buy
         prev_free_ref = run.free_refreshes
         prev_wins = run.wins
         prev_gold_ref = run.gold_refreshes
         prev_gold_spent = run.gold_spent
         action = run.advance(frame, clock(), stopped=stop.is_set(), filter_result=filter_result)
+        if run.unproven_purchase and run.pending != run.unproven_purchase[0]:
+            run.unproven_purchase = None
+        for note in run.notes:
+            log.trace(lambda n=note: n)
+        run.notes.clear()
         if run.free_refreshes > prev_free_ref or run.wins > prev_wins:
             last_filter_sig = None
         if run.purchases > prev_purchases:
-            if prev_balance is not None:
-                bal, price = prev_balance
-                log.trace(lambda bal=bal, after=frame.skystone, price=price, flags=frame.flags:
-                          f'buy_flags: status=ok skystone before={bal} after={after} expected={bal - price} '
-                          f'flags={flags} proof=number')
+            before, price, currency = run.flag_purchase
+            log.trace(lambda before=before, after=frame.skystone, price=price, currency=currency, flags=frame.flags:
+                      f'buy_flags: status=ok price={price} {currency} skystone before={before} after={after} '
+                      f'flags={flags} proof=number')
             if on_buy_flags is not None:
-                on_buy_flags(run)
+                on_buy_flags(run, price, currency)
         if run.gold_refreshes > prev_gold_ref:
             delta = run.gold_spent - prev_gold_spent
             log.trace(lambda g=frame.gold, d=delta, n=run.gold_refreshes:
-                      f'refresh_gold: status=ok gold_after={g} spent={d} count={n}')
+                      f'refresh_gold: status=ok gold_after={g} spent={d} count={n} proof=board')
             last_filter_sig = None
             if on_refresh_gold is not None:
                 on_refresh_gold(run, delta)
@@ -174,25 +188,34 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
             if clock() - captured_at > POLL_SECONDS:
                 run.stop('STALE_CAPTURE')
                 break
-            if action.name == 'connection_retry':
-                attempt = 0
-            elif action.name in SELECT_ACTIONS:
-                attempt = run.select_attempts
-            else:
-                attempt = run.repeat_attempts
+            attempt = 0 if action.name == 'connection_retry' else run.repeat_attempts
             if attempt > 1 and tapped_name == action.name and tapped_at is not None:
                 log_no_answer(action.name, tapped_at, attempt - 1)
             try_part = f' try {attempt}/3' if attempt else ''
             age_ms = (clock() - captured_at) * 1000
-            log.trace(lambda a=action, tp=try_part, ms=age_ms: f'tap {a.name} {a.point}{tp} picture={ms:.0f} ms: sent')
-            if stop.is_set():
+            try:
+                # On Steam the pointer moves 50 ms before the button goes down.
+                source.click(*action.point, before_down=hold_after_stop)
+            except StopPressed:
+                log.trace(lambda a=action: f'tap {a.name} held back: Stop was pressed')
                 run.stop('STOPPED')
                 break
-            source.click(*action.point)
+            except Exception:
+                log.trace(lambda a=action, tp=try_part: f'tap {a.name} {a.point}{tp}: failed, it may have been sent')
+                raise
+            log.trace(lambda a=action, tp=try_part, ms=age_ms: f'tap {a.name} {a.point}{tp} picture={ms:.0f} ms: sent')
+            if action.name == 'confirm_refresh_paid':
+                run.unproven_purchase = action.name, run.refresh_price, 'Gold'
+            elif action.name == 'buy_flags':
+                run.unproven_purchase = action.name, *run.flag_purchase[1:]
             tapped_name = action.name
             tapped_at = clock()
             tapped_attempt = attempt
             last_tapped_frame = image.copy()
-        wait = _cooldown_sleep(run, clock(), options) if run.waiting_cooldown_until is not None else POLL_SECONDS
+        if waiting != (run.waiting_cooldown_until is not None):
+            waiting = not waiting
+            if on_wait is not None:
+                on_wait(waiting)
+        wait = _cooldown_sleep(run, clock(), options) if waiting else POLL_SECONDS
         stop.wait(wait)
     return run

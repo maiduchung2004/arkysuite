@@ -726,10 +726,10 @@ class App:
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
-                    thickness=6)
-        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
+                    thickness=self.skin.tight(6))
+        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=self.skin.tight((12, 3, 12, 5)))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
-              padding=[('selected', (12, 3, 12, 5))])
+              padding=[('selected', self.skin.tight((12, 3, 12, 5)))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
                     bordercolor=c['panel'], lightcolor=c['panel'], darkcolor=c['panel'], rowheight=self.skin.px(20))
         s.map('Treeview', background=[('selected', c['accent'])], foreground=[('selected', c['accent_fg'])])
@@ -997,7 +997,7 @@ class App:
 
     def ready_window(self):
         if self.hub and self.hub.blocked:
-            messagebox.showerror(t('title_error'), t('err_other_tool', name=self.hub.blocked))
+            self.show_other_tool()
             return False
         if not self.find_window():
             messagebox.showerror(t('title_error'), t(self.emu.not_found_error_key()))
@@ -1029,6 +1029,16 @@ class App:
             return
         if not self.ready_window() or not self.check_admin() or not self.ensure_game_size():
             return
+        with hub_link.TapRight() as right:
+            if right:
+                self.begin_scan(right)
+            else:
+                self.show_other_tool()
+
+    def show_other_tool(self):
+        messagebox.showerror(t('title_error'), t('err_other_tool', name=hub_link.other_tool(self.hub, i18n.get_language())))
+
+    def begin_scan(self, right):
         self.scanning = True
         self.state_before_scan = self.run_state
         self.run_state = 'scanning'
@@ -1049,7 +1059,9 @@ class App:
                 result = t('scan_error', e=repr(e))
             self.q.put(('scan_done', result))
 
-        threading.Thread(target=work, daemon=True).start()
+        thread = threading.Thread(target=work, daemon=True)
+        thread.start()
+        right.until(thread)
 
     def start(self):
         if self.bot or self.scanning:
@@ -1080,6 +1092,13 @@ class App:
                 return
         if not self.check_admin() or not self.ensure_game_size():
             return
+        with hub_link.TapRight() as right:
+            if right:
+                self.begin_run(right, limits, targets)
+            else:
+                self.show_other_tool()
+
+    def begin_run(self, right, limits, targets):
         saved = self.save_settings()
         try:
             self.bot = ShopBot(self.window, limits, targets, auto_restore=self.restore_var.get(),
@@ -1113,6 +1132,7 @@ class App:
         run_records.start_log(self.bot.logfile, VERSION, TITLE, where, i18n.get_language(),
                               settings_text(saved, RUN_SETTINGS).replace(': ', '=').replace('\n', ', '))
         self.bot.start()
+        right.until(self.bot.thread)
         self.render_stats(self.bot.stats)
         self.render_bar()
         if self.tracker_var.get():

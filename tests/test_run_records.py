@@ -286,7 +286,8 @@ class PictureTest(RunCase):
             f'pictures/diag/run_{chosen}/02_190000_-0.0s.jpg',
             f'pictures/diag/run_{chosen}/01_190000_-1.0s.jpg',
         ])
-        items, default_id = run_records.run_choices(runs, lang='vi', limit=2, include_id=chosen)
+        with mock.patch.object(run_records, 'datetime', mock.Mock(now=lambda: NOW)):
+            items, default_id = run_records.run_choices(runs, lang='vi', limit=2, include_id=chosen)
         self.assertEqual(default_id, '20261223_180000')
         self.assertEqual([rid for rid, _ in items], ['20261223_190000', '20261223_180000', chosen])
         self.assertEqual(run_records.short_duration(3900, 'vi'), '1h 5p')

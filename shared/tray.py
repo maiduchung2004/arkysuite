@@ -34,8 +34,8 @@ class NotifyIcon(ctypes.Structure):
 
 
 class Tray:
-    def __init__(self, root, icon_path, on_open, on_menu, on_reminder, on_reopen):
-        self.root, self.on_open, self.on_menu, self.on_reminder = root, on_open, on_menu, on_reminder
+    def __init__(self, root, icon_path, on_open, on_menu, on_balloon, on_reopen):
+        self.root, self.on_open, self.on_menu, self.on_balloon = root, on_open, on_menu, on_balloon
         self.on_reopen = on_reopen
         self.visible = False
         self.pending = deque()
@@ -82,7 +82,7 @@ class Tray:
             self.pending.append(self.on_reopen)
             return 0
         if message == MESSAGE:
-            action = {0x0202: self.on_open, 0x0205: self.show_menu, 0x0405: self.on_reminder}.get(lparam)
+            action = {0x0202: self.on_open, 0x0205: self.show_menu, 0x0405: self.on_balloon}.get(lparam)
             if action:
                 self.pending.append(action)
             return 0

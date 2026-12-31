@@ -11,7 +11,7 @@ import i18n
 import numfmt
 from hub_link import TOOL_SIZE
 from numfmt import UNITS
-from ui_style import COL_GAP, LEFT_COL, MARGIN, TITLE_GAP
+from ui_style import COL_GAP, LEFT_COL, MARGIN, TITLE_GAP, tight
 
 BOOKMARKS_PER_PULL = 5
 MEDALS_PER_PULL = 50
@@ -212,6 +212,7 @@ class PlannerTab(ttk.Frame):
     def __init__(self, parent, skin_px=None, t=None, settings=None, ticked=None, skin=None, assets=None):
         super().__init__(parent)
         self.px = skin_px or (lambda n: n)
+        self.tight = lambda value: tight(value, self.px(1000) / 1000)
         self.t = t
         self.skin = skin
         self.assets = assets
@@ -232,10 +233,10 @@ class PlannerTab(ttk.Frame):
         self.columnconfigure(1, weight=1, uniform='card')
         self.rowconfigure(0, weight=1)
         card, head, sec = self._card(0, 'sec_inputs')
-        card.grid(padx=(0, PAD // 2))
+        card.grid(padx=self.tight((0, PAD // 2)))
         self._build_inputs(head, sec)
         card, _, sec = self._card(1, 'sec_plan')
-        card.grid(padx=(PAD - PAD // 2, 0))
+        card.grid(padx=self.tight((PAD - PAD // 2, 0)))
         self._build_plan(sec)
         self.recalculate()
 
@@ -250,13 +251,13 @@ class PlannerTab(ttk.Frame):
         return widget
 
     def _card(self, column, key):
-        frame = ttk.Frame(self, style='Card.TFrame', padding=CARD_PAD)
+        frame = ttk.Frame(self, style='Card.TFrame', padding=self.tight(CARD_PAD))
         frame.grid(row=0, column=column, sticky='nsew')
         head = ttk.Frame(frame, style='CardInner.TFrame')
         head.pack(fill='x')
         self._tr(ttk.Label(head, style='Section.TLabel'), key).pack(side='left')
         content = ttk.Frame(frame, style='CardInner.TFrame')
-        content.pack(fill='both', expand=True, pady=(TITLE_GAP, 0))
+        content.pack(fill='both', expand=True, pady=self.tight((TITLE_GAP, 0)))
         return frame, head, content
 
     def _build_inputs(self, head, sec):
@@ -264,10 +265,12 @@ class PlannerTab(ttk.Frame):
                                              command=self.clear_inputs), 'btn_clear')
         self.clear_btn.pack(side='right')
         sec.columnconfigure(0, weight=1)
-        sec.columnconfigure(3, minsize=self.px(PULLS_W) + 2 * 2 + PULLS_PAD)
+        # Below 100% the font shrinks less than the boxes do, so this column gives up 2 px.
+        pulls_w = self.px(PULLS_W) - (2 if self.px(1000) < 990 else 0)
+        sec.columnconfigure(3, minsize=pulls_w + self.tight(2 * 2 + PULLS_PAD))
         for col, key in ((1, 'col_have'), (2, 'col_want')):
             self._tr(ttk.Label(sec, style='CardMuted.TLabel'), key).grid(row=0, column=col, sticky='e',
-                                                                         padx=(4, 0))
+                                                                         padx=self.tight((4, 0)))
         for row, (name, icon_name) in enumerate(zip(ROW_NAMES, ('covenant', 'mystic', 'skystone', 'gold'))):
             icon = self._icon(icon_name)
             label = ttk.Label(sec, style='Card.TLabel', **({'image': icon, 'compound': 'left'} if icon else {}))
@@ -282,12 +285,12 @@ class PlannerTab(ttk.Frame):
             var = tk.StringVar(sec, value=amount_text(self._saved.get(key, 0)))
             entry = ttk.Entry(sec, textvariable=var, width=8 if col == 0 else 7, justify='right', validate='key',
                               validatecommand=(amounts if key == 'gold_owned' else digits, '%P'))
-            entry.grid(row=row + 1, column=col + 1, padx=(4, 0), pady=self.px(3))
+            entry.grid(row=row + 1, column=col + 1, padx=self.tight((4, 0)), pady=self.px(3))
             var.trace_add('write', lambda *a, e=entry: (e.config(style='TEntry'), self.schedule()))
             self.vars[key], self.entries[key] = var, entry
             if key in PER_PULL:
-                pulls = ttk.Label(sec, style='CardMuted.TLabel', wraplength=self.px(PULLS_W))
-                pulls.grid(row=row + 1, column=col + 2, sticky='w', padx=(PULLS_PAD, 0))
+                pulls = ttk.Label(sec, style='CardMuted.TLabel', wraplength=pulls_w)
+                pulls.grid(row=row + 1, column=col + 2, sticky='w', padx=self.tight((PULLS_PAD, 0)))
                 self.pull_labels[key] = pulls
 
         ttk.Frame(sec, style='PaneLine.TFrame', height=1).grid(row=5, column=0, columnspan=4, sticky='ew',

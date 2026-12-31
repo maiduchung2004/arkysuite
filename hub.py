@@ -18,10 +18,9 @@ from tkinter import messagebox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, 'shared'))
-from hub_link import (ADMIN_TEXTS, MENU_W, TOOL_SIZE, VERSION, keep_awake, relaunch_as_admin,  # noqa: E402
-                      release_instances, single_instance, use_logo)
+from hub_link import (ADMIN_TEXTS, MENU_W, TOOL_SIZE, VERSION, WINDOW_SIZE, apply_ui_scale, keep_awake,  # noqa: E402
+                      keep_ui_scale, relaunch_as_admin, release_instances, single_instance, use_logo)
 from lang import Lang, detect as detect_language    # noqa: E402
-from checklist import Checklist, SERVERS           # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
 import error_reports                                # noqa: E402
 import notices                                      # noqa: E402
@@ -58,6 +57,8 @@ SYNCED = {'sound': None,
           'pin_game': ('secret-shop', 'auto-repeat-battle', 'idle-forge', 'auto-labyrinth'),
           'topmost': ('draft-helper', 'gear-check')}
 LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
+WINDOW_SIZES = {f'{w}x{h}': (w, h) for w, h in ((960, 540), WINDOW_SIZE, (1600, 900), (1920, 1080), (2560, 1440))}
+FOLLOW_WINDOWS = 'windows'
 STRINGS = {
     'not_open': {'en': 'Not open', 'vi': 'Chưa mở'},
     'in_development': {'en': 'Work in progress', 'vi': 'Đang phát triển'},
@@ -97,8 +98,14 @@ STRINGS = {
     'menu_updates': {'en': 'Show news', 'vi': 'Báo tin mới'},
     'menu_usage_stats': {'en': 'Share usage statistics', 'vi': 'Gửi thống kê sử dụng'},
     'menu_error_reports': {'en': 'Send errors automatically', 'vi': 'Gửi lỗi tự động'},
+    'menu_window_size': {'en': 'Window size', 'vi': 'Cỡ cửa sổ'},
+    'follow_windows': {'en': 'Follow Windows', 'vi': 'Theo Windows'},
+    'size_restart': {'en': 'Arkysuite will close and open again at the new size.\nOpen tools will close too.',
+                     'vi': 'Arkysuite sẽ đóng rồi tự mở lại với cỡ mới.\nCác tool đang mở cũng sẽ đóng.'},
+    'size_small_text': {'en': 'Text is small and harder to read at this size.', 'vi': 'Ở cỡ này chữ nhỏ và khó đọc hơn.'},
+    'size_busy': {'en': 'Stop the running tool and close the other Arkysuite windows, then choose the size again.',
+                  'vi': 'Hãy dừng tool đang chạy và đóng các cửa sổ Arkysuite khác, rồi chọn lại cỡ cửa sổ.'},
     'menu_language': {'en': 'Language', 'vi': 'Ngôn ngữ'},
-    'menu_checklist': {'en': 'Checklist', 'vi': 'Danh sách việc cần làm'},
     'menu_close_tray': {'en': 'Close to notification area', 'vi': 'Đóng xuống khay hệ thống'},
     'menu_restore': {'en': 'Open Arkysuite', 'vi': 'Mở Arkysuite'},
     'menu_exit': {'en': 'Exit Arkysuite', 'vi': 'Thoát Arkysuite'},
@@ -109,7 +116,7 @@ STRINGS = {
 }
 _text = Lang(STRINGS, LANGUAGES)
 t = _text.t
-ICON_SIZES, ARKY_SIZES = (28, 32, 40, 48), (144, 180, 216, 288)
+ICON_SIZES, ARKY_SIZES = (21, 28, 32, 40, 48), (108, 144, 180, 216, 288)
 LATEST_API = support.REPO_URL.replace('https://github.com/', 'https://api.github.com/repos/') + '/releases/latest'
 RELEASES = report.RELEASES_URL
 CHECK_EVERY = 24 * 3600
@@ -137,6 +144,7 @@ def fetch_latest():
 
 
 def load_settings(path=SETTINGS):
+    new = not os.path.exists(path)
     try:
         with open(path, encoding='utf-8') as f:
             got = json.load(f)
@@ -145,19 +153,14 @@ def load_settings(path=SETTINGS):
     got = got if isinstance(got, dict) else {}
     pairs = {k: got.get(k) for k in ('pos', 'size')}
     accepted = got.get('accepted') if isinstance(got.get('accepted'), list) else []
-    checklist = got.get('checklist')
-    checklist = checklist if isinstance(checklist, dict) else {}
-    progress = checklist.get('progress')
-    progress = {k: v for k, v in progress.items() if k in SERVERS and isinstance(v, dict)} if isinstance(progress, dict) else {}
-    server = checklist.get('server')
     good = {k: v for k, v in pairs.items() if isinstance(v, list) and len(v) == 2 and all(type(n) is int for n in v)}
     return {'theme': got.get('theme') if got.get('theme') in ('light', 'dark') else 'dark',
             'language': got.get('language') if got.get('language') in LANGUAGES else detect_language(),
             'tool': got.get('tool') if got.get('tool') in [t[0] for t in TOOLS] else TOOLS[0][0],
             'pos': good.get('pos'), 'size': good.get('size') or [640, 560],
+            'window_size': got.get('window_size') if got.get('window_size') in (FOLLOW_WINDOWS, *WINDOW_SIZES)
+            else '{}x{}'.format(*WINDOW_SIZE) if new else FOLLOW_WINDOWS,
             'accepted': [k for k in CLICKERS if k in accepted],
-            'checklist': {'server': server if isinstance(server, str) and server in SERVERS else '',
-                          'enabled': checklist.get('enabled') is True, 'progress': progress},
             'updates': got.get('updates') if isinstance(got.get('updates'), bool) else True,
             **{k: got.get(k) if isinstance(got.get(k), bool) else None for k in SYNCED},
             'close_to_tray': got.get('close_to_tray') is True,
@@ -188,13 +191,43 @@ def log_error(text):
 
 
 def work_area(x, y):
+    user32.MonitorFromPoint.restype = ctypes.c_void_p
+    return monitor_work(user32.MonitorFromPoint(wintypes.POINT(x, y), 0))
+
+
+def monitor_work(monitor):
     class Info(ctypes.Structure):
         _fields_ = [('size', wintypes.DWORD), ('full', wintypes.RECT), ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
-    user32.MonitorFromPoint.restype = ctypes.c_void_p
-    monitor, info = user32.MonitorFromPoint(wintypes.POINT(x, y), 0), Info(ctypes.sizeof(Info))
+    info = Info(ctypes.sizeof(Info))
     if not monitor or not user32.GetMonitorInfoW(ctypes.c_void_p(monitor), ctypes.byref(info)):
         return None
     return info.work.left, info.work.top, info.work.right, info.work.bottom
+
+
+def window_room(pos):
+    """(width, height) in pixels left for the content of a window at `pos`, on its monitor or else on the main one."""
+    user32.MonitorFromPoint.restype = ctypes.c_void_p
+    # The invisible frame of a window at the edge of a monitor starts on the monitor beside it.
+    monitor = user32.MonitorFromPoint(wintypes.POINT(pos[0] + 60, pos[1] + 15) if pos else wintypes.POINT(0, 0), 1)
+    area, dpi = monitor_work(monitor) or (0, 0, 0, 0), [wintypes.UINT(96), wintypes.UINT(96)]
+    try:
+        ctypes.windll.shcore.GetDpiForMonitor(ctypes.c_void_p(monitor), 0, *map(ctypes.byref, dpi))
+        title, frame, padding = (user32.GetSystemMetricsForDpi(part, dpi[0].value) for part in (4, 33, 92))
+    except (OSError, AttributeError):
+        title, frame, padding = (user32.GetSystemMetrics(part) for part in (4, 33, 92))
+    return area[2] - area[0] - 2 * (frame + padding), area[3] - area[1] - title - frame - padding
+
+
+def sizes_that_fit(room):
+    """1280x720 and smaller are always offered."""
+    return [key for key, (w, h) in WINDOW_SIZES.items() if w <= WINDOW_SIZE[0] or (w <= room[0] and h <= room[1])]
+
+
+def scale_for(choice, room):
+    """Zoom of the whole window, 0 = the Windows display scale. A size too large for the monitor becomes the largest that fits."""
+    if choice == FOLLOW_WINDOWS:
+        return 0
+    return min(WINDOW_SIZES[choice][0], max(WINDOW_SIZES[key][0] for key in sizes_that_fit(room))) / WINDOW_SIZE[0]
 
 
 class Page:
@@ -277,6 +310,9 @@ class Page:
         except OSError:
             pass
         env = {**os.environ, 'ARKYSUITE_LANGUAGE': self.hub.cfg['language'], 'ARKYSUITE_HUB_THEME_SYNC': '1'}
+        env.pop('ARKYSUITE_UI_SCALE', None)
+        if self.hub.root.ui_scale:
+            env['ARKYSUITE_UI_SCALE'] = str(self.hub.root.ui_scale)
         for key in SYNCED:
             name, value = 'ARKYSUITE_' + key.upper(), self.hub.cfg[key]
             env.pop(name, None)
@@ -327,6 +363,7 @@ class Page:
 
 class Hub:
     question = None
+    restart = None
 
     def __init__(self, root, settings=SETTINGS, tools=TOOLS, page=Page,
                  max_warm=MAX_WARM_TOOLS, idle_evict=IDLE_EVICT_SEC):
@@ -342,7 +379,10 @@ class Hub:
         self._fit_layout = self._fit_resizable = self._fit_topmost = self._shown_page = None
         self._theme_seq, self._theme_pending, self._theme_wait_job = 0, None, None
         self._bg_theme_job = None
-        self.scale = root.winfo_fpixels('1i') / 96
+        apply_ui_scale(root, scale_for(self.cfg['window_size'], window_room(self.cfg['pos'])))
+        self.scale = root.ui_scale or root.winfo_fpixels('1i') / 96
+        if root.ui_scale:
+            self.cfg['size'] = [self.px(n) for n in TOOL_SIZE]
         root.title(TITLE)
         use_logo(root, HERE)
         self.menu = tk.Frame(root, width=self.px(MENU_W))
@@ -378,6 +418,7 @@ class Hub:
         self.ask_sending_soon = False
         self.manual, self.manual_job = None, None
         self.lang_var = tk.StringVar(root, self.cfg['language'])
+        self.size_var = tk.StringVar(root, self.cfg['window_size'])
         self.version_label = tk.Label(self.menu, text=f'\u2699  v{VERSION}', font=(FONT, 9), bd=0, cursor='hand2',
                                       padx=self.px(10) + 1, pady=self.px(3) + 1, highlightthickness=0)
         self.version_size = self.version_label.winfo_reqwidth(), self.version_label.winfo_reqheight()
@@ -397,8 +438,6 @@ class Hub:
         self.news_button.bind('<Button-1>', lambda e: self.open_news())
         self.menu.bind('<Configure>', lambda e: self.seat_arky())
         self.use_language(self.cfg['language'])
-        self.checklist = Checklist(root, self.cfg['checklist'], self.save, self.notify_checklist,
-                                   lambda: self.cfg['language'], lambda: self.colors)
         root.bind('<Destroy>', self.destroy_tray, add='+')
         pos = self.cfg['pos']
         if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):
@@ -461,7 +500,6 @@ class Hub:
         self.notice_text.configure(bg=c['bg'], fg=c['muted'])
         for button in (self.again, self.cancel, self.report_this):
             button.recolor(**self.button_look(c, button is self.again))
-        self.checklist.repaint()
         self._fit_layout = None
         for p in self.pages:
             p.paint()
@@ -651,12 +689,19 @@ class Hub:
         bd = mix(c['menu'], c['fg'], 0.28)
         menu = FlatMenu(self.root, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                         selectcolor=c['fg'], border=bd)
-        menu.add_command(label=t('menu_checklist'), command=self.checklist.open)
-        menu.add_separator()
         languages = FlatMenu(menu, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
                              selectcolor=c['fg'], border=bd)
         for code, name in LANGUAGES.items():
             languages.add_radiobutton(label=name, variable=self.lang_var, value=code, command=lambda: self.set_language(self.lang_var.get()))
+        sizes = FlatMenu(menu, tearoff=0, bd=0, bg=c['menu'], fg=c['fg'], activebackground=c['hover'], activeforeground=c['fg'],
+                         selectcolor=c['fg'], border=bd)
+        sizes.add_radiobutton(label=t('follow_windows'), variable=self.size_var, value=FOLLOW_WINDOWS, command=self.choose_window_size)
+        sizes.add_separator()
+        fit = sizes_that_fit(window_room((self.root.winfo_x(), self.root.winfo_y())))
+        for key, (w, h) in WINDOW_SIZES.items():
+            if key in fit or key == self.cfg['window_size']:
+                sizes.add_radiobutton(label=f'{w} × {h}', variable=self.size_var, value=key, command=self.choose_window_size)
+        menu.add_cascade(label=t('menu_window_size'), menu=sizes)
         menu.add_cascade(label=t('menu_language'), menu=languages)
         menu.add_checkbutton(label=t('menu_close_tray'), variable=self.tray_var, command=self.toggle_close_tray)
         menu.add_separator()
@@ -668,6 +713,26 @@ class Hub:
         x = self.menu.winfo_rootx() + self.px(8)
         y = self.version_label.winfo_rooty() - self.px(4)
         menu.tk_popup(x, y, above=True, owner_key='hub_version')
+
+    def can_restart(self):
+        return not (self.closing or self.other_window_open() or any(p.state.get('busy') for p in self.pages))
+
+    def choose_window_size(self):
+        """Tk cannot zoom widgets it has already drawn, so the new size needs a new process."""
+        choice = self.size_var.get()
+        self.size_var.set(self.cfg['window_size'])
+        if choice == self.cfg['window_size']:
+            return
+        text = t('size_restart')
+        if choice in WINDOW_SIZES and WINDOW_SIZES[choice][0] < WINDOW_SIZE[0]:
+            text += '\n\n' + t('size_small_text')
+        if self.can_restart() and not messagebox.askokcancel(TITLE, text, parent=self.root):
+            return
+        if not self.can_restart():
+            messagebox.showinfo(TITLE, t('size_busy'), parent=self.root)
+            return
+        self.restart = choice
+        self.close(force=True)
 
     def toggle_close_tray(self):
         self.cfg['close_to_tray'] = self.tray_var.get()
@@ -688,8 +753,6 @@ class Hub:
             return
         if self.root.state() == 'normal':
             self.cfg['pos'] = [self.root.winfo_x(), self.root.winfo_y()]
-        if self.checklist.window:
-            self.checklist.close_window()
         self.tray_hidden = True
         self.root.withdraw()
 
@@ -707,7 +770,6 @@ class Hub:
     def tray_menu(self, x, y):
         menu = tk.Menu(self.root, tearoff=0)
         menu.add_command(label=t('menu_restore'), command=self.restore_from_tray)
-        menu.add_command(label=t('menu_checklist'), command=self.checklist.open)
         menu.add_separator()
         menu.add_command(label=t('menu_exit'), command=self.exit_from_tray)
         try:
@@ -717,11 +779,8 @@ class Hub:
 
     def exit_from_tray(self):
         self.restore_from_tray()
+        self.restart = None
         self.close(force=True)
-
-    def notify_checklist(self, title, body):
-        self.balloon = None
-        return not self.closing and self.show_tray() and self.tray.notify(title, body)
 
     def notify_run(self, page, failed):
         if self.tray_hidden and not self.closing and self.tray:
@@ -730,14 +789,12 @@ class Hub:
 
     def balloon_clicked(self):
         page, self.balloon = self.balloon, None
-        if page is None:
-            return self.checklist.open()
         self.restore_from_tray()
-        self.select(page)
+        if page:
+            self.select(page)
 
     def destroy_tray(self, event):
         if event.widget is self.root:
-            self.checklist.close()
             if self.tray:
                 self.tray.close()
 
@@ -759,7 +816,6 @@ class Hub:
                 p.send(language=code)
         self.show_news()
         self.redraw_notice_window()
-        self.checklist.repaint()
         for p in self.pages:
             p.paint()
         if not self.page.ready:
@@ -963,13 +1019,16 @@ class Hub:
         x, y, w, h = self.root.winfo_x(), self.root.winfo_y(), self.root.winfo_reqwidth(), self.root.winfo_reqheight()
         area = work_area(x + self.px(60), y + self.px(15))
         if area and self.root.state() == 'normal':
-            new = max(area[0], min(x, area[2] - w - self.px(16))), max(area[1], min(y, area[3] - h - self.px(40)))
+            # The title bar and the frame keep their Windows size in a small window.
+            new = (max(area[0], min(x, area[2] - w - max(16, self.px(16)))),
+                   max(area[1], min(y, area[3] - h - max(40, self.px(40)))))
             if new[0] < x or new[1] < y:
                 self.root.geometry('+{}+{}'.format(min(x, new[0]), min(y, new[1])))
 
     def poll(self):
         fast = self._theme_pending is not None or any(p.proc is not None and not p.ready for p in self.pages)
         self.poll_job = self.root.after(10 if fast else 20, self.poll)
+        keep_ui_scale(self.root)
         if self.tray:
             self.tray.poll()
             if not self.tray.window:
@@ -1086,7 +1145,7 @@ class Hub:
 
     def tool_said(self, page, message):
         if message.pop('stay', False):
-            self.closing = False
+            self.closing, self.restart = False, None
             page.evicting = False
         was_busy, before = page.state.get('busy'), (page.state.get('status') or [None])[0]
         page.state.update(message)
@@ -1277,8 +1336,8 @@ class Hub:
             self.hide_to_tray()
             return
         if self.closing:
-            busy = next(p for p in self.pages if p.proc)
-            if messagebox.askyesno(TITLE, t('still_finishing', name=busy.name), parent=self.root) and busy.proc:
+            busy = next((p for p in self.pages if p.proc), None)
+            if busy and messagebox.askyesno(TITLE, t('still_finishing', name=busy.name), parent=self.root) and busy.proc:
                 busy.proc.kill()
             return
         self.closing = True
@@ -1296,15 +1355,25 @@ class Hub:
             return False
         if self.root.state() == 'normal':
             self.cfg['pos'] = [self.root.winfo_x(), self.root.winfo_y()]
-        self.save()
+        if self.restart:
+            self.cfg['window_size'], self.cfg['size'] = self.restart, None
+            if self.root.state() == 'zoomed':
+                self.cfg['pos'] = [self.root.winfo_rootx(), self.root.winfo_rooty()]
+        try:
+            self.save()
+        except OSError:
+            log_error(traceback.format_exc())
         self.root.after_cancel(self.poll_job)
         self.root.destroy()
         return True
 
     def save(self):
-        os.makedirs(os.path.dirname(self.settings_path), exist_ok=True)
-        with open(self.settings_path, 'w', encoding='utf-8') as f:
-            json.dump(self.cfg, f, indent=1)
+        try:
+            report.write_json(self.settings_path, self.cfg)
+        except PermissionError:
+            # A program that only reads the file blocks replacing it, not writing it.
+            with open(self.settings_path, 'w', encoding='utf-8') as f:
+                json.dump(self.cfg, f, indent=1)
 
 
 def run_script(script, args):
@@ -1336,6 +1405,17 @@ def run_script(script, args):
     return 0
 
 
+def open_again():
+    """Call after the window is gone. A started copy must not find this one's single-instance lock."""
+    release_instances()
+    env = {**os.environ, 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
+    env.pop('ARKYSUITE_UI_SCALE', None)
+    try:
+        subprocess.Popen([sys.executable] if FROZEN else [sys.executable, os.path.abspath(__file__)], env=env)
+    except OSError:
+        log_error(traceback.format_exc())
+
+
 def main():
     if FROZEN and sys.argv[1:2] == ['--run']:
         return run_script(sys.argv[2], sys.argv[3:])
@@ -1358,6 +1438,8 @@ def main():
     error_reports.watch_threads('hub', DATA)
     error_reports.flush(DATA)
     root.mainloop()
+    if hub.restart:
+        open_again()
     return 0
 
 

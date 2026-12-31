@@ -296,6 +296,196 @@ class ShopBotTest {
         assertEquals("0.30", bot.stopArgs[1])
     }
 
+    private fun confirmOf(opens: String) = if (opens == "buy_row") "buy_confirm" else "refresh_confirm"
+
+    private fun coveredPopup(opens: String, coverAt: Long, coverMs: Long?, ignored: Int = 0, limits: Limits = Limits(maxRefreshes = 1),
+                             onCover: (FakeGame) -> Unit = {}): Pair<FakeGame, ShopBot> {
+        val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+        g.ignores = { name, n -> name in confirmNames && n <= ignored }
+        g.onTap = { t ->
+            if (t.name == opens && g.count(opens) == 1) {
+                g.after(coverAt) { g.covered = true; onCover(g) }
+                if (coverMs != null) g.after(coverAt + coverMs) { g.covered = false }
+            }
+            if (t.name in confirmNames) assertFalse("${t.name} on a dimmed popup, cover at $coverAt for $coverMs: ${g.taps.map { it.name }}", g.covered)
+        }
+        return g to g.bot(limits, listOf(COVENANT), randomDelay = false)
+    }
+
+    @Test fun dimmedPopupIsConfirmedOnlyOnceClear() {
+        for (opens in listOf("buy_row", "refresh")) for (coverAt in 0L..500L step 50L) for (coverMs in listOf(200L, 1_000L, 5_000L)) {
+            val (g, bot) = coveredPopup(opens, coverAt, coverMs)
+            val r = bot.run()
+            val m = "$opens cover at $coverAt for $coverMs: ${msg(g, bot)}"
+            assertEquals(m, StopReason.MAX_REFRESHES, r)
+            assertEquals(m, 1, g.count("buy_confirm")); assertEquals(m, 1, g.count("refresh_confirm"))
+            assertEquals(m, 0, g.count("buy_cancel") + g.count("refresh_cancel"))
+            assertEquals(m, 0, bot.stats.unverified)
+        }
+    }
+
+    @Test fun dimmedPopupGetsNoRepeatedConfirm() {
+        for (opens in listOf("buy_row", "refresh")) for (coverAt in 0L..3_500L step 100L) {
+            val (g, bot) = coveredPopup(opens, coverAt, 3_000L, ignored = 1)
+            val r = bot.run()
+            val m = "$opens cover at $coverAt: ${msg(g, bot)}"
+            assertEquals(m, StopReason.MAX_REFRESHES, r)
+            assertEquals(m, 2, g.count("buy_confirm")); assertEquals(m, 2, g.count("refresh_confirm"))
+            assertEquals(m, 0, bot.stats.unverified)
+        }
+    }
+
+    @Test fun buttonSettledUnderTheCoverIsComparedWithTheClearPicture() {
+        for (opens in listOf("buy_row", "refresh")) {
+            val (g, bot) = coveredPopup(opens, 0L, 1_000L, ignored = 1)
+            val tapped = g.onTap
+            g.onTap = { t -> tapped(t); if (t.name == confirmOf(opens)) g.after(500) { g.covered = true } }
+            val r = bot.run()
+            val m = "$opens: ${msg(g, bot)}"
+            assertEquals(m, if (opens == "buy_row") StopReason.BUY_POPUP_STUCK else StopReason.REFRESH_POPUP_STUCK, r)
+            assertEquals(m, 1, g.count(confirmOf(opens)))
+            assertFalse(m, g.snap(g.saved.getValue("confirm_reference")).covered)
+        }
+    }
+
+    @Test fun stopDuringTheCheckBeforeARepeatSendsNoConfirm() {
+        for (opens in listOf("buy_row", "refresh")) for (sent in 1 until ShopBot.TAPS) for (stop in listOf(ShopBot::stop, ShopBot::stopNow)) {
+            val confirm = confirmOf(opens)
+            val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
+            g.ignores = { name, _ -> name == confirm }
+            val bot = g.bot(Limits(maxRefreshes = 1), listOf(COVENANT), randomDelay = false)
+            var pressed = false
+            g.onClearCheck = {
+                val last = g.taps.last()
+                if (last.name == confirm && g.count(confirm) == sent && g.clock.t - last.at >= ShopBot.ANSWER_WAIT) {
+                    pressed = true
+                    stop(bot)
+                }
+            }
+            bot.run()
+            val m = "$confirm, ${stop.name} before try ${sent + 1}: ${msg(g, bot)}"
+            assertTrue(m, pressed)
+            assertEquals(m, sent, g.count(confirm))
+        }
+    }
+
+    @Test fun popupThatStaysDimmedStopsWithoutATap() {
+        for (opens in listOf("buy_row", "refresh")) {
+            val (g, bot) = coveredPopup(opens, 0L, null)
+            val r = bot.run()
+            val m = "$opens: ${msg(g, bot)}"
+            assertEquals(m, StopReason.SCREEN_CHANGED, r)
+            assertEquals(m, opens, g.taps.last().name)
+            assertTrue(m, g.clock.t - g.taps.last().at in ShopBot.COVERED_WAIT..ShopBot.COVERED_WAIT + 3_000L)
+            assertEquals(m, 0, bot.stats.unverified)
+        }
+    }
+
+    @Test fun stopOrTimeUpOverADimmedPopupSpendsNothing() {
+        for (opens in listOf("buy_row", "refresh")) for (coverAt in 0L..250L step 50L) {
+            for (end in listOf<Pair<StopReason, (FakeGame, ShopBot) -> Unit>>(
+                StopReason.USER to { _, bot -> bot.stop() },
+                StopReason.USER to { _, bot -> bot.stopNow() },
+                StopReason.SHOP_TIME_UP to { g, _ -> g.clock.t += 60_000; g.after(2_000) { g.covered = false } },
+            )) {
+                lateinit var bot: ShopBot
+                val (g, made) = coveredPopup(opens, coverAt, null, limits = Limits(maxRefreshes = 1, maxMinutes = 1)) { end.second(it, bot) }
+                bot = made
+                val r = bot.run()
+                val m = "$opens cover at $coverAt: ${msg(g, bot)}"
+                assertEquals(m, end.first, r)
+                assertEquals(m, 0, g.count("refresh_confirm")); assertEquals(m, 1_000L, g.stone)
+                assertEquals(m, if (opens == "refresh") 1 else 0, g.count("buy_confirm"))
+                if (r == StopReason.SHOP_TIME_UP) assertEquals(m, 1, g.count("buy_cancel") + g.count("refresh_cancel"))
+            }
+        }
+    }
+
+    @Test fun timeUpInsideTheDimmedWaitCancelsOnlyOnceClear() {
+        for (opens in listOf("buy_row", "refresh")) for (coverAt in 0L..250L step 50L) for (coverMs in listOf(3_000L, 5_000L, null)) {
+            val (g, bot) = coveredPopup(opens, coverAt, coverMs, limits = Limits(maxRefreshes = 1, maxMinutes = 1))
+            val tapped = g.onTap
+            g.onTap = { t ->
+                if (t.name == opens) g.clock.t = bot.stats.startMs + 58_000
+                tapped(t)
+                if (t.name.endsWith("_cancel")) assertFalse("$opens: Cancel under the cover", g.covered)
+            }
+            val r = bot.run()
+            val m = "$opens cover at $coverAt for $coverMs: ${msg(g, bot)}"
+            assertEquals(m, if (coverMs == null) StopReason.SCREEN_CHANGED else StopReason.SHOP_TIME_UP, r)
+            assertEquals(m, 0, g.count(confirmOf(opens))); assertEquals(m, 1_000L, g.stone)
+            assertEquals(m, if (coverMs == null) 0 else 1, g.count("buy_cancel") + g.count("refresh_cancel"))
+            assertTrue(m, coverMs == null || g.taps.last().at >= bot.stats.startMs + 58_000 + coverAt + coverMs)
+        }
+    }
+
+    @Test fun itemHiddenUnderTheLoadingOverlayIsNotAWrongItem() {
+        val (g, bot) = coveredPopup("buy_row", 0L, 3_000L) { it.popupItemOverride = MYSTIC }
+        g.onGrab = { if (!g.covered) g.popupItemOverride = null }
+        val r = bot.run()
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 0, g.count("buy_cancel"))
+        assertEquals(m, 1, bot.stats.bought[COVENANT])
+    }
+
+    private fun assertWrongItem(m: String, g: FakeGame, bot: ShopBot, r: StopReason, closes: Boolean = true) {
+        assertEquals(m, if (closes) StopReason.WRONG_ITEM else StopReason.WRONG_ITEM_OPEN, r)
+        assertEquals(m, if (closes) 1 else ShopBot.TAPS, g.count("buy_cancel"))
+        assertEquals(m, 0, g.count("buy_confirm"))
+        assertEquals(m, 0, bot.stats.bought[COVENANT]); assertEquals(m, 0, bot.stats.unverified)
+        assertEquals(m, listOf("Covenant Bookmarks", "0.30"), bot.stopArgs.take(2))
+    }
+
+    @Test fun wrongItemFirstSeenDimmedIsCancelledOnceClear() {
+        for (coverMs in listOf(300L, 900L, 1_100L, 3_000L)) for (closes in listOf(true, false)) {
+            val (g, bot) = coveredPopup("buy_row", 0L, coverMs) { it.popupItemOverride = MYSTIC }
+            if (!closes) g.ignores = { name, _ -> name == "buy_cancel" }
+            val r = bot.run()
+            val m = "cover for $coverMs, Cancel closes=$closes: ${msg(g, bot)}"
+            assertWrongItem(m, g, bot, r, closes)
+            val waited = g.taps.first { it.name == "buy_cancel" }.at - g.taps.first { it.name == "buy_row" }.at
+            assertTrue("$waited ms, $m", waited >= ShopBot.POPUP_RECHECK + if (coverMs > ShopBot.POPUP_RECHECK) coverMs else 0L)
+        }
+    }
+
+    @Test fun wrongItemDimmedAgainIsCancelledOnlyOnceClear() {
+        for (again in 2_800L..3_400L step 20L) {
+            val (g, bot) = coveredPopup("buy_row", 0L, 2_000L) {
+                it.popupItemOverride = MYSTIC
+                it.after(again) { it.covered = true }
+                it.after(again + 1_500) { it.covered = false }
+            }
+            val tapped = g.onTap
+            g.onTap = { t -> tapped(t); if (t.name == "buy_cancel") assertFalse("dimmed again at $again: Cancel under the cover", g.covered) }
+            val r = bot.run()
+            assertWrongItem("dimmed again at $again: ${msg(g, bot)}", g, bot, r)
+        }
+    }
+
+    @Test fun wrongItemUnderACoverThatStaysIsLeftAlone() {
+        val (g, bot) = coveredPopup("buy_row", 0L, null) { it.popupItemOverride = MYSTIC }
+        val r = bot.run()
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.SCREEN_CHANGED, r)
+        assertEquals(m, "buy_row", g.taps.last().name)
+        assertEquals(m, 0, bot.stats.bought[COVENANT]); assertEquals(m, 0, bot.stats.unverified)
+    }
+
+    @Test fun anotherItemForLessThanTheRecheckIsNotCancelled() {
+        val (g, bot) = coveredPopup("buy_row", 0L, 1_500L) {
+            it.popupItemOverride = MYSTIC
+            it.after(2_200) { it.covered = true }
+            it.after(2_900) { it.covered = false }
+            it.after(3_600) { it.popupItemOverride = null }
+        }
+        val r = bot.run()
+        val m = msg(g, bot)
+        assertEquals(m, StopReason.MAX_REFRESHES, r)
+        assertEquals(m, 0, g.count("buy_cancel"))
+        assertEquals(m, 1, bot.stats.bought[COVENANT])
+    }
+
     @Test fun connectionErrorClearsAfterTwoTaps() {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.buyConfirmEffect = { gg, p ->

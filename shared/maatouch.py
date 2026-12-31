@@ -136,10 +136,13 @@ class MaaTouch:
         w, h = self.size
         return min(max(int(round(x)), 0), w - 1), min(max(int(round(y)), 0), h - 1)
 
-    def tap(self, x, y, hold=0.03):
+    def tap(self, x, y, hold=0.03, before_down=None):
+        """`before_down()` runs right before the first write; if it raises, nothing was sent."""
         x, y = self._clamp(x, y)
         with self._lock:
             self._check()
+            if before_down:
+                before_down()
             self._send(b'd 0 %d %d %d\nc\n' % (x, y, PRESSURE))
             time.sleep(max(0.0, hold))
             self._send(b'u 0\nc\n')

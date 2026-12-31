@@ -56,6 +56,7 @@ class ShopBot(
 
     private class ShopWasAway : Exception()
     private class ConnectionStayedLost : Exception()
+    private class WrongItem(val img: Img, val score: Double) : Exception()
 
     private enum class Cover(val limitMs: Long) { COVERED(COVERED_WAIT), STILL(STILL_WAIT), MOVING(UNKNOWN_WAIT) }
 
@@ -833,10 +834,10 @@ class ShopBot(
 
     private fun isClosed(img: Img, isPopup: (Img) -> Boolean): Boolean = !isPopup(img) && !vision.isConnectionError(img)
 
-    private fun closePopup(b: Button, isPopup: (Img) -> Boolean): Boolean {
+    private fun closePopup(b: Button, isPopup: (Img) -> Boolean, check: (Img) -> Boolean = isPopup): Boolean {
         val settled = waitSettled(plan.point(b))
         return try {
-            tapRetryable(b, check = isPopup, attempt = "1/$TAPS")
+            tapRetryable(b, check = check, attempt = "1/$TAPS")
             val closed = waitAnswer(b, Step.CANCEL, Away(), { isClosed(it, isPopup) }, buttonSeen(settled, plan.point(b)), { settled != null }) { again, attempt ->
                 tapRetryable(b, check = null, again = again, attempt = attempt) != null
             } != null
@@ -859,13 +860,16 @@ class ShopBot(
     }
 
     private fun tapConfirm(b: Button, kind: Kind, isPopup: (Img) -> Boolean, check: (Img) -> Boolean,
-                           beforeTap: () -> Boolean, name: String?, count: () -> Unit, popup: Img,
+                           beforeTap: () -> Boolean, name: String?, count: () -> Unit, popup: Img, firstCheck: (Img) -> Boolean = check,
                            prove: (Img, Away, (Img) -> Boolean) -> Result): Result? {
         // A popup still opening can give a reference picture that no later one matches: then no Confirm is ever repeated.
         val settled = waitSettled(plan.point(b), firstFrame = popup, notBefore = popupSeenAt + CONFIRM_AFTER_SEEN)
         fun heldBack(): Result? = null.also { trace.heldBack(b.name, RunTrace.STOPPED) }
         if (!beforeTap()) return heldBack()
-        when (click(b, check = check, beforeTap = beforeTap, attempt = "1/$TAPS") ?: return heldBack()) {
+        val settledClear = settled == null || check(settled)
+        var passed: Img? = null
+        val passes = { im: Img -> firstCheck(im).also { if (it) passed = im } }
+        when (click(b, check = passes, beforeTap = beforeTap, attempt = "1/$TAPS") ?: return heldBack()) {
             TapResult.NOT_SENT -> throw BotError(StopReason.TAP_FAILED)
             TapResult.CANCELLED -> {
                 stats.unverified += 1
@@ -874,12 +878,14 @@ class ShopBot(
             }
             TapResult.COMPLETED -> {}
         }
+        // A button that settled under a cover matches no later picture either.
+        val reference = if (settledClear) settled else passed
         val unpaid = { im: Img ->
-            mayGoOn() && settled != null && check(im) && vision.balanceDiff(settled, im) <= BALANCE_DIFF
+            reference != null && check(im) && vision.balanceDiff(reference, im) <= BALANCE_DIFF && mayGoOn()
         }
         var diff = 0.0
         var matchedAt: Long? = null
-        val offered = buttonSeen(settled, plan.point(b)) { diff = it }
+        val offered = buttonSeen(reference, plan.point(b)) { diff = it }
         val away = Away(afterConfirm = true)
         val taps = Taps(now())
         val stillOffered = { im: Img -> offered(im).also { if (it) matchedAt = now() } }
@@ -893,8 +899,8 @@ class ShopBot(
                 }
                 trace.screen(if (after != null) "popup_closed" else "popup_still_open")
                 if (after == null) {
-                    if (settled != null && diff > BUTTON_DIFF) {
-                        save(settled, "confirm_reference")
+                    if (reference != null && diff > BUTTON_DIFF) {
+                        save(reference, "confirm_reference")
                         trace {
                             val last = matchedAt?.let { "last matched ${RunTrace.seconds(it - taps.first)} s after the first tap" } ?: "never matched"
                             "tap ${b.name} held back: button differs from the reference by ${"%.1f".format(Locale.ROOT, diff)} (limit $BUTTON_DIFF), $last"
@@ -1084,26 +1090,38 @@ class ShopBot(
                 }
             }
         }
-        if (itemScore < ShopLayout.POPUP_ITEM_THRESHOLD) {
-            trace { "buy popup: not ${item.key}, score=${f2(itemScore)} limit=${f2(ShopLayout.POPUP_ITEM_THRESHOLD)}" }
-            val path = save(popup, "buy_wrong_item")
-            val closed = closePopup(Button.BUY_CANCEL, vision::isBuyPopup)
-            throw BotError(if (closed) StopReason.WRONG_ITEM else StopReason.WRONG_ITEM_OPEN,
-                listOf(name, f2(itemScore), path), path)
+        fun cancelWrongItem(im: Img, score: Double): BotError {
+            trace { "buy popup: not ${item.key}, score=${f2(score)} limit=${f2(ShopLayout.POPUP_ITEM_THRESHOLD)}" }
+            val path = save(im, "buy_wrong_item")
+            val closed = closePopup(Button.BUY_CANCEL, vision::isBuyPopup, vision::isBuyPopupClear)
+            return BotError(if (closed) StopReason.WRONG_ITEM else StopReason.WRONG_ITEM_OPEN, listOf(name, f2(score), path), path)
         }
-        val samePopup = { im: Img ->
-            vision.isBuyPopup(im) && vision.popupItemScore(im, item) >= ShopLayout.POPUP_ITEM_THRESHOLD
+        // A loading overlay can hide the item: the check before Confirm waits for it.
+        if (itemScore < ShopLayout.POPUP_ITEM_THRESHOLD && vision.isBuyPopupClear(popup)) throw cancelWrongItem(popup, itemScore)
+        fun clearScore(im: Img) = if (vision.isBuyPopupClear(im)) vision.popupItemScore(im, item) else null
+        val samePopup = { im: Img -> clearScore(im).let { it != null && it >= ShopLayout.POPUP_ITEM_THRESHOLD } }
+        var wrongSince: Long? = null
+        // Only before the first Confirm: once it is sent, another item must not end the wait for the answer.
+        val sameOrWrong = { im: Img ->
+            val score = clearScore(im)
+            val same = score != null && score >= ShopLayout.POPUP_ITEM_THRESHOLD
+            if (same || score == null) wrongSince = null
+            else if (now() - (wrongSince ?: now().also { wrongSince = it }) >= POPUP_RECHECK) throw WrongItem(im, score)
+            same
         }
         save(popup, "buy_${item.key}_popup")
 
         val exp = goldBefore?.minus(item.price)
-        val res = if (haltNow()) null else
+        val res = if (haltNow()) null else try {
             tapConfirm(Button.BUY_CONFIRM, Kind.BUY, vision::isBuyPopup, samePopup, { !haltNow() && !timeUp() }, name,
-                { countBuy(item) }, popup) { after, away, popupOpen ->
+                { countBuy(item) }, popup, sameOrWrong) { after, away, popupOpen ->
                 waitResult(0, exp, { im -> !vision.buyAvailable(im, by) }, goldBefore, away, after, popupOpen) {
                     vision.listPosition(it) == listEnd
                 }
             }
+        } catch (e: WrongItem) {
+            throw cancelWrongItem(e.img, e.score)
+        }
         if (res == null) {
             closePopup(Button.BUY_CANCEL, vision::isBuyPopup)
             if (!haltNow()) checkTimeLimit()
@@ -1147,7 +1165,7 @@ class ShopBot(
         val popup = clickUntil(Button.REFRESH_BTN, StopReason.NO_REFRESH_POPUP, "refresh_no_popup", cond = vision::isRefreshPopup)
         val exp = stoneBefore?.minus(REFRESH_COST)
         val res = if (stopRequested) null else
-            tapConfirm(Button.REFRESH_CONFIRM, Kind.REFRESH, vision::isRefreshPopup, vision::isRefreshPopup,
+            tapConfirm(Button.REFRESH_CONFIRM, Kind.REFRESH, vision::isRefreshPopup, vision::isRefreshPopupClear,
                 { !stopRequested && !timeUp() }, null, ::countRefresh, popup) { after, away, popupOpen ->
                 listEnd = if (io.touch.active()) ListPos.TOP else null
                 waitResult(1, exp, newList, stoneBefore, away, after, popupOpen)

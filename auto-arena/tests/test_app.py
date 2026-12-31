@@ -8,9 +8,10 @@ from unittest.mock import patch
 import numpy as np
 
 import app as app_module
-from app import App, MODE_HELP
+from app import App, FILTER_HELP, MODE_HELP
 from arena import Options
-from hub_link import TOOL_SIZE
+from hub_link import TOOL_SIZE, TapRight
+from ui_style import LEFT_COL
 
 
 def destroy_root(root):
@@ -42,21 +43,37 @@ class ArenaAppTest(unittest.TestCase):
         self.addCleanup(directory.stop)
         self.app = App(self.root)
 
+    def test_gold_refresh_estimate_is_a_minimum_and_fits_in_both_languages(self):
+        a = self.app
+        left_column = a.gold_row.master.master.master
+        for language, word in (('en', 'from'), ('vi', 'từ')):
+            a.set_language(language)
+            a.max_refresh_gold.set('')
+            self.assertEqual((a.refresh_gold_cost.winfo_manager(), a.refresh_gold_cost_tip.text), ('', ''))
+            for limit, label, tip in (('1', '5,000', '5,000'), ('30', '150,000', '150,000'), ('9999999', '≈50B', '49,999,995,000')):
+                with self.subTest(language=language, limit=limit):
+                    a.max_refresh_gold.set(limit)
+                    self.root.update_idletasks()
+                    self.assertEqual((a.refresh_gold_cost.cget('text'), a.refresh_gold_cost_tip.text),
+                                     (f'{word} {label} Gold', f'{word} {tip} Gold'))
+                    self.assertEqual(a.refresh_gold_cost.winfo_manager(), 'grid')
+                    self.assertLessEqual(left_column.winfo_reqwidth(), a.skin.px(LEFT_COL))
+
     def test_flag_cost_and_purchase_cap(self):
         a = self.app
         a.buy.set(True)
         a.update_controls()
         self.assertEqual(str(a.flag_cost['compound']), 'left')
         for flags, price, cap, tip in [
-            ('0', '0', '0', '= 0 Skystone'),
+            ('0', '0', '0', 'Up to 0 Skystone'),
             ('', '', '', ''),
-            ('5', '30', '1', '= 30 Skystone'),
-            ('250', '1,500', '50', '= 1,500 Skystone'),
-            ('250000', '1.5M', '50000', '= 1,500,000 Skystone'),
-            ('999995', '≈6M', '199999', '= 5,999,970 Skystone'),
-            ('250000000', '1.5B', '50000000', '= 1,500,000,000 Skystone'),
-            ('999999995', '≈6B', '199999999', '= 5,999,999,970 Skystone'),
-            ('15', '90', '3', '= 90 Skystone'),
+            ('5', '30', '1', 'Up to 30 Skystone'),
+            ('250', '1,500', '50', 'Up to 1,500 Skystone'),
+            ('250000', '1.5M', '50000', 'Up to 1,500,000 Skystone'),
+            ('999995', '≈6M', '199999', 'Up to 5,999,970 Skystone'),
+            ('250000000', '1.5B', '50000000', 'Up to 1,500,000,000 Skystone'),
+            ('999999995', '≈6B', '199999999', 'Up to 5,999,999,970 Skystone'),
+            ('15', '90', '3', 'Up to 90 Skystone'),
         ]:
             a.max_flags.set(flags)
             self.assertEqual(a.flag_cost['text'], price)
@@ -186,6 +203,10 @@ class ArenaAppTest(unittest.TestCase):
         self.assertEqual([b['text'] for b in self.app.mode_buttons], ['NPC', 'Người chơi'])
         self.assertEqual([b['text'] for b in self.app.emu.source_btns], ['Steam / STOVE', 'Giả lập'])
         self.assertIn('Người chơi:', self.app.t(MODE_HELP))
+        self.assertIn('bấm Refresh khi miễn phí, hoặc bằng Gold nếu bật Refresh bằng Gold', self.app.t(MODE_HELP))
+        self.assertIn('uses Free refresh, or Gold if Refresh with Gold is on', MODE_HELP)
+        self.assertIn('làm mới miễn phí, hoặc bằng Gold nếu bật Refresh bằng Gold, hoặc chờ', self.app.t(FILTER_HELP))
+        self.assertIn('refreshes for free, or with Gold if Refresh with Gold is on, or waits', FILTER_HELP)
         self.assertNotIn('Đấu đối thủ', self.app.t(MODE_HELP))
         self.assertEqual(self.app.status['text'], self.app.t('Open Opponents in the game, then press Start.'))
         for var in self.app.slot_vars:
@@ -237,6 +258,26 @@ class ArenaAppTest(unittest.TestCase):
         self.assertEqual(self.app.theme, 'light')
         self.app.set_theme('dark')
         self.assertEqual(self.app.theme, 'dark')
+
+    def test_window_fits_at_every_display_scale(self):
+        old = self.root.tk.call('tk', 'scaling')
+        self.addCleanup(lambda: self.root.tk.call('tk', 'scaling', old))
+        for percent in (100, 125, 150, 200):
+            root = tk.Tk()
+            root.withdraw()
+            self.addCleanup(destroy_root, root)
+            root.tk.call('tk', 'scaling', percent / 100 * 96 / 72)
+            app = App(root)
+            self.assertAlmostEqual(app.skin.scale, percent / 100, delta=0.02)
+            app.source_var.set('emulator')
+            app.emu.show_source()
+            app.advanced.toggle()
+            for lang in ('en', 'vi'):
+                app.set_language(lang)
+                root.update_idletasks()
+                self.assertLessEqual(root.winfo_reqwidth(), app.skin.px(TOOL_SIZE[0]), (percent, lang))
+                self.assertLessEqual(root.winfo_reqheight(), app.skin.px(TOOL_SIZE[1]), (percent, lang))
+            root.destroy()
 
     def test_advanced_section_adb_visibility_and_hotkey(self):
         self.assertFalse(self.app.advanced.opened)
@@ -380,6 +421,41 @@ class ArenaAppTest(unittest.TestCase):
         self.assertEqual(len(list(diag_dirs[0].glob('*.jpg'))), 2)
         self.assertTrue(self.app.report_pictures())
 
+    def test_status_line_follows_the_run_and_each_gold_refresh_keeps_its_own_price(self):
+        source = SimpleNamespace(alive=lambda: True, client_size=lambda: (1280, 720), close=lambda: None, hwnd=0)
+        seen = []
+
+        def shown():
+            self.app.pump()
+            seen.append(self.app.status.cget('text'))
+
+        def fake_run_arena(*_args, on_refresh_gold=None, on_buy_flags=None, on_wait=None, **_kw):
+            shown()
+            on_buy_flags(None, 100, 'Friendship Points')
+            on_buy_flags(None, 30, 'Skystone')
+            on_refresh_gold(None, 5000)
+            on_refresh_gold(None, 10000)
+            on_wait(True)
+            shown()
+            on_wait(False)
+            shown()
+            return SimpleNamespace(stop_reason='BATTLE_LIMIT', battles=0, wins=0, losses=0, purchases=0, refreshes=2,
+                                   last_image=None, last_screen='opponents', last_screen_at=0.0)
+
+        self.app.language = 'en'
+        with patch('app.find_source', return_value=source), \
+                patch('app.ArenaVision', lambda _assets: SimpleNamespace(diagnose=lambda _img: '')), \
+                patch('app.run_arena', side_effect=fake_run_arena), \
+                patch('app.usage_stats.for_run', return_value=lambda _p: None):
+            self.app.work('steam', Options(2, 60), 'en')
+        self.assertEqual(seen, [app_module.FIGHTING, app_module.WAITING, app_module.FIGHTING])
+        text = self.app.log_box.get('1.0', 'end')
+        self.assertIn('Bought 5 flags (100 Friendship Points).', text)
+        self.assertIn('Bought 5 flags (30 Skystone).', text)
+        self.assertIn('Refreshed with Gold (5,000 Gold).', text)
+        self.assertIn('Refreshed with Gold (10,000 Gold).', text)
+        self.assertNotIn('×2', text)
+
     def test_work_stopped_writes_limited_diag_frames(self):
         frame = np.zeros((32, 48, 3), dtype=np.uint8)
         source = SimpleNamespace(alive=lambda: True, client_size=lambda: (1280, 720), close=lambda: None, hwnd=0)
@@ -391,6 +467,7 @@ class ArenaAppTest(unittest.TestCase):
             return SimpleNamespace(
                 stop_reason='STOPPED', battles=0, wins=0, losses=0, purchases=0, refreshes=0,
                 last_image=frame, last_screen='opponents', last_screen_at=0.0,
+                unproven_purchase=('confirm_refresh_paid', 100000, 'Gold'),
             )
 
         with patch('app.find_source', return_value=source), \
@@ -402,6 +479,8 @@ class ArenaAppTest(unittest.TestCase):
         stopped_dirs = list((self.app.logs / 'diag').glob('stopped_*'))
         self.assertEqual(len(stopped_dirs), 1)
         self.assertLessEqual(len(list(stopped_dirs[0].glob('*.jpg'))), 3)
+        text = next(self.app.logs.glob('run_*.log')).read_text(encoding='utf-8')
+        self.assertIn('tapped but not verified, so it is not counted: 100,000 Gold.', text)
 
     def test_report_error_writes_app_error_log(self):
         with patch('app.report.ask_after_error', return_value=False), \
@@ -427,7 +506,7 @@ class ArenaAppTest(unittest.TestCase):
         self.assertEqual(str(self.app.buy_refresh_gold_check.cget('state')), 'normal')
         self.assertFalse(self.app.buy_refresh_gold.get())
         self.assertFalse(self.app.keep_streak.get())
-        self.assertEqual(self.app.refresh_gold_cost.cget('text'), '5,000')
+        self.assertEqual(self.app.refresh_gold_cost.cget('text'), 'from 5,000 Gold')
 
         # Add heroes, test no-duplicates, slider clamping, replace, clear.
         self.app.set_filter_hero(0, 'c1001')
@@ -495,6 +574,17 @@ class ArenaAppTest(unittest.TestCase):
         ask.assert_called_once()
         self.assertIsNone(self.app.worker)
         self.assertIn('administrator', self.app.status_message.lower())
+
+    def test_begin_is_refused_while_another_tool_taps(self):
+        with patch.object(self.app, 'check_admin', return_value=True), patch.object(self.app, 'work') as work:
+            with TapRight():
+                self.app.begin()
+            self.assertIsNone(self.app.worker)
+            self.assertEqual(self.app.status_message, 'Another tool is running.')
+            self.app.begin()
+            self.app.worker.join()
+        work.assert_called_once()
+        self.app.worker = None
 
     def test_hero_picker_filter_btn_square_and_card_muted_bg(self):
         import tkinter.ttk as ttk

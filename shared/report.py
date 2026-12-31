@@ -472,7 +472,7 @@ def _elevated():
 def _scale():
     """Ask Tk only on the main thread; otherwise ask Windows."""
     root = getattr(tk, '_default_root', None)
-    if root is not None and threading.current_thread() is threading.main_thread():
+    if root is not None and not getattr(root, 'ui_scale', None) and threading.current_thread() is threading.main_thread():
         try:
             return root.winfo_fpixels('1i') / 96
         except tk.TclError:
@@ -489,8 +489,9 @@ def _system():
         name = f'{platform.platform()} {platform.win32_edition() or ""}'.strip()
     except Exception:
         name = 'unknown'
-    scale = _scale()
+    scale, chosen = _scale(), getattr(getattr(tk, '_default_root', None), 'ui_scale', None)
     return ' · '.join([f'Windows: {name}'] + ([f'scale {numfmt.percent(scale)}'] if scale else [])
+                      + ([f'window size {numfmt.percent(chosen)}'] if chosen else [])
                       + [f'administrator: {"yes" if _elevated() else "no"}'])
 
 

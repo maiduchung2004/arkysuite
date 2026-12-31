@@ -247,15 +247,198 @@ class HubTest(unittest.TestCase):
     def test_settings(self):
         for text in ('', '[]', '{"theme": 3, "tool": "x", "pos": [1, "a"], "size": 5, "accepted": 1, "updates": 0, "checked": "x", '
                      '"latest": "new", "dismissed": 2, "notices": [{"id": 1}, 5], "notices_checked": true, "notices_failed": 1, '
-                     '"notices_hidden": ["x", 1]}'):
+                     '"notices_hidden": ["x", 1], "checklist": {"server": "Global"}}'):
             with open(self.settings, 'w', encoding='utf-8') as f:
                 f.write(text)
             self.assertEqual(hub.load_settings(self.settings), {'ask_sending': False, 'theme': 'dark', 'language': 'en', 'tool': 'secret-shop', 'pos': None,
-                                                                'size': [640, 560], 'accepted': [], 'updates': True, 'sound': None,
+                                                                'size': [640, 560], 'window_size': 'windows', 'accepted': [], 'updates': True, 'sound': None,
                                                                 'pin_game': None, 'topmost': None, 'close_to_tray': False,
-                                                                'checked': 0, 'checklist': {'server': '', 'enabled': False, 'progress': {}},
-                                                                'latest': None, 'dismissed': None, 'notices': [],
+                                                                'checked': 0, 'latest': None, 'dismissed': None, 'notices': [],
                                                                 'notices_checked': 0, 'notices_failed': False, 'notices_hidden': []})
+
+    def test_window_size_of_a_new_an_updated_and_an_edited_copy(self):
+        self.assertEqual(hub.load_settings(self.settings)['window_size'], '1280x720')
+        for saved, want in (({}, 'windows'), ({'window_size': '960x540'}, '960x540'), ({'window_size': 'windows'}, 'windows'),
+                            ({'window_size': '640x360'}, 'windows'), ({'window_size': ['960x540']}, 'windows'), ({'window_size': 2}, 'windows')):
+            with self.subTest(saved=saved), open(self.settings, 'w', encoding='utf-8') as f:
+                json.dump(saved, f)
+                f.flush()
+                self.assertEqual(hub.load_settings(self.settings)['window_size'], want)
+
+    def test_window_sizes_offered_and_used_on_each_monitor(self):
+        small = ['960x540', '1280x720']
+        for room, offered, scales in (((1366, 697), small, (0, 0.75, 1, 1, 1)),
+                                      ((1920, 1001), [*small, '1600x900'], (0, 0.75, 1, 1.25, 1.25)),
+                                      ((3840, 2081), list(hub.WINDOW_SIZES), (0, 0.75, 1, 1.5, 2))):
+            with self.subTest(room=room):
+                self.assertEqual(hub.sizes_that_fit(room), offered)
+                self.assertEqual(tuple(hub.scale_for(choice, room) for choice in ('windows', '960x540', '1280x720', '1920x1080', '2560x1440')),
+                                 scales)
+        width, height = hub.window_room(None)
+        left, top, right, bottom = hub.work_area(0, 0)
+        self.assertTrue(8 < right - left - width < 60, right - left - width)
+        with mock.patch.object(hub.user32, 'MonitorFromPoint', side_effect=lambda point, _flag: point.x) as asked, \
+                mock.patch.object(hub, 'monitor_work', lambda monitor: (0, 0, monitor, 1000)):
+            self.assertGreater(hub.window_room([1913, 0])[0], 1920)
+            asked.assert_called_once()
+        self.assertTrue(20 < bottom - top - height < 120, bottom - top - height)
+
+    def test_window_is_exactly_the_chosen_size_with_every_tool(self):
+        with mock.patch.dict(os.environ, ARKYSUITE_UI_SCALE='3'):
+            for choice, tools in (('960x540', SHIPPED), ('1600x900', SHIPPED[:1])):
+                for lang in ('en', 'vi') if choice == '960x540' else ('en',):
+                    with mock.patch.object(hub, 'window_room', lambda pos: (3840, 2081)):
+                        h = self.open(tool=tools[0], language=lang, window_size=choice, size=[2000, 1500], pos=[0, 0])
+                    want = hub.WINDOW_SIZES[choice]
+                    self.assertEqual((h.root.ui_scale, h.scale), (want[0] / 1280,) * 2)
+                    for page in h.pages:
+                        if page.key in tools:
+                            with self.subTest(choice=choice, lang=lang, tool=page.key):
+                                self.ready(page)
+                                self.pump(0.2)
+                                self.assertEqual(self.ask(page, 'out = a.root.ui_scale'), want[0] / 1280)
+                                self.assertEqual((h.root.winfo_width(), h.root.winfo_height()), want)
+                                self.assertGreaterEqual(page.title.winfo_width(), page.title.winfo_reqwidth())
+                    self.close_all()
+
+    def test_warning_page_is_exactly_the_chosen_size(self):
+        for choice in ('960x540', '1280x720'):
+            for lang in ('en', 'vi'):
+                with self.subTest(choice=choice, lang=lang):
+                    h = self.open(tool='secret-shop', accepted=[], language=lang, window_size=choice, pos=[0, 0])
+                    self.pump(0.1)
+                    self.assertEqual((h.root.winfo_width(), h.root.winfo_height()), hub.WINDOW_SIZES[choice])
+                    h.close()
+
+    def test_following_windows_ignores_a_leftover_zoom(self):
+        with mock.patch.dict(os.environ, ARKYSUITE_UI_SCALE='3'):
+            h = self.open(tool='gear-check')
+            self.assertIsNone(h.root.ui_scale)
+            self.assertAlmostEqual(h.scale, h.root.winfo_fpixels('1i') / 96)
+            self.ready(self.gear)
+            self.assertIsNone(self.ask(self.gear, 'out = a.root.ui_scale'))
+            self.close_all()
+
+    def choose_size(self, choice, answer=True):
+        self.said = []
+        with mock.patch.object(hub.messagebox, 'askokcancel', lambda _t, text, **_: self.said.append(text) or answer), \
+                mock.patch.object(hub.messagebox, 'showinfo', lambda _t, text, **_: self.said.append(text)):
+            self.h.size_var.set(choice)
+            self.h.choose_window_size()
+
+    def test_choosing_a_window_size_closes_and_asks_for_a_restart(self):
+        h = self.open(tool='gear-check', window_size='1280x720')
+        self.ready(self.gear)
+        self.choose_size('1280x720')
+        self.assertEqual(self.said, [])
+        self.choose_size('960x540', answer=False)
+        self.assertEqual((len(self.said), h.restart, h.size_var.get(), h.closing), (1, None, '1280x720', False))
+        self.assertIn(hub.t('size_small_text'), self.said[0])
+        h.tool_said(self.shop, {'busy': True})
+        self.choose_size('960x540')
+        self.assertEqual((self.said, h.restart, h.closing), ([hub.t('size_busy')], None, False))
+        h.tool_said(self.shop, {'busy': False})
+        self.choose_size('1600x900')
+        self.assertEqual((self.said, h.restart), ([hub.t('size_restart')], '1600x900'))
+        self.wait(lambda: not self.window_is_open(), what='đóng để mở lại')
+        saved = read_json(self.settings)
+        self.assertEqual((saved['window_size'], saved['size'], self.gear.proc), ('1600x900', None, None))
+
+    def window_is_open(self):
+        try:
+            return bool(self.h.root.winfo_exists())
+        except tk.TclError:
+            return False
+
+    def test_each_size_row_asks_for_its_own_size(self):
+        got = self.reports()
+        h = self.open(tool='secret-shop', accepted=[], window_size='1280x720')
+        with mock.patch.object(hub, 'window_room', lambda pos: (3840, 2081)), mock.patch.object(h, 'close'), \
+                mock.patch.object(hub.messagebox, 'askokcancel', return_value=True):
+            menu = self.menu(got)[1]
+            sizes, chosen = menu.nametowidget(menu.entrycget(0, 'menu')), {}
+            for i in (0, *range(2, 7)):
+                h.restart = None
+                sizes.invoke(i)
+                chosen[sizes.entrycget(i, 'label')] = h.restart
+        self.assertEqual(chosen, {'Follow Windows': 'windows', '960 × 540': '960x540', '1280 × 720': None,
+                                  '1600 × 900': '1600x900', '1920 × 1080': '1920x1080', '2560 × 1440': '2560x1440'})
+
+    def test_an_open_report_form_keeps_the_window(self):
+        h = self.open(tool='secret-shop', accepted=[], window_size='1280x720')
+        form = tk.Toplevel(h.root)
+        form.attributes('-alpha', 0.01)
+        form.update()
+        self.choose_size('960x540')
+        self.assertEqual((self.said, h.restart, h.closing), ([hub.t('size_busy')], None, False))
+        form.destroy()
+
+    def test_zoom_comes_back_after_windows_resets_it(self):
+        h = self.open(tool='gear-check', window_size='960x540')
+        self.ready(self.gear)
+        kept = h.root.tk.call('tk', 'scaling')
+        h.root.tk.call('tk', 'scaling', 2)
+        self.ask(self.gear, "a.root.tk.call('tk', 'scaling', 2); out = 1")
+        self.pump(0.3)
+        self.assertEqual(h.root.tk.call('tk', 'scaling'), kept)
+        self.assertEqual(self.ask(self.gear, "out = a.root.tk.call('tk', 'scaling') == a.root.kept_scaling"), True)
+        self.close_all()
+
+    def test_settings_that_cannot_be_saved_do_not_keep_the_window_open(self):
+        h = self.open(tool='secret-shop', accepted=[], window_size='1280x720')
+        with mock.patch.object(h, 'save', side_effect=PermissionError('locked')):
+            self.choose_size('960x540')
+        self.assertFalse(self.window_is_open())
+        self.assertIn('locked', read_text(os.path.join(hub.LOGS, 'hub.log')))
+
+    def test_settings_open_in_another_program_are_still_saved(self):
+        h = self.open(tool='secret-shop', accepted=[], window_size='1280x720')
+        h.cfg['dismissed'] = 'v9.9.9'
+        with open(self.settings, encoding='utf-8'):
+            h.save()
+        self.assertEqual(read_json(self.settings)['dismissed'], 'v9.9.9')
+
+    def test_exit_from_the_tray_cancels_the_restart(self):
+        h = self.open(tool='secret-shop', accepted=[], window_size='1280x720')
+        h.restart = '960x540'
+        with mock.patch.object(h, 'close'):
+            h.exit_from_tray()
+        self.assertIsNone(h.restart)
+
+    def test_a_tool_that_stays_open_cancels_the_restart(self):
+        h = self.open(tool='secret-shop', accepted=[], window_size='1280x720')
+        with mock.patch.object(h, 'close_next'):
+            self.choose_size('windows')
+        self.assertEqual((h.restart, h.closing), ('windows', True))
+        h.tool_said(self.shop, {'stay': True})
+        self.assertEqual((h.restart, h.closing), (None, False))
+        h.close()
+        self.assertEqual(read_json(self.settings)['window_size'], '1280x720')
+
+    def test_a_run_that_starts_while_the_question_is_open_keeps_the_window(self):
+        h = self.open(tool='secret-shop', accepted=[], window_size='1280x720')
+        with mock.patch.object(hub.messagebox, 'askokcancel', lambda *_a, **_k: h.tool_said(self.shop, {'busy': True}) or True), \
+                mock.patch.object(hub.messagebox, 'showinfo') as told:
+            h.size_var.set('960x540')
+            h.choose_window_size()
+        told.assert_called_once()
+        self.assertEqual((h.restart, h.closing), (None, False))
+
+    def test_opening_again_frees_the_lock_first(self):
+        steps = []
+        with mock.patch.dict(os.environ, ARKYSUITE_UI_SCALE='0.5'), \
+                mock.patch.object(hub, 'release_instances', lambda: steps.append('free')), \
+                mock.patch.object(hub.subprocess, 'Popen', lambda command, env: steps.append((command, env))):
+            hub.open_again()
+            with mock.patch.object(hub, 'FROZEN', True):
+                hub.open_again()
+        self.assertEqual([steps[0], steps[2]], ['free', 'free'])
+        self.assertEqual([steps[1][0], steps[3][0]], [[sys.executable, os.path.abspath(hub.__file__)], [sys.executable]])
+        for _command, env in steps[1::2]:
+            self.assertEqual((env['PYINSTALLER_RESET_ENVIRONMENT'], env.get('ARKYSUITE_UI_SCALE')), ('1', None))
+        with mock.patch.object(hub, 'release_instances'), mock.patch.object(hub.subprocess, 'Popen', side_effect=OSError('denied')):
+            hub.open_again()
+        self.assertIn('denied', read_text(os.path.join(hub.LOGS, 'hub.log')))
 
     def test_tray_relaunch_restores_the_hidden_hub(self):
         h = self.open(tool='secret-shop', accepted=[])
@@ -303,6 +486,8 @@ class HubTest(unittest.TestCase):
                 h.balloon_clicked()
                 self.wait(lambda: h.root.state() == 'normal', what='restore from the balloon')
                 self.assertFalse(h.tray_hidden)
+                self.assertIs(h.page, self.repeat)
+                h.balloon_clicked()
                 self.assertIs(h.page, self.repeat)
                 del shown[:]
                 run(self.forge, ('ok', True), ('ok', False))
@@ -744,10 +929,11 @@ class HubTest(unittest.TestCase):
                                             f'a.{bar}.buttons["github"].invoke(); out = got'), ['https://github.com/maiduchung2004/arkysuite'])
         menu = self.ask(self.shop, 'import support; menus = []; tk.Menu.tk_popup = lambda m, x, y: menus.append(m); '
                                    'support.QR_FILE = "missing.png"; a.bar.buttons["sponsor"].invoke(); m = menus[0]; '
-                                   'out = [(m.entrycget(i, "label"), m.entrycget(i, "state")) for i in (0, 1, 2)]')
+                                   'out = [(m.entrycget(i, "label"), m.entrycget(i, "state")) for i in (0, 1, 2)]; '
+                                   'got = []; support.webbrowser.open = got.append; m.invoke(2); out.append(got)')
         self.assertEqual(menu, [['Bank transfer QR (Vietnam) (coming soon)', 'disabled'],
                                 ['Contributor leaderboard', 'normal'],
-                                ['GitHub Sponsors (coming soon)', 'disabled']])
+                                ['GitHub Sponsors', 'normal'], ['https://github.com/sponsors/maiduchung2004']])
 
         self.ask(self.draft, 'a.toggle_compact()')
         self.wait(lambda: not h.menu.winfo_ismapped(), what='ẩn danh sách')
@@ -944,6 +1130,12 @@ class HubTest(unittest.TestCase):
         self.assertFalse(running)
         self.assertIn('Auto Repeat Battle is running', said[0])
         self.assertFalse(self.ask(self.shop, 'a.scan(); out = a.scanning'))
+        # The Hub's message can come after the check of the tool, and a tool opened alone gets none.
+        running, said = self.ask(self.shop, 'a.hub.blocked = None; ' + start)
+        self.assertFalse(running)
+        self.assertIn('Another Arkysuite tool is running', said[0])
+        self.assertFalse(self.ask(self.shop, 'a.hub.blocked = None; a.scan(); out = a.scanning'))
+        self.ask(self.shop, f'a.hub.blocked = {self.repeat.name!r}')
         self.ask(self.repeat, 'a.stop()')
         self.wait(lambda: self.repeat.state['busy'] is False, what='dừng')
         self.wait(lambda: self.ask(self.shop, 'out = a.hub.blocked') is None, what='mở khóa Secret Shop')
@@ -952,6 +1144,10 @@ class HubTest(unittest.TestCase):
         running, said = self.ask(self.repeat, 'said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.start(); out = [a.state, said]')
         self.assertNotEqual(running, 'running')
         self.assertIn('Secret Shop is running', said[0])
+        running, said = self.ask(self.repeat, 'said = []; app.messagebox.showerror = lambda t, m, **k: said.append(m); a.hub.blocked = None; a.start(); out = [a.state, said]')
+        self.assertNotEqual(running, 'running')
+        self.assertIn('Another Arkysuite tool is running', said[0])
+        self.ask(self.repeat, f'a.hub.blocked = {self.shop.name!r}')
         self.shop.proc.kill()
         self.wait(lambda: self.shop.proc is None, what='Secret Shop chết')
         self.wait(lambda: self.ask(self.repeat, 'out = a.hub.blocked') is None, what='mở khóa Auto Repeat Battle')
@@ -1255,11 +1451,14 @@ class HubTest(unittest.TestCase):
                 f.write(f'{name} line\n')
         for lang in ('en', 'vi'):
             h.set_language(lang)
-            items, _ = self.menu(got)
-            self.assertEqual([kind for kind, _ in items], ['command', 'separator', 'cascade', 'checkbutton', 'separator',
+            items, menu = self.menu(got)
+            sizes = menu.nametowidget(menu.entrycget(0, 'menu'))
+            self.assertEqual([sizes.entrycget(i, 'label') for i in (0, 2, 3)],
+                             [{'en': 'Follow Windows', 'vi': 'Theo Windows'}[lang], '960 × 540', '1280 × 720'])
+            self.assertEqual([kind for kind, _ in items], ['cascade', 'cascade', 'checkbutton', 'separator',
                                                            'checkbutton', 'command', 'separator', 'checkbutton', 'checkbutton'])
             self.assertEqual([label for _, label in items if label], [
-                hub.t('menu_checklist'), hub.t('menu_language'), hub.t('menu_close_tray'), hub.t('menu_updates'),
+                hub.t('menu_window_size'), hub.t('menu_language'), hub.t('menu_close_tray'), hub.t('menu_updates'),
                 hub.t('menu_check'), hub.t('menu_usage_stats'), hub.t('menu_error_reports')])
             self.assertEqual(hub.t('menu_updates'), {'en': 'Show news', 'vi': 'Báo tin mới'}[lang])
             self.assertFalse({'Report a problem…', 'Send feedback…', 'Báo lỗi…', 'Góp ý…',
@@ -1297,19 +1496,6 @@ class HubTest(unittest.TestCase):
             rw.close()
         self.assertEqual(len(got.opened), 4)
         self.assertEqual(got.browser, [])
-
-    def test_open_checklist_follows_language_and_theme(self):
-        h = self.open(tool='secret-shop', accepted=[])
-        h.checklist.open()
-        window = h.checklist.window
-        window.attributes('-alpha', 0.01)
-        self.assertEqual((window.title(), h.checklist.server_button.cget('text')[:15]), ('Checklist', 'Select a server'))
-        h.set_language('vi')
-        self.assertEqual((window.title(), h.checklist.server_button.cget('text')[:12]), ('Danh sách việc cần làm', 'Chọn máy chủ'))
-        theme = 'light' if h.cfg['theme'] == 'dark' else 'dark'
-        h.apply_theme(theme)
-        self.assertEqual(window.cget('bg'), hub.PALETTES[theme]['bg'])
-        h.checklist.close_window()
 
     def test_report_a_tool_that_stopped_with_an_error(self):
         got = self.reports()
@@ -1472,6 +1658,8 @@ class HubTest(unittest.TestCase):
                 made.append('loop')
 
         class Built:
+            restart = None
+
             def __init__(self, root):
                 made.append(self)
 
@@ -1486,6 +1674,10 @@ class HubTest(unittest.TestCase):
                 self.assertEqual(hub.main(), 0)
                 self.assertEqual(sys.excepthook, made[0].excepthook)
                 self.assertEqual(made[1:], ['loop'])
+                with mock.patch.object(Built, 'restart', '960x540'), \
+                        mock.patch.object(hub, 'open_again', lambda: made.append('again')):
+                    hub.main()
+                self.assertEqual(made[-2:], ['loop', 'again'])
             with mock.patch.object(hub, 'Hub', broken), self.assertRaises(ValueError):
                 hub.main()
         self.assertIn('ValueError: cannot build the window', read_text(os.path.join(hub.LOGS, 'hub.log')))
@@ -1803,6 +1995,22 @@ class IconTest(unittest.TestCase):
             finally:
                 root.destroy()
 
+    def test_paddings_shrink_only_below_full_size(self):
+        import ui_style
+        for scale in (0.9989, 1, 1.0007, 1.5):
+            self.assertEqual(ui_style.tight((7, 1, 7, 2), scale), (7, 1, 7, 2))
+        self.assertEqual((ui_style.tight((8, 1), 0.5), ui_style.tight(10, 0.75)), ((4, 0), 7))
+
+    def test_icon_file_is_chosen_from_the_exact_size(self):
+        import ui_style
+        skin = object.__new__(ui_style.Skin)
+        skin.root = None
+        for scale, size, want in ((1.50074, 24, 40), (1.7502, 16, 32), (1, 16, 16)):
+            skin.scale, skin._item_icons = scale, {}
+            with mock.patch.object(ui_style.tk, 'PhotoImage') as image:
+                skin.item_icon('x', 'gold', size)
+            self.assertEqual(os.path.basename(image.call_args.kwargs['file']), f'gold_{want}.png')
+
     def test_info_icon_is_mirror_symmetric(self):
         import numpy as np
         import ui_style
@@ -2015,6 +2223,7 @@ def load_tests(loader, tests, pattern):
     import test_error_reports
     import test_guards
     import test_notices
+    import test_tap_right
     import test_numpy_threads
     import test_report
     import test_report_send
@@ -2030,6 +2239,7 @@ def load_tests(loader, tests, pattern):
     tests.addTests(loader.loadTestsFromModule(test_run_records))
     tests.addTests(loader.loadTestsFromModule(test_run_log))
     tests.addTests(loader.loadTestsFromModule(test_guards))
+    tests.addTests(loader.loadTestsFromModule(test_tap_right))
     tests.addTests(loader.loadTestsFromModule(test_theme))
     tests.addTests(loader.loadTestsFromModule(test_ui_style))
     tests.addTests(loader.loadTestsFromModule(test_base_layout))

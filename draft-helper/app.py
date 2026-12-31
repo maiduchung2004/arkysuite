@@ -930,11 +930,11 @@ class App:
         s.map('Bar.Switch.TCheckbutton', background=[('active', c['bg'])])
         for kind in ('Accent', 'Danger'):
             s.configure(f'{kind}.TButton', background=c['card'])
-        s.configure('TCombobox', foreground=c['fg'], padding=(6, 2, 6, 3))
+        s.configure('TCombobox', foreground=c['fg'], padding=self.skin.tight((6, 2, 6, 3)))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'], thickness=6)
-        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
+        s.configure('Run.Horizontal.TProgressbar', background=c['card'], troughcolor=c['hover'], bordercolor=c['hover'], thickness=self.skin.tight(6))
+        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=self.skin.tight((12, 3, 12, 5)))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.configure('TNotebook.Tab', 'padding'))])
         s.layout('Bare.TNotebook.Tab', [])

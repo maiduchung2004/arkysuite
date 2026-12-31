@@ -111,7 +111,7 @@ def main():
         clicks, logs = [], []
         t0 = time.time()
         bot.grab = lambda timeout=15.0: script(time.time() - t0, clicks)
-        bot.click = lambda bx, by, check=None, before_tap=None: clicks.append(((bx, by), round(time.time() - t0, 1)))
+        bot.click = lambda bx, by, **_k: clicks.append(((bx, by), round(time.time() - t0, 1)))
         bot.log = lambda m, level='info': logs.append(m)
         img = bot.click_until(shop.REFRESH_BTN, v.is_refresh_popup)
         return img, clicks, logs, time.time() - t0

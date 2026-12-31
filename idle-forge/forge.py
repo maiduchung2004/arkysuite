@@ -25,7 +25,7 @@ import sys
 import threading
 import time
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import cv2
 import numpy as np
@@ -37,7 +37,6 @@ from adb_game import restore_emulator
 import history_ui
 from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, is_picture_frozen,
                       prepare_emulator, recover_frozen_capture, wake_frozen_window)
-from checklist import SERVERS, period
 from run_log import RunLog
 from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, imread, imwrite, keep_awake  # noqa: F401
@@ -828,6 +827,8 @@ class Settings:
 
 
 _SAVE_LOCK = threading.Lock()
+# UTC hour at which each server starts a new day; below 0 = the evening before.
+SERVERS = {'Asia': -6, 'Korea': -6, 'Japan': -6, 'Europe': 3, 'Global': 10, 'Foundry': 10}
 
 
 def utc_now():
@@ -838,8 +839,10 @@ def utc_now():
 def game_day(server, now=None):
     """Returns ("<server>|<game day>" key, next reset as local HH:MM). An unknown server counts as Global."""
     server = server if isinstance(server, str) and server in SERVERS else DEFAULT_SERVER
-    day, reset = period(server, 'daily', now or utc_now())
-    return f'{server}|{day}', reset.astimezone().strftime('%H:%M')
+    offset = timedelta(hours=SERVERS[server])
+    day = ((now or utc_now()) - offset).date()
+    reset = datetime.combine(day, datetime.min.time(), timezone.utc) + offset + timedelta(days=1)
+    return f'{server}|{day.isoformat()}', reset.astimezone().strftime('%H:%M')
 
 
 def small_gray(img, region=None):
@@ -1372,9 +1375,12 @@ class ForgeBot(RunLog):
         try:
             hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
             if hold is not None:
-                self.win.click(bx, by, hold=hold)
+                self.win.click(bx, by, hold=hold, before_down=self.check_stop)
             else:
-                self.win.click(bx, by)
+                self.win.click(bx, by, before_down=self.check_stop)
+        except StopRequested:
+            self.trace(f'tap {name} ({bx:.0f}, {by:.0f}) try {tries}/{most} held back: stop asked for')
+            raise
         except Exception:
             self.trace(f'tap {name} ({bx:.0f}, {by:.0f}) try {tries}/{most}: failed, it may have been sent')
             raise

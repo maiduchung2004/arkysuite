@@ -112,14 +112,20 @@ class Game:
     def drag(self, *args):
         self.swipes.append((self.screen(), self.clock.now))
 
-    def click(self, x, y, hold=None):
+    def click(self, x, y, hold=None, before_down=None):
         name = POINTS[(x, y)]
+        self.pointer_moves(name)
+        if before_down:
+            before_down()
         self.taps.append((name, self.clock.now, self.screen()))
         nth = len(self.times(name))
         if nth > self.ignored.get(name, 0) and name in self.answers:
             self.play(self.answers[name])
         if self.on_tap:
             self.on_tap(self, name, nth)
+
+    def pointer_moves(self, name):
+        """The time between the last check of the tool and the button going down."""
 
     def times(self, name):
         return [at for n, at, _ in self.taps if n == name]
@@ -580,6 +586,44 @@ def frozen_cases():
     return out
 
 
+def scroll_cases():
+    class LostScroll(Game):
+        def wheel(self, x, y, notches):
+            if self.swipes:
+                super().wheel(x, y, notches)
+            else:
+                self.swipes.append((self.screen(), self.clock.now))
+
+    def scroll(to_top, adb, look, before_second=None):
+        start = 'bottom' if to_top else 'plain'
+        arrived = []
+
+        def action(bot):
+            def delay():
+                if before_second and len(bot.win.swipes) == 1:
+                    bot.win.play(before_second)
+            bot.sleep, bot._sleep_delay = bot.nap, delay
+            return bot.scroll_list(to_top, on_arrive=lambda im: arrived.append(bot.win.screen()) or im, img=FRAMES[start])
+        r = Run(action, start, adb, kind=LostScroll, look=look)
+        return r, arrived, f'{r} | cuộn {[(s, round(at - r.game.swipes[0][1], 1)) for s, at in r.game.swipes]}, quét ở {arrived}'
+    out = []
+    for where, adb, look in (('Steam', False, 0.05), ('giả lập nhanh', True, 0.01), ('giả lập chậm', True, 0.2)):
+        for to_top, start, end in ((False, 'plain', 'bottom'), (True, 'bottom', 'plain')):
+            r, arrived, detail = scroll(to_top, adb, look)
+            swipes = [start, start] + ([] if adb else [end])
+            out.append((f'{where}: game bỏ qua lần cuộn {"lên" if to_top else "xuống"} đầu tiên -> cuộn lại, quét một lần ở đúng đầu danh sách',
+                        r.outcome == 'ok' and [s for s, _ in r.game.swipes] == swipes and arrived == [end]
+                        and r.bot.vision.list_position(r.value) == ('top' if to_top else 'bottom'), detail))
+    for look in (0.01, 0.2):
+        r, arrived, detail = scroll(False, True, look, [(0.0, 'bottom')])
+        out.append((f'giả lập ({look:g}s/ảnh): danh sách tới nơi ngay trước lần vuốt lại -> không vuốt nữa',
+                    r.outcome == 'ok' and len(r.game.swipes) == 1 and arrived == ['bottom'], detail))
+        r, arrived, detail = scroll(False, True, look, [(0.0, 'dark'), (2.0, 'plain')])
+        out.append((f'giả lập ({look:g}s/ảnh): shop bị che ngay trước lần vuốt lại -> không vuốt lên màn hình bị che, quét lại từ đầu',
+                    r.outcome.startswith('ShopWasAway') and len(r.game.swipes) == 1 and not arrived, detail))
+    return out
+
+
 def main():
     i18n.set_language('en')
     load_frames()
@@ -589,7 +633,7 @@ def main():
             results += tap_cases(place, adb)
         results += cover_cases(place)
     return report(results + away_cases() + reconnect_cases() + odd_picture_cases() + stop_cases() + spend_cases() + popup_open_again_cases() + opening_cases()
-                  + scan_cases() + frozen_cases())
+                  + scan_cases() + frozen_cases() + scroll_cases())
 
 
 if __name__ == '__main__':

@@ -465,7 +465,13 @@ class FakeWindow:
     def cursor_on_game(self):
         return None
 
-    def click(self, bx, by, hold=None):
+    def pointer_moves(self):
+        pass
+
+    def click(self, bx, by, hold=None, before_down=None):
+        self.pointer_moves()
+        if before_down:
+            before_down()
         self.game.tap(bx, by)
 
     def release(self):
@@ -987,6 +993,17 @@ class EmuWindowTests(unittest.TestCase):
         self.assertEqual(img.shape, (540, 1200, 3))
         self.assertEqual(win.frame_width, 2400)
         self.assertEqual(win._to_device(*laby.point(img, laby.LEAVE)), (round((85 + 8) * 2), 992))
+
+    def test_stop_is_tested_before_the_touch(self):
+        win = self.make(np.full((540, 960, 3), 90, np.uint8))
+        sent = []
+        win.touch_tried = True
+        win.touch = SimpleNamespace(tap=lambda _x, _y, _hold, before_down: (before_down(), sent.append('touch')))
+        win.click(10, 20, before_down=lambda: sent.append('check'))
+        self.assertEqual(sent, ['check', 'touch'])
+        with self.assertRaises(laby.StopRequested):
+            win.click(10, 20, before_down=mock.Mock(side_effect=laby.StopRequested))
+        self.assertEqual(sent, ['check', 'touch'])
 
     def test_hold_drag_double_click_fail_closed(self):
         win = self.make(np.full((540, 960, 3), 90, np.uint8))

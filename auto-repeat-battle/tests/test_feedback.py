@@ -18,7 +18,7 @@ class FakeBot:
         self.runs_done = self.leif_used = 0
         self.result = None
         self.outcome = None
-        self.thread = types.SimpleNamespace(is_alive=lambda: True)
+        self.thread = types.SimpleNamespace(is_alive=lambda: True, join=lambda: None)
 
     @property
     def pause_requested(self):

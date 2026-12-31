@@ -18,8 +18,8 @@ Free, open-source *Epic Seven* tools in one app (English & Vietnamese).
 | [Draft Helper](draft-helper/README.md) | Reads World Arena (RTA) drafts and suggests pre-bans, picks, and final bans *(read-only, never clicks)*. | ✓ | ✓ | — |
 | [Gear Check](gear-check/README.md) | Scores equipment, checks Speed rolls, previews Mod Gems / Reforge, and reads items from the game *(read-only)*. | ✓ | — | — |
 | [Artena's Idle Forge](idle-forge/README.md) | Automates selling, upgrades, FEVER, Challenge, and Mission / Request rewards *(needs Auto Forging)*. | ✓ | ✓ | ✓ |
-| [Auto Arena](auto-arena/README.md) | Automates NPC and Players modes with opponent hero filters, Quick Battle, and optional refreshes. | ✓ | — | — |
-| [Auto Labyrinth](auto-labyrinth/README.md) *(WIP)* | Plays Tirel Castle in Chaos, Area 1 on a fixed route *(watch the first run on mobile)*. | ✓ | ✓ | ✓ |
+| [Auto Arena](auto-arena/README.md) | Automates NPC and Players modes with opponent hero filters, Quick Battle, and optional refreshes *(tested with BlueStacks 5, not yet in a real run on Steam / STOVE)*. | ✓ | — | — |
+| [Auto Labyrinth](auto-labyrinth/README.md) *(WIP)* | Plays Tirel Castle in Chaos, Area 1 on a fixed route *(not yet tried in a real run on Android and iPhone: watch the first run)*. | ✓ | ✓ | ✓ |
 
 - **Game language:** English is required for screen reading (manual entry in Gear Check works in any language).
 - **PC:** Windows 10/11 with Steam / STOVE (windowed) or BlueStacks 5 ([emulator setup](secret-shop/README.md#emulators)).
@@ -29,7 +29,7 @@ Free, open-source *Epic Seven* tools in one app (English & Vietnamese).
 
 - **Windows:** Download and run `Arkysuite-Setup.exe` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (no admin needed). If Windows shows *"Windows protected your PC"*, click **More info → Run anyway** (the app is unsigned; verify the SHA-256 on the Releases page or see [SECURITY.md](SECURITY.md)). To update, click the version number under Arky → **Check for updates**.
 - **Android:** Download and install `Arkysuite.apk` from [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). Grant **Accessibility** and **Display over other apps**, tap **Open floating panel**, allow screen capture, then open the game and tap **Start** *(Draft Helper starts automatically without Accessibility)*.
-- **iPhone:** Install `Arkysuite.ipa` from a Windows PC using a free Apple ID (re-sign every 7 days and after reboot). Follow the [iPhone install guide](IPHONE.md).
+- **iPhone:** Install `Arkysuite.ipa` from a Windows PC using a free Apple ID. You need the PC again every 7 days (install again) and after each iPhone restart (repeat step 4). Follow the [iPhone install guide](IPHONE.md).
 
 ### App blocked to protect your device
 

@@ -139,7 +139,9 @@ class FakeWindow:
             return FRAMES['battle' if self.tick % 2 else 'clear'].copy()[:, ::-1].copy()
         return FRAMES[self.state].copy()
 
-    def click(self, bx, by, hold=0):
+    def click(self, bx, by, hold=0, before_down=None):
+        if before_down:
+            before_down()
         raw = (bx, by)
         known = ([arb.PE_BUY, arb.PE_CANCEL, arb.PE_LEIF_OPTION] if self.state == 'energy_popup'
                  else [arb.TRY_AGAIN, arb.LEAVE_BTN] if self.state == 'try_again'
@@ -241,7 +243,9 @@ def ready_starts_with_one_tap(name, ready, auto_always_on):
     win, taps = FakeWindow(), []
     real_click = win.click
 
-    def click(bx, by, hold=0):
+    def click(bx, by, hold=0, before_down=None):
+        if before_down:
+            before_down()
         taps.append((win.state, (bx, by)))
         real_click(bx, by, hold=hold)
 
@@ -280,7 +284,9 @@ def battle_with_auto_taps():
     win.on_battle_tap = None
     real_click, real_capture, extended = win.click, win.capture, []
 
-    def click(bx, by, hold=0):
+    def click(bx, by, hold=0, before_down=None):
+        if before_down:
+            before_down()
         if win.state == 'battle' and win.on_battle_tap:
             win.on_battle_tap(bx, by)
         else:
@@ -328,7 +334,7 @@ def auto_tapped_off_after_the_player_turned_it_on(after):
     bot.check_stop, bot.trace, bot.grab = lambda: None, lambda msg: None, grab
     bot.vision = type('Looks', (), {'battle_auto_off_point': staticmethod(lambda off: BATTLE_AUTO_AT if off else None)})
     bot.win = type('Win', (), {'cursor_on_game': staticmethod(cursor),
-                               'click': staticmethod(lambda bx, by: taps.append(clock.now))})
+                               'click': staticmethod(lambda bx, by, before_down: (before_down(), taps.append(clock.now)))})
     real_time, arb.time = arb.time, clock
     try:
         arb.random.seed(int(after * 100))
@@ -864,7 +870,9 @@ def main():
         arb.BATTLE_AUTO_EVERY = arb.BATTLE_AUTO_AGAIN = 0.05
         win = FakeWindow()
         orig_click = win.click
-        def click_auto(bx, by, hold=0.12):
+        def click_auto(bx, by, hold=0.12, before_down=None):
+            if before_down:
+                before_down()
             if win.state == 'battle' and abs(bx - 845) <= 15 and abs(by - 28) <= 15:
                 FRAMES['battle'] = saved_battle
                 return

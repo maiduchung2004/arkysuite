@@ -633,7 +633,8 @@ class DonateWindow:
             self.status_lbl.configure(text=text('offline', self.lang), fg=self.c['muted'])
             return
         self.intent = data
-        img = qr_photo(self.win, data['qr_payload'], self.px(276))
+        # A smaller QR does not scan under the emote.
+        img = qr_photo(self.win, data['qr_payload'], max(276, self.px(276)))
         self.qr_label.image = img
         self.qr_label.configure(image=img)
         self._show_qr_emote()

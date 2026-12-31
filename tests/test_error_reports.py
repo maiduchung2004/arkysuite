@@ -6,9 +6,11 @@ import datetime
 import email.message
 import errno
 import functools
+import gc
 import io
 import json
 import os
+import pathlib
 import sys
 import tempfile
 import threading
@@ -445,11 +447,13 @@ class HubTest(ErrorReportsCase):
             self.addCleanup(patch.stop)
 
     def fake_hub(self, sent):
+        # Tk must be freed by this thread: a later test's thread that collects it ends the whole run.
+        self.addCleanup(gc.collect)
         fake = object.__new__(hub.Hub)
         fake.root = tk.Tk()
         fake.root.geometry('10x10-3000-3000')
         self.addCleanup(fake.root.destroy)
-        fake.colors, fake.cfg = hub.PALETTES['dark'], {'language': 'en', 'theme': 'dark'}
+        fake.colors, fake.cfg = hub.PALETTES['dark'], {'language': 'en', 'theme': 'dark', 'window_size': 'windows'}
         fake.pages = [types.SimpleNamespace(send=lambda **m: sent.append(m), state={'busy': True}) for _ in range(2)]
         fake.errors_var = tk.BooleanVar(fake.root, False)
         return fake
@@ -492,9 +496,9 @@ class HubTest(ErrorReportsCase):
         features = {'menu_usage_stats': hub.usage_stats, 'menu_error_reports': error_reports}
         for row in features:
             fake = self.fake_hub([])
-            fake.scale, fake.manual, fake.checklist = 1, None, mock.Mock()
+            fake.scale, fake.manual = 1, None
             fake.menu, fake.version_label = tk.Frame(fake.root), tk.Label(fake.root)
-            fake.lang_var = tk.StringVar(fake.root, 'en')
+            fake.lang_var, fake.size_var = tk.StringVar(fake.root, 'en'), tk.StringVar(fake.root, 'windows')
             fake.tray_var, fake.check_var, fake.usage_var = (tk.BooleanVar(fake.root, False) for _ in range(3))
             for feature in features.values():
                 feature.set_enabled(False, self.dir)
@@ -553,7 +557,7 @@ class HubTest(ErrorReportsCase):
                 hub.main()
             self.assertEqual([(r['tool'], r['type'], r['place']) for r in self.queue(time.time())], [('hub', 'ValueError', 'hub.py:main')])
             flush.assert_not_called()
-            with mock.patch.object(hub, 'Hub', return_value=types.SimpleNamespace(excepthook=sys.__excepthook__)):
+            with mock.patch.object(hub, 'Hub', return_value=types.SimpleNamespace(excepthook=sys.__excepthook__, restart=None)):
                 self.assertEqual(hub.main(), 0)
             flush.assert_called_once_with(self.dir)
         self.assertEqual([(r['tool'], r['type']) for r in self.queue(time.time())], [('hub', 'ValueError'), ('hub', 'KeyError')])
@@ -597,7 +601,7 @@ class HubTest(ErrorReportsCase):
         self.capture(error_at('hub.py'))
         for value in (True, False):
             messages = types.SimpleNamespace(empty=mock.Mock(side_effect=[False, True]), get=lambda: {'error_reports': value})
-            tool = types.SimpleNamespace(after=lambda *_: None, _poll=None, _inbox=messages)
+            tool = types.SimpleNamespace(after=lambda *_: None, _poll=None, _inbox=messages, ui_scale=None)
             generation = error_reports._generation
             hub.sys.modules['hub_link'].EmbeddedRoot._poll(tool)
             self.assertEqual((error_reports._generation, error_reports._seen), (generation + 1, set()))
@@ -619,7 +623,9 @@ class ToolHooksTest(ErrorReportsCase):
         names = {n.id for root in (handler, *crash, *ui) for n in ast.walk(root) if isinstance(n, ast.Name)}
         scope = {name: mock.MagicMock() for name in names if not hasattr(builtins, name)}
         scope.update(error_reports=error_reports, os=os, sys=sys, time=time, traceback=traceback, datetime=datetime.datetime,
-                     LOGS=self.dir, shop=types.SimpleNamespace(LOGS=self.dir))
+                     LOGS=self.dir, shop=types.SimpleNamespace(LOGS=self.dir),
+                     # A mock as a path means file 1 to open(): it would close stdout.
+                     _APP=mock.MagicMock(logs=pathlib.Path(self.dir)))
         filename = f'{USER_ROOT}/{tool}/app.py'
         exec(compile(ast.Module([handler], []), filename, 'exec'), scope)
         if 'self' in scope:

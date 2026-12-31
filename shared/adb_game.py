@@ -126,7 +126,8 @@ def _okay(sock):
     raise AdbError(f'adb server: unexpected reply {status!r}')
 
 
-def adb_open(serial, service, timeout=10.0):
+def adb_open(serial, service, timeout=10.0, before_send=None):
+    """`before_send()` runs right before the service is requested; if it raises, nothing was started on the device."""
     try:
         sock = socket.create_connection(('127.0.0.1', ADB_PORT), timeout=1.0)
     except OSError as e:
@@ -135,14 +136,16 @@ def adb_open(serial, service, timeout=10.0):
         sock.settimeout(timeout)
         _request(sock, 'host:transport:' + serial)
         _okay(sock)
+        if before_send:
+            before_send()
         _request(sock, service)
         _okay(sock)
-    except AdbError:
-        sock.close()
-        raise
     except OSError as e:
         sock.close()
         raise AdbError(str(e)) from None
+    except BaseException:
+        sock.close()
+        raise
     return sock
 
 
@@ -158,9 +161,9 @@ def read_all(sock, limit=256 << 20):
             raise AdbError('adb: output too large')
 
 
-def adb_exec(serial, command, timeout=10.0):
+def adb_exec(serial, command, timeout=10.0, before_send=None):
     """A timeout raises AdbError, but the command may have run: do not resend it automatically."""
-    sock = adb_open(serial, 'exec:' + command, timeout)
+    sock = adb_open(serial, 'exec:' + command, timeout, before_send)
     try:
         return read_all(sock)
     except OSError as e:
@@ -934,16 +937,16 @@ class AdbGame:
             if self.on_fallback:
                 self.on_fallback('MaaTouch', 'input')
 
-    def _input(self, args, timeout=10):
+    def _input(self, args, timeout=10, before_send=None):
         """Via the adb server, the stream closing means the command ran. An error after sending is raised, never resent."""
         self._check_device()
         if self.transport != 'exe':
             try:
-                adb_exec(self.serial, 'input ' + args, timeout)
+                adb_exec(self.serial, 'input ' + args, timeout, before_send)
                 return
             except AdbServerDown:
                 self.transport = 'exe'
-        self.shell('input ' + args)
+        self.shell('input ' + args, before_send=before_send)
 
     def read_size(self):
         """Reads only the first 12 bytes of screencap (~50 ms vs ~280 ms for a full 1920x1080 frame).
@@ -1032,21 +1035,33 @@ class AdbGame:
             raise AdbError('no screen size')
         return int(round(bx * w / self.base[0])), int(round(by * h / self.base[1]))
 
-    def click(self, bx, by, hold=0.0):
+    def click(self, bx, by, hold=0.0, before_down=None):
         """Once anything was sent, never tap again (it may have reached the game): the bot rechecks the screen first,
-        and the refresh Confirm is tapped only once."""
+        and the refresh Confirm is tapped only once. `before_down()` runs right before the touch goes out, after a lost
+        connection was replaced (about 1 s); if it raises, nothing was sent. It runs again if adb shell has to be reopened."""
         x, y = self._to_device(bx, by)
         self._start_touch()
         if self.touch is not None:
+            refused = None
+
+            def last_check():
+                nonlocal refused
+                try:
+                    before_down()
+                except Exception as e:
+                    refused = e
+                    raise
             try:
-                self.touch.tap(x, y, hold or TAP_HOLD)
+                self.touch.tap(x, y, hold or TAP_HOLD, before_down and last_check)
                 return
             except TouchNotSent as e:
                 self._drop_touch(reason=f'TouchNotSent: {e}')
             except Exception as e:
+                if e is refused:
+                    raise
                 self._drop_touch(reason=f'{type(e).__name__}: {e}')
                 return
-        self._input(f'tap {x} {y}')
+        self._input(f'tap {x} {y}', before_send=before_down)
 
     def wheel(self, bx, by, notches: int):
         """notches > 0: scroll up (swipe down), < 0: scroll down."""
@@ -1081,13 +1096,15 @@ class AdbGame:
         import steam_window
         return steam_window.set_topmost(self.hwnd, on, check=False)
 
-    def shell(self, command, timeout=10):
+    def shell(self, command, timeout=10, before_send=None):
         """Resend only if nothing was sent (session closed). Sent but not confirmed done: raise, it may have run, and
         a refresh Confirm tapped twice is two refreshes."""
         for attempt in (1, 2):
             if self._shell is None or self._shell.poll() is not None:
                 self._open_shell()
             mark = f'__done_{time.monotonic_ns()}__'
+            if before_send:
+                before_send()
             try:
                 self._shell.stdin.write(f'{command}; echo {mark}\n'.encode())
                 self._shell.stdin.flush()

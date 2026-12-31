@@ -1805,7 +1805,7 @@ class App:
         for key in Skin.PILLS + ('fg',):
             s.configure(f'Card.{key}.Pill.TLabel', background=c['card'], foreground=c[key], padding=0,
                         font=font((FONT + ' Semibold', -13)))
-        s.configure('TCombobox', foreground=c['fg'], padding=(6, 2, 6, 3))
+        s.configure('TCombobox', foreground=c['fg'], padding=self.skin.tight((6, 2, 6, 3)))
         s.map('TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
         s.map('Unset.Card.TCombobox', foreground=[('disabled', c['disabled']), ('readonly', c['muted'])])
@@ -1829,7 +1829,7 @@ class App:
         s.layout('ReadonlyField.TLabel', [('Round.field', {'sticky': 'nswe', 'children': [
             ('Label.padding', {'sticky': 'nswe', 'children': [('Label.label', {'sticky': 'nswe'})]})]})])
         s.configure('ReadonlyField.TLabel', background=ro_bg, foreground=c['fg'],
-                    font=font((FONT + ' Semibold', -12)), padding=(px(6), 2, px(6), 3))
+                    font=font((FONT + ' Semibold', -12)), padding=(px(6), self.skin.tight(2), px(6), self.skin.tight(3)))
         s.map('ReadonlyField.TLabel', foreground=[('disabled', c['fg'])])
         rare_fg = mix(c['accent'], c['ok'], 0.45)
         for st_name, fg in (('Epic.Seg.TRadiobutton', c['bad']),

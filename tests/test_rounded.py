@@ -1,17 +1,12 @@
-import copy
 import os
 import sys
 import tkinter as tk
 import unittest
-from datetime import datetime, timezone
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'shared'))
-import checklist  # noqa: E402
-import report  # noqa: E402
 import rounded  # noqa: E402
-import ui_style  # noqa: E402
 from fakes import button_fill  # noqa: E402
 
 LOOK = {'behind': '#101010', 'fill': '#303030', 'fore': '#f0f0f0', 'edge': '#606060', 'hot': '#404040', 'ring': '#00ff00',
@@ -145,61 +140,6 @@ class RoundBoxTest(RoundedCase):
         self.assertEqual([color(image, *at) for at in ((0, 0), (39, 29), (20, 0), (20, 15))],
                          ['#101010', '#101010', '#606060', '#a0b0c0'])
         self.assertEqual(color(picture, 0, 0), '#a0b0c0')
-
-
-class ChecklistTest(RoundedCase):
-    def setUp(self):
-        super().setUp()
-        self.config, self.saved, self.lang = {'server': '', 'enabled': False, 'progress': {}}, [], 'en'
-        self.palette = ui_style.PALETTES['dark']
-        self.list = checklist.Checklist(self.root, self.config, lambda: self.saved.append(copy.deepcopy(self.config)),
-                                        lambda *_args: True, lambda: self.lang, lambda: self.palette)
-        self.addCleanup(self.list.close)
-        self.list.open()
-        self.list.window.geometry('-3000-3000')
-        self.root.update()
-
-    def parts(self, widget=None):
-        widget = widget or self.list.window
-        return [widget, *(w for child in widget.winfo_children() for w in self.parts(child))]
-
-    def ticks(self):
-        return [w.check for w in self.parts() if isinstance(getattr(w, 'check', None), report._Check)]
-
-    def test_tasks_show_after_a_server_is_chosen_and_ticks_are_saved(self):
-        self.assertEqual(self.ticks(), [])
-        self.list.select_server('Europe')
-        self.root.update()
-        self.assertEqual(self.saved[-1]['server'], 'Europe')
-        self.assertEqual(len(self.ticks()), 1 + sum(map(len, checklist.TASKS.values())))
-        self.assertEqual(len([w for w in self.parts() if isinstance(w, rounded.RoundBox)]), len(checklist.TASKS))
-        remind, first = self.ticks()[:2]
-        remind.var.set(True)
-        first.var.set(True)
-        self.root.update()
-        key = checklist.period('Europe', 'daily', datetime.now(timezone.utc))[0]
-        self.assertTrue(self.saved[-1]['enabled'])
-        self.assertEqual(self.saved[-1]['progress']['Europe']['daily'], {'period': key, 'done': ['missions'], 'reminded': False})
-        self.list.repaint()
-        self.root.update()
-        self.assertEqual([tick.var.get() for tick in self.ticks()[:3]], [True, True, False])
-
-    def test_arrow_keys_step_through_the_servers(self):
-        servers, seen = list(checklist.SERVERS), []
-        for step in (1, 1, -1, -1):
-            self.list.step_server(step)
-            seen.append(self.config['server'])
-        self.assertEqual(seen, [servers[0], servers[1], servers[0], servers[-1]])
-        self.assertIn(servers[-1], self.list.server_button['text'])
-
-    def test_window_follows_language_and_theme(self):
-        self.list.select_server('Asia')
-        self.assertEqual(self.list.window.title(), 'Checklist')
-        self.lang, self.palette = 'vi', ui_style.PALETTES['light']
-        self.list.repaint()
-        self.root.update()
-        self.assertEqual((self.list.window.title(), self.list.window['bg']), ('Danh sách việc cần làm', self.palette['bg']))
-        self.assertIn('Hằng ngày', [w['text'] for w in self.parts() if isinstance(w, tk.Label)])
 
 
 if __name__ == '__main__':

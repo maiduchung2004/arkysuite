@@ -72,6 +72,14 @@ def font_px(spec, scale):
     return (spec[0], -max(1, round(-spec[1] * scale))) + tuple(spec[2:])
 
 
+def tight(value, scale):
+    """A padding in raw pixels: as it is from 100% up, smaller below, so a small window keeps its 16:9 shape.
+    Tk rounds the screen width to millimetres, so 100% can read as 0.999."""
+    if scale > 0.99:
+        return value
+    return tuple(int(n * scale) for n in value) if isinstance(value, tuple) else int(value * scale)
+
+
 def status_text(text):
     return STATUS_DOT + text
 
@@ -119,6 +127,8 @@ def apply_base_styles(style, c, font=FONT):
 
     def fnt(spec):
         return font_px(spec, scale)
+    button_pad, main_pad, big_pad, icon_pad, entry_pad, combo_pad = (
+        tight(pad, scale) for pad in (BUTTON_PAD, MAIN_PAD, BIG_PAD, ICON_PAD, ENTRY_PAD, COMBO_PAD))
     s.configure('.', background=c['bg'], foreground=c['fg'], fieldbackground=c['panel'], bordercolor=c['border'],
                 lightcolor=c['bg'], darkcolor=c['bg'], troughcolor=c['hover'], insertcolor=c['fg'],
                 selectbackground=c['accent'], selectforeground=c['accent_fg'],
@@ -149,41 +159,41 @@ def apply_base_styles(style, c, font=FONT):
     for key in Skin.PILLS:
         s.configure(f'{key}.Pill.TLabel', background=c['bg'], foreground=c[key], padding=0,
                     font=fnt((font + ' Semibold', -12)))
-    s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=BUTTON_PAD, width=0)
-    s.configure('Big.TButton', padding=BIG_PAD)
+    s.configure('TButton', background=c['bg'], foreground=c['fg'], padding=button_pad, width=0)
+    s.configure('Big.TButton', padding=big_pad)
     for kind, color in (('Accent', 'gold_fg'), ('Danger', 'accent_fg')):
-        s.configure(f'{kind}.TButton', foreground=c[color], padding=MAIN_PAD, font=fnt(FONT_STRONG))
+        s.configure(f'{kind}.TButton', foreground=c[color], padding=main_pad, font=fnt(FONT_STRONG))
         s.map(f'{kind}.TButton', foreground=[('disabled', c['disabled'])])
-        s.configure(f'Big.{kind}.TButton', padding=BIG_PAD)
+        s.configure(f'Big.{kind}.TButton', padding=big_pad)
     s.map('TButton', foreground=[('disabled', c['disabled'])])
     for name in ('Card.TButton', 'Card.Picture.TButton'):
         s.configure(name, background=c['card'])
     s.configure('Log.TButton', background=c['panel'])
-    s.configure('Ghost.Log.TButton', background=c['panel'], foreground=c['fg'], padding=BUTTON_PAD)
+    s.configure('Ghost.Log.TButton', background=c['panel'], foreground=c['fg'], padding=button_pad)
     s.map('Ghost.Log.TButton', foreground=[('disabled', c['disabled'])])
-    s.configure('Ghost.Card.TButton', background=c['card'], foreground=c['muted'], padding=BUTTON_PAD)
+    s.configure('Ghost.Card.TButton', background=c['card'], foreground=c['muted'], padding=button_pad)
     s.map('Ghost.Card.TButton', foreground=[('disabled', c['disabled']), ('active', c['fg']), ('pressed', c['fg'])])
-    s.configure('DangerGhost.Log.TButton', background=c['panel'], foreground=c['bad'], padding=BUTTON_PAD)
+    s.configure('DangerGhost.Log.TButton', background=c['panel'], foreground=c['bad'], padding=button_pad)
     s.map('DangerGhost.Log.TButton', foreground=[('disabled', c['disabled'])])
-    s.configure('Icon.TButton', padding=ICON_PAD)
+    s.configure('Icon.TButton', padding=icon_pad)
     s.layout('Info.TButton', [('Button.background', {'sticky': 'nswe', 'children': [('Button.padding', {
         'sticky': 'nswe', 'children': [('Info.focus', {'sticky': 'nswe', 'children': [
             ('Button.label', {'sticky': 'nswe'})]})]})]})])
     drop = max(1, round(INFO_DROP * scale))
     s.configure('Info.TButton', background=c['card'], padding=(drop, 2 * drop, drop, 0))
-    s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=ENTRY_PAD)
-    s.configure('TCombobox', padding=COMBO_PAD)
+    s.configure('TEntry', background=c['card'], foreground=c['fg'], insertcolor=c['fg'], padding=entry_pad)
+    s.configure('TCombobox', padding=combo_pad)
     s.configure('Card.TCombobox', background=c['card'])
-    s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2, 0, 1))
+    s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=tight((0, 2, 0, 1), scale))
     s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
 
 
 def apply_settings_control_height(style, px):
-    extra = px(1)
+    extra, scale = px(1), px(1000) / 1000
     for name, (left, top, right, bottom) in (
-        ('TEntry', ENTRY_PAD),
-        ('TCombobox', COMBO_PAD),
-        ('Card.TButton', BUTTON_PAD),
+        ('TEntry', tight(ENTRY_PAD, scale)),
+        ('TCombobox', tight(COMBO_PAD, scale)),
+        ('Card.TButton', tight(BUTTON_PAD, scale)),
     ):
         style.configure(name, padding=(left, top + extra, right, bottom + extra))
     style.configure('Seg.TRadiobutton', padding=(px(11), extra, px(11), 2 * extra))
@@ -847,7 +857,7 @@ class Skin:
 
     def __init__(self, root, style):
         self.root, self.style = root, style
-        self.scale = root.winfo_fpixels('1i') / 96
+        self.scale = getattr(root, 'ui_scale', None) or root.winfo_fpixels('1i') / 96
         self.images = {}
         self.colors = None
         self.created, self.radii = False, None
@@ -860,6 +870,9 @@ class Skin:
 
     def pad(self, values):
         return tuple(self.px(n) for n in values)
+
+    def tight(self, value):
+        return tight(value, self.scale)
 
     def pane(self, parent, style='Pane.TFrame'):
         return ttk.Frame(parent, style=style, padding=self.px(PANE_PAD))
@@ -892,9 +905,11 @@ class Skin:
     def item_icon(self, assets, name, size, gap=0, box=None, lead=0):
         key = (assets, name, size, gap, box, lead)
         if key not in self._item_icons:
-            px = min(self.ITEM_ICON_SIZES, key=lambda n: abs(n - size * self.scale))
+            want = size * self.scale
+            px = round(want) if want < 14.5 else min(self.ITEM_ICON_SIZES, key=lambda n: abs(n - want))
             try:
-                img = tk.PhotoImage(master=self.root, file=os.path.join(assets, 'ui', f'{name}_{px}.png'))
+                img = (self._small_icon(assets, name, px) if px < 15 else
+                       tk.PhotoImage(master=self.root, file=os.path.join(assets, 'ui', f'{name}_{px}.png')))
                 if gap or box or lead:
                     width = max(img.width(), round(box * px / size)) if box else img.width()
                     left = round(lead * self.scale)
@@ -905,6 +920,20 @@ class Skin:
                 img = ''
             self._item_icons[key] = img
         return self._item_icons[key]
+
+    def _small_icon(self, assets, name, px):
+        import cv2
+        import numpy as np
+        big = os.path.join(assets, 'ui', f'{name}_{self.ITEM_ICON_SIZES[-1]}.png')
+        if not os.path.isfile(big):
+            return ''
+        img = cv2.imdecode(np.fromfile(big, np.uint8), cv2.IMREAD_UNCHANGED).astype(np.float32)
+        k = px / self.ITEM_ICON_SIZES[-1]
+        img[..., :3] *= img[..., 3:] / 255
+        img = cv2.resize(img, (max(1, round(img.shape[1] * k)), max(1, round(img.shape[0] * k))), interpolation=cv2.INTER_AREA)
+        img[..., :3] *= 255 / np.maximum(img[..., 3:], 1)
+        data = cv2.imencode('.png', np.clip(np.rint(img), 0, 255).astype(np.uint8))[1]
+        return tk.PhotoImage(master=self.root, data=base64.b64encode(data))
 
     def _put_data(self, name, data):
         self._drawing[name] = data

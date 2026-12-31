@@ -21,6 +21,7 @@ if SHARED not in sys.path:
     sys.path.insert(0, SHARED)
 
 import adb_game  # noqa: E402
+import hub_link  # noqa: E402
 from build_assets import load_frame  # noqa: E402
 
 
@@ -36,10 +37,11 @@ if not hasattr(adb_game, 'real_adb_open'):
     adb_game.real_adb_open = adb_game.adb_open
 
 
-def _no_adb_server(serial, service, timeout=10.0):
+def _no_adb_server(serial, service, timeout=10.0, before_send=None):
     raise adb_game.AdbServerDown('tests never talk to the real adb server')
 
 
+hub_link.TapRight.NAME += f'_test_{os.getpid()}'  # never the name real tools use
 adb_game.adb_open = _no_adb_server
 if not hasattr(adb_game, 'real_listening_pids'):
     adb_game.real_listening_pids = adb_game.listening_pids
@@ -79,7 +81,7 @@ class FakeWindow:
     def drag(self, *args):
         pass
 
-    def click(self, x, y, hold=shop.CLICK_HOLD):
+    def click(self, x, y, hold=shop.CLICK_HOLD, before_down=None):
         self.clicks.append((x, y))
         raise Done()
 

@@ -11,6 +11,8 @@ interface ShopVision {
     fun isConnectionError(img: Img): Boolean
     fun isBuyPopup(img: Img): Boolean
     fun isRefreshPopup(img: Img): Boolean
+    fun isBuyPopupClear(img: Img): Boolean
+    fun isRefreshPopupClear(img: Img): Boolean
     fun findItem(img: Img, item: Item): List<ItemHit>
     fun buyAvailable(img: Img, buyY: Int): Boolean
     fun listPosition(img: Img): ListPos

@@ -1,6 +1,7 @@
 """adb_game must be blocked before laby imports it."""
 from pathlib import Path
 import sys
+import threading
 import unittest
 from unittest.mock import Mock, patch
 
@@ -56,6 +57,24 @@ class SteamBindingTests(unittest.TestCase):
         self.assertEqual(calls[-1], laby.win32con.WM_LBUTTONUP)
         self.assertIsNone(win._held)
 
+    def test_a_tap_refused_while_the_pointer_moves_presses_nothing(self):
+        win = laby.GameWindow()
+        win._content_rect = Mock(return_value=(0, 0, laby.BASE_W, laby.BASE_H, laby.BASE_W, laby.BASE_H))
+        calls = []
+        win._post = lambda message, *_: calls.append(message)
+        move, down, up = laby.win32con.WM_MOUSEMOVE, laby.win32con.WM_LBUTTONDOWN, laby.win32con.WM_LBUTTONUP
+        with patch.object(laby.time, 'sleep'):
+            with self.assertRaises(laby.StopRequested):
+                win.click(10, 20, before_down=Mock(side_effect=laby.StopRequested))
+            win.release()
+            self.assertEqual(calls, [move, move])
+            calls.clear()
+            win.click(10, 20, before_down=lambda: calls.append('check'))
+            self.assertEqual(calls, [move, move, 'check', down, move, up])
+            calls.clear()
+            win.click(10, 20)
+            self.assertEqual(calls, [move, move, down, move, up])
+
 
 class RetryTests(unittest.TestCase):
     """Frames are (screen, "Free" shows) tuples; tap points are the 960x540 points of the (point, anchor) constants."""
@@ -75,6 +94,7 @@ class RetryTests(unittest.TestCase):
         self.bot.wait_for = Mock(return_value=('explore', False))
         self.bot.cfg = laby.Settings()
         self.bot.win = Mock()
+        self.bot._stop = threading.Event()
         self.bot.gone = Mock(return_value=True)
         self.bot.paused_secs = 0.0
         self.bot.exiting = self.bot.leaving = self.bot.retried = False
@@ -94,13 +114,13 @@ class RetryTests(unittest.TestCase):
     def test_free_defeat_taps_retry_once(self):
         self.bot.grab = Mock(return_value=('defeat', True))
         self.bot.handle_defeat(('defeat', True))
-        self.bot.win.click.assert_called_once_with(*laby.RETRY[0])
+        self.bot.win.click.assert_called_once_with(*laby.RETRY[0], before_down=self.bot.check_stop)
         self.assertTrue(self.bot.retry_tapped)
 
     def test_paid_defeat_taps_leave_only(self):
         self.bot.grab = Mock(return_value=('defeat', False))
         self.bot.handle_defeat(('defeat', False))
-        self.bot.win.click.assert_called_once_with(*laby.LEAVE[0])
+        self.bot.win.click.assert_called_once_with(*laby.LEAVE[0], before_down=self.bot.check_stop)
         self.assertTrue(self.bot.leaving)
         self.bot.log.assert_called_once_with('log_leave_no_free_retry', 'warn')
         self.bot.handle_defeat(('defeat', False))
@@ -118,19 +138,19 @@ class RetryTests(unittest.TestCase):
         self.bot.grab = Mock(return_value=('retry_popup', False))
         with self.assertRaises(laby.BotError):
             self.bot.handle_retry_popup(('retry_popup', False))
-        self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CANCEL[0])
+        self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CANCEL[0], before_down=self.bot.check_stop)
 
     def test_popup_not_opened_by_the_tool_only_cancels(self):
         self.bot.grab = Mock(return_value=('retry_popup', True))
         with self.assertRaises(laby.BotError):
             self.bot.handle_retry_popup(('retry_popup', True))
-        self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CANCEL[0])
+        self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CANCEL[0], before_down=self.bot.check_stop)
 
     def test_free_popup_can_confirm(self):
         self.bot.retry_tapped = True
         self.bot.grab = Mock(return_value=('retry_popup', True))
         self.bot.handle_retry_popup(('retry_popup', True))
-        self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CONFIRM[0])
+        self.bot.win.click.assert_called_once_with(*laby.RETRY_POP_CONFIRM[0], before_down=self.bot.check_stop)
         self.assertTrue(self.bot.retried and self.bot.exiting)
 
 

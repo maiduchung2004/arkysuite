@@ -29,7 +29,7 @@ Tab *Lịch sử* liệt kê mọi lần chạy: chọn dòng để bấm **Báo
 
 | Cài đặt | Nghĩa |
 |---|---|
-| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; rồi Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* và *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR; GitHub Sponsors sắp có) |
+| Các nút góc trên bên phải | Âm báo khi xong; ghim game lên trên cùng (tắt hoặc đóng tool thì cửa sổ game về lại như trước); hiện thanh theo dõi nhỏ (khi đang chạy); nền sáng / tối; rồi Arkysuite trên GitHub, *Báo lỗi hoặc góp ý* và *Ủng hộ Arkysuite* (chuyển khoản bằng mã QR hoặc GitHub Sponsors) |
 | *Chế độ:* Luôn bật AUTO | Tự bật lại nút **AUTO** trong trận khi nút đang tắt. Mặc định tắt: **AUTO** trong trận phải được bật sẵn. Công tắc AUTO dưới Supporter ở màn xếp đội được giữ nguyên như bạn đặt |
 | Thanh theo dõi nhỏ khi chạy | Một thanh nhỏ thay cho cửa sổ trong lúc chạy |
 | *Nâng cao:* Cửa sổ game *(Steam / STOVE)* | Không có ô chọn cỡ: **Bắt đầu** tự đổi cỡ cửa sổ game khi không đúng 16:9 hoặc hẹp hơn 960 px (nhỏ nhất 960 × 540) |

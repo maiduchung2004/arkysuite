@@ -33,6 +33,7 @@ import advisor        # noqa: E402
 import app            # noqa: E402
 import art            # noqa: E402
 import i18n           # noqa: E402
+import numfmt         # noqa: E402
 import record         # noqa: E402
 import watch          # noqa: E402
 import report         # noqa: E402
@@ -1392,7 +1393,7 @@ class Stove(unittest.TestCase):
 
 class Speed(unittest.TestCase):
     def test_percent(self):
-        self.assertEqual([app.percent(p) for p in (0, 0.001, 0.005, 0.734, 0.996, 1)], ['0%', '<1%', '<1%', '73%', '>99%', '100%'])
+        self.assertEqual([numfmt.percent(p) for p in (0, 0.001, 0.005, 0.734, 0.996, 1)], ['0%', '<1%', '<1%', '73%', '>99%', '100%'])
 
     def test_head_to_head(self):
         a, b, x = 'c1001', 'c1002', 'c1003'
@@ -1474,8 +1475,7 @@ class Interface(unittest.TestCase):
     def open(self, scaling=None, **kw):
         root = tk.Tk()
         root.attributes('-alpha', 0.01)
-        if scaling:
-            root.tk.call('tk', 'scaling', scaling)
+        root.tk.call('tk', 'scaling', scaling or 96 / 72)  # a new Tk keeps the scaling of the test before
         root.report_callback_exception = lambda *e: self.errors.append(e[1])
         a = app.App(root, settings=self.path('settings.json'), owned=self.path('owned.txt'), out=self.path('drafts'),
                     record_db=self.path('my.db'), update_state=self.path('update.json'), **kw)
@@ -1587,7 +1587,8 @@ class Interface(unittest.TestCase):
         everyone = len(grid.shown)
         fw, fh = int(grid.filter_btn.cget('width')), int(grid.filter_btn.cget('height'))
         self.assertEqual(fw, fh)
-        self.assertEqual(grid.entry.winfo_reqheight(), fh)
+        a.root.update()
+        self.assertEqual(grid.entry.winfo_height(), fh)
         grid.toggle_filter_popup()
         self.assertTrue(grid._popup and grid._popup.winfo_exists())
         self.assertTrue(grid._popup_canvas.tag_bind('ffire', '<Button-1>'))
@@ -4369,7 +4370,7 @@ class Interface(unittest.TestCase):
                 self.assertEqual(a.adviser.name('c9999'), 'New Hero')
 
             with (mock.patch.object(os.path, 'getmtime', return_value=time.time()),
-                  mock.patch.object(a, 'start_h2h'), mock.patch.object(a, 'start_watcher')):
+                  mock.patch.object(a, 'start_watcher')):
                 a.use_new_data()
             self.assertFalse(any('days old' in x for x in texts()))
         finally:

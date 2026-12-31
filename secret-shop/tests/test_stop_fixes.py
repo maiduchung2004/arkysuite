@@ -34,6 +34,8 @@ def fake_bot(stop_when=None, adb=False):
         def is_buy_popup(self, img):
             return state['popup'] and (state['closes'] is None or time.time() < state['closes'])
 
+        is_refresh_popup_clear, is_buy_popup_clear = is_refresh_popup, is_buy_popup
+
         def popup_item_score(self, img, key):
             return 0.95
 
@@ -55,6 +57,7 @@ def fake_bot(stop_when=None, adb=False):
     bot.logs = []
     bot.log = lambda m, level='info': bot.logs.append(m)
     bot.grab = lambda timeout=15.0: IMG
+    bot._tap_img = IMG
     bot.save_debug = lambda im, tag: 'x.png'
     bot.settled = []
 
@@ -73,7 +76,7 @@ def fake_bot(stop_when=None, adb=False):
         bot.stats.start -= 60
     clicks = []
 
-    def click(x, y, check=None, before_tap=None):
+    def click(x, y, check=None, before_tap=None, fresh=False, stop_blocks=False):
         if before_tap is not None and not before_tap():
             return False
         clicks.append((x, y))

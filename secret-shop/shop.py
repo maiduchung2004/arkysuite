@@ -227,6 +227,10 @@ class ShopWasAway(Exception):
     pass
 
 
+class WrongItem(Exception):
+    """args: the picture of the buy popup, its match score with the wanted item."""
+
+
 class StopRequested(Exception):
     pass
 
@@ -278,7 +282,6 @@ class Vision:
         self.buy_popup = load('popup_buy.png')
         self.refresh_popup = load('popup_refresh.png')
         self.conn_retry = load('conn_retry.png')
-        self._shop_mark_mean = max(1.0, float(self.shop_mark.mean()))
         self._res_gold_rmb = _red_minus_blue(self.res_gold)
         self._coin_cache = (None, None)
         self.numbers = NumberReader(os.path.join(ASSETS, 'digits.npz'), os.path.join(ASSETS, 'glyphs.npz'))
@@ -304,16 +307,23 @@ class Vision:
             res[max(0, ly - th // 2):ly + th // 2 + 1, max(0, lx - tw // 2):lx + tw // 2 + 1] = -1
         return hits
 
+    def _mark(self, img, mark, region):
+        """Returns (match score, relative brightness): matching alone ignores brightness."""
+        score, (x, y) = self.best(img, mark, region)
+        th, tw = mark.shape[:2]
+        return score, img[y:y + th, x:x + tw].mean() / max(1.0, float(mark.mean()))
+
+    def _is_clear(self, img, mark, region):
+        score, bright = self._mark(img, mark, region)
+        return score >= SCREEN_THRESHOLD and bright > 0.7
+
     def _shop_mark(self, img):
-        """Returns (match score, relative brightness) of the Refresh button, the sign of being in Secret Shop."""
-        score, (x, y) = self.best(img, self.shop_mark, SHOP_MARK_REGION)
-        th, tw = self.shop_mark.shape[:2]
-        return score, img[y:y + th, x:x + tw].mean() / self._shop_mark_mean
+        """The Refresh button, the sign of being in Secret Shop."""
+        return self._mark(img, self.shop_mark, SHOP_MARK_REGION)
 
     def is_shop(self, img):
         """A popup darkens the background, so brightness is checked too."""
-        score, bright = self._shop_mark(img)
-        return score >= SCREEN_THRESHOLD and bright > 0.7
+        return self._is_clear(img, self.shop_mark, SHOP_MARK_REGION)
 
     def is_shop_covered(self, img):
         """Shop darkened: the game is waiting for the server (spinner), reports a lost connection, or shows a popup."""
@@ -335,6 +345,13 @@ class Vision:
 
     def is_refresh_popup(self, img):
         return self.best(img, self.refresh_popup, REFRESH_POPUP_REGION)[0] >= SCREEN_THRESHOLD
+
+    def is_buy_popup_clear(self, img):
+        """Not under the darkening loading overlay, which is_buy_popup still matches."""
+        return self._is_clear(img, self.buy_popup, BUY_POPUP_REGION)
+
+    def is_refresh_popup_clear(self, img):
+        return self._is_clear(img, self.refresh_popup, REFRESH_POPUP_REGION)
 
     def diagnose(self, img):
         shop_score, shop_bright = self._shop_mark(img)
@@ -876,26 +893,27 @@ class ShopBot(RunLog):
             cy = by + dy
         return tap_random.jitter_box(cx, cy, w, h, enabled=True, min_y=LIST_TOP_Y)
 
-    def ready(self, check):
-        """If it had to wait for the real mouse, the screen must still pass `check(img)`, else wait until it does: the
-        user may have closed the popup or opened another screen. ADB without a mouse wait does not capture.
+    def ready(self, check, fresh=False):
+        """If it had to wait for the real mouse, or with `fresh`, the screen must pass `check(img)` on a new picture, else wait
+        until it does: the popup may have closed, changed or been covered. ADB without either does not capture.
         Returns True if the newest picture was checked."""
         paused = self.wait_pointer()
-        if self.adb and not paused:
+        if self.adb and not paused and not fresh:
             return False
         img = self.grab()
-        if paused and check is not None:
+        if (paused or fresh) and check is not None:
             self.wait_back(img, check, True)
             return True
         return False
 
-    def click(self, bx, by, check=None, before_tap=None):
-        """`check(img)`: see ready(). `before_tap()` runs right before the tap, after TAP_DELAY and ready() (the user may
-        have pressed Stop meanwhile); False means do not tap. Returns True if tapped."""
+    def click(self, bx, by, check=None, before_tap=None, fresh=False, stop_blocks=False):
+        """`check(img)`, `fresh`: see ready(). `before_tap()` runs right before the tap, after TAP_DELAY and ready() (the user may
+        have pressed Stop meanwhile); False means do not tap. `stop_blocks`: Stop pressed after that, until the button goes
+        down, also prevents the tap. Returns True if tapped."""
         button = BUTTONS.get((bx, by), BUY_BUTTON)[0]
         decided_at = self._picture_at
         self._sleep_delay()
-        if self.ready(check):
+        if self.ready(check, fresh):
             decided_at = self._picture_at
         if self.tap_offset:
             bx, by = self._tap_point(bx, by)
@@ -907,10 +925,13 @@ class ShopBot(RunLog):
         age = time.perf_counter() - decided_at
         self._tap_img = self._picture
         hold = tap_random.hold_s(self.tap_delay, shop=True)
-        if hold is not None:
-            self.win.click(bx, by, hold=hold)
-        else:
-            self.win.click(bx, by)
+        options = {} if hold is None else {'hold': hold}
+        if stop_blocks:
+            options['before_down'] = self.hold_after_stop
+        try:
+            self.win.click(bx, by, **options)
+        except StopRequested:
+            return False
         self._tapped, self._held_back = (button, time.perf_counter()), None
         nth = '' if button == 'Reconnect' else f' try {self._try}/{TAPS}'
         self.trace(f'tap {button} ({bx:.0f}, {by:.0f}){nth} picture={age * 1000:.0f} ms: sent')
@@ -1320,16 +1341,20 @@ class ShopBot(RunLog):
                           path=self.save_debug(img, 'picture_frozen'))
         return 'resumed', img
 
-    def tap_until(self, point, done, offered, same, check, step, before_tap=None, away=None, taps=None, img=None):
+    def tap_until(self, point, done, offered, same, check, step, before_tap=None, away=None, taps=None, img=None, fresh=False,
+                  stop_blocks=False):
         away, taps = away or Away(), taps or Taps()
         button, popup = BUTTONS.get(point, BUY_BUTTON)
         if not taps.count:
             self._try = 1
-            if self.click(*point, check=check, before_tap=before_tap) is False:
+            if self.click(*point, check=check, before_tap=before_tap, fresh=fresh, stop_blocks=stop_blocks) is False:
                 self.held_back(button, STOP_OR_TIME)
                 return None, False
             taps.count = 1
             taps.first = taps.offered_since = away.started = time.time()
+            if fresh and taps.settled is not None and not check(taps.settled):
+                # The button settled under a cover: no later picture would match it, so no retap would ever go out.
+                taps.settled = self._tap_img
         at_least = SERVER_TIMEOUT if step == 'confirm' else TAPS * ANSWER_WAIT
 
         def unanswered():
@@ -1383,7 +1408,7 @@ class ShopBot(RunLog):
                     if taps.count < TAPS and not (taps.refused and step == 'confirm'):
                         taps.refused = False
                         self._try = taps.count + 1
-                        if self.click(*point, before_tap=unanswered) is not False:
+                        if self.click(*point, before_tap=unanswered, stop_blocks=step != 'cancel') is not False:
                             taps.count += 1
                             taps.offered_since = time.time()
                             img = None
@@ -1410,6 +1435,10 @@ class ShopBot(RunLog):
 
     def may_go_on(self):
         return not self.stopping and not self.time_up()
+
+    def hold_after_stop(self):
+        if self.stopping:
+            raise StopRequested()
 
     def leave_if_asked(self):
         if self.stopping:
@@ -1472,11 +1501,13 @@ class ShopBot(RunLog):
         return int(cv2.absdiff(img[y0:y1, x0:x1], other[y0:y1, x0:x1]).max()) <= BALANCE_DIFF
 
     def close_popup(self, confirm_point, is_popup, check=None, before_tap=None, first_frame=None, spends=False, away=None,
-                    taps=None):
+                    taps=None, fresh=False, stop_blocks=False):
         """Returns (state, frame). state: True closed, False still open, None never tapped, 'lost' when the connection stayed lost
         longer than CONNECTION_WAIT after Confirm.
         check(image): must still hold after waiting for the real mouse and before every retap (default is_popup).
-        before_tap(): only guards the first tap; False stops without a tap.
+        before_tap(), stop_blocks (see click()): only guard the first tap; False or Stop: no tap.
+        fresh, spends: check must also hold on a new picture right before the first tap. A failed check waits (ready()) and
+        never returns None: the callers answer None with a Cancel.
         spends (Confirm): retap only while gold / Skystone are unchanged, Stop is not pressed and time is left.
         Cancel: once Stop is pressed and the button is no longer clear, do not wait on.
         taps: when the popup comes back in wait_result, call again with the old `taps` so the tap count and clock go on.
@@ -1490,7 +1521,6 @@ class ShopBot(RunLog):
             if before_tap is not None and not before_tap():
                 self.held_back(BUTTONS[confirm_point][0], STOP_OR_TIME)
                 return None, None
-        settled = taps.settled
         check = check or is_popup
 
         lost = self.vision.is_connection_error
@@ -1499,8 +1529,8 @@ class ShopBot(RunLog):
             return not is_popup(im) and not lost(im)
 
         def offered(im):
-            if settled is not None:
-                taps.diff = self._button_diff(im, settled, confirm_point)
+            if taps.settled is not None:
+                taps.diff = self._button_diff(im, taps.settled, confirm_point)
                 if taps.diff > BUTTON_DIFF:
                     return False
             if lost(im):
@@ -1509,19 +1539,20 @@ class ShopBot(RunLog):
             return True
 
         def same(im):
-            return settled is not None and check(im) and (not spends or self._same_balance(im, settled))
+            return taps.settled is not None and check(im) and (not spends or self._same_balance(im, taps.settled))
         taps.open_again = lambda im: offered(im) and is_popup(im)
         try:
             img, lost_too_long = self.tap_until(confirm_point, closed, offered, same, check, 'confirm' if spends else 'cancel',
-                                                before_tap=before_tap, away=away, taps=taps, img=first_frame)
+                                                before_tap=before_tap, away=away, taps=taps, img=first_frame,
+                                                fresh=fresh or spends, stop_blocks=stop_blocks)
         except ShopWasAway:
             if spends:
                 raise
             return True, None
         if spends and lost_too_long:
             return 'lost', None
-        if spends and img is None and taps.count and settled is not None and taps.diff > BUTTON_DIFF:
-            self.save_debug(settled, 'confirm_reference')
+        if spends and img is None and taps.count and taps.settled is not None and taps.diff > BUTTON_DIFF:
+            self.save_debug(taps.settled, 'confirm_reference')
             self.trace(lambda: f'tap {BUTTONS[confirm_point][0]} held back: button differs from the reference by '
                                f'{taps.diff:.1f} (limit {BUTTON_DIFF}), ' +
                                (f'last matched {taps.matched_at - taps.first:.1f} s after the first tap'
@@ -1591,7 +1622,8 @@ class ShopBot(RunLog):
             ready_now = True
             if self.adb and swiped:
                 self._sleep_delay()
-                fresh = self.ready(self.vision.is_shop)
+                self.ready(self.vision.is_shop, fresh=True)
+                fresh = self._picture
                 if self.vision.list_position(fresh) == want:
                     img = fresh
                     if on_arrive:
@@ -1757,17 +1789,36 @@ class ShopBot(RunLog):
                 popup, item_score = im, self.vision.popup_item_score(im, key)
                 if item_score >= POPUP_ITEM_THRESHOLD:
                     self.trace(f'buy popup: {name} matched {item_score:.2f} once the popup finished opening')
-        if item_score < POPUP_ITEM_THRESHOLD:
-            self.trace(f'buy popup: match {item_score:.2f} with {name} (limit {POPUP_ITEM_THRESHOLD:.2f})')
-            path = self.save_debug(popup, 'buy_wrong_item')
-            closed, _ = self.close_popup(BUY_CANCEL, self.vision.is_buy_popup)
-            raise failure('err_wrong_item' if closed else 'err_wrong_item_open', name=name, score=item_score, path=path)
 
-        def same_popup(im):
-            return self.vision.is_buy_popup(im) and self.vision.popup_item_score(im, key) >= POPUP_ITEM_THRESHOLD
+        def cancel_wrong_item(im, score, **how):
+            self.trace(f'buy popup: match {score:.2f} with {name} (limit {POPUP_ITEM_THRESHOLD:.2f})')
+            path = self.save_debug(im, 'buy_wrong_item')
+            closed, _ = self.close_popup(BUY_CANCEL, self.vision.is_buy_popup, **how)
+            return failure('err_wrong_item' if closed else 'err_wrong_item_open', name=name, score=score, path=path)
+        if item_score < POPUP_ITEM_THRESHOLD:
+            raise cancel_wrong_item(popup, item_score)
 
         self.diag(popup, f'buy_{key}_popup')
         away, taps = Away(after_confirm=True), Taps()
+        wrong_since = None
+
+        def cancel_in_sight(im):
+            return (self.vision.is_buy_popup(im) and taps.settled is not None
+                    and self._button_diff(im, taps.settled, BUY_CANCEL) <= BUTTON_DIFF)
+
+        def same_popup(im):
+            """Before the first Confirm, raises WrongItem once another item stays for POPUP_RECHECK with Cancel in sight: a
+            fading or covered popup can also miss the match."""
+            nonlocal wrong_since
+            score = self.vision.popup_item_score(im, key) if self.vision.is_buy_popup_clear(im) else None
+            same = score is not None and score >= POPUP_ITEM_THRESHOLD
+            if same or score is None or taps.count or not cancel_in_sight(im):
+                wrong_since = None
+                return same
+            wrong_since = wrong_since or time.time()
+            if time.time() - wrong_since >= POPUP_RECHECK:
+                raise WrongItem(im, score)
+            return False
 
         def press(img):
             closed, after_popup = self.close_popup(BUY_CONFIRM, self.vision.is_buy_popup, check=same_popup,
@@ -1777,7 +1828,10 @@ class ShopBot(RunLog):
                 raise failure('err_buy_popup_stuck', taps=TAPS)
             return closed, after_popup
 
-        closed, after_popup = press(popup)
+        try:
+            closed, after_popup = press(popup)
+        except WrongItem as e:
+            raise cancel_wrong_item(*e.args, check=cancel_in_sight, first_frame=e.args[0], fresh=True) from None
         if closed is None:
             self.close_popup(BUY_CANCEL, self.vision.is_buy_popup)
             raise ShopTimeUp()
@@ -1827,8 +1881,9 @@ class ShopBot(RunLog):
         away, taps = Away(after_confirm=True), Taps()
 
         def press(img):
-            closed, after_popup = self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup, before_tap=self.may_go_on,
-                                                   first_frame=img, spends=True, away=away, taps=taps)
+            closed, after_popup = self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup,
+                                                   check=self.vision.is_refresh_popup_clear, before_tap=self.may_go_on,
+                                                   first_frame=img, spends=True, away=away, taps=taps, stop_blocks=True)
             if closed is False:
                 path = self.save_debug(self.grab(), 'refresh_popup_stuck')
                 raise failure('err_refresh_popup_stuck', taps=TAPS, path=path)

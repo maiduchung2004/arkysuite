@@ -1,4 +1,4 @@
-# Arkysuite — Bộ tool Epic Seven cho PC, Android & iPhone
+# Arkysuite - Bộ tool Epic Seven cho PC, Android & iPhone
 
 [English](../README.md) | **Tiếng Việt**
 
@@ -18,8 +18,8 @@ Bộ tool *Epic Seven* miễn phí, mã nguồn mở trong một ứng dụng (t
 | [Draft Helper](../draft-helper/docs/README.vi.md) | Đọc lượt draft World Arena (RTA) và gợi ý pre-ban, pick, ban cuối *(chỉ đọc màn hình, không tự bấm)*. | ✓ | ✓ | — |
 | [Gear Check](../gear-check/docs/README.vi.md) | Chấm điểm trang bị, săn Speed, xem thử Đá đổi / Reforge và đọc trang bị trực tiếp từ game *(chỉ đọc)*. | ✓ | — | — |
 | [Artena's Idle Forge](../idle-forge/docs/README.vi.md) | Tự bán đồ, mua nâng cấp, bấm FEVER, Challenge và nhận thưởng Mission / Request *(cần nâng cấp Auto Forging)*. | ✓ | ✓ | ✓ |
-| [Auto Arena](../auto-arena/docs/README.vi.md) | Tự chạy chế độ NPC và Người chơi, hỗ trợ lọc tướng đối thủ, đánh nhanh và làm mới. | ✓ | — | — |
-| [Auto Labyrinth](../auto-labyrinth/docs/README.vi.md) *(đang phát triển)* | Tự đi Tirel Castle in Chaos, Khu 1 theo tuyến cố định *(nên theo dõi lượt chạy đầu trên điện thoại)*. | ✓ | ✓ | ✓ |
+| [Auto Arena](../auto-arena/docs/README.vi.md) | Tự chạy chế độ NPC và Người chơi, hỗ trợ lọc tướng đối thủ, đánh nhanh và làm mới *(đã thử với BlueStacks 5, chưa chạy thật trên Steam / STOVE)*. | ✓ | — | — |
+| [Auto Labyrinth](../auto-labyrinth/docs/README.vi.md) *(đang phát triển)* | Tự đi Tirel Castle in Chaos, Khu 1 theo tuyến cố định *(chưa chạy thật trên Android và iPhone: hãy theo dõi lượt chạy đầu)*. | ✓ | ✓ | ✓ |
 
 - **Ngôn ngữ game:** Game cần để tiếng Anh (English) khi dùng tính năng đọc màn hình (nhập tay trong Gear Check dùng được mọi ngôn ngữ).
 - **PC:** Windows 10/11, dùng bản Steam / STOVE (chế độ cửa sổ) hoặc BlueStacks 5 ([hướng dẫn giả lập](../secret-shop/docs/README.vi.md#giả-lập)).
@@ -29,13 +29,13 @@ Bộ tool *Epic Seven* miễn phí, mã nguồn mở trong một ứng dụng (t
 
 - **Windows:** Tải và chạy `Arkysuite-Setup.exe` tại [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest) (không cần quyền admin). Nếu Windows hiện *"Windows protected your PC"*, chọn **More info → Run anyway** (app chưa có chữ ký số; có thể đối chiếu mã SHA-256 trên trang Releases hoặc xem [SECURITY.md](../SECURITY.md)). Để cập nhật, bấm số phiên bản dưới Arky → **Kiểm tra bản cập nhật**.
 - **Android:** Tải và cài `Arkysuite.apk` tại [GitHub Releases](https://github.com/maiduchung2004/arkysuite/releases/latest). Cấp quyền **Trợ năng** và **Hiển thị trên ứng dụng khác**, bấm **Mở bảng nổi**, cho phép chia sẻ màn hình, rồi vào game bấm **Bắt đầu** *(Draft Helper tự theo dõi mà không cần quyền Trợ năng)*.
-- **iPhone:** Cài `Arkysuite.ipa` từ máy tính Windows bằng Apple ID miễn phí (cần cài lại mỗi 7 ngày và sau khi khởi động lại máy). Xem [hướng dẫn cài trên iPhone](IPHONE.vi.md).
+- **iPhone:** Cài `Arkysuite.ipa` từ máy tính Windows bằng Apple ID miễn phí. Bạn cần lại máy tính mỗi 7 ngày (cài lại) và sau mỗi lần iPhone khởi động lại (làm lại bước 4). Xem [hướng dẫn cài trên iPhone](IPHONE.vi.md).
 
 ### Đã chặn ứng dụng để bảo vệ thiết bị của bạn
 
 Google Play Protect chặn mọi app dùng dịch vụ Trợ năng cài từ ngoài Play Store (không có nút *Vẫn cài đặt*). Chỉ tải `Arkysuite.apk` từ GitHub Releases, rồi chọn một trong hai cách:
 
-- **Trên điện thoại:** **Cửa hàng Play** → ảnh hồ sơ → **Play Protect** → **Cài đặt** (bánh răng) → tắt **Quét ứng dụng bằng Play Protect**, cài `Arkysuite.apk`, rồi bật lại ngay *(không bao giờ tắt khi đang nghe gọi với người lạ)*.
+- **Trên điện thoại:** **Cửa hàng Play** → ảnh hồ sơ → **Play Protect** → **Cài đặt** (bánh răng) → tắt **Quét ứng dụng bằng Play Protect**, cài `Arkysuite.apk`, rồi bật lại ngay *(không bao giờ tắt Play Protect khi đang gọi điện)*.
 - **Từ máy tính:** Bật gỡ lỗi USB rồi chạy `adb install -r Arkysuite.apk`.
 - **Android 13+ bị mờ công tắc Trợ năng:** **Thông tin ứng dụng** → `⋮` (góc trên phải) → **Cho phép cài đặt bị hạn chế**. Nếu báo **Trợ năng chưa kết nối**, vào **Cài đặt → Trợ năng → Arkysuite** tắt đi bật lại và kiểm tra giới hạn pin.
 
@@ -68,4 +68,4 @@ Bấm nút **hình con bọ** ở góc trên phải của tool để gửi báo 
 
 ## Giấy phép
 
-GPLv3 — xem [LICENSE](../LICENSE) (áp dụng cho mã nguồn, không áp dụng cho tài nguyên của game). MaaTouch đi kèm theo giấy phép Apache License 2.0 — xem [shared/maatouch](../shared/maatouch/README.md#tiếng-việt).
+GPLv3 - xem [LICENSE](../LICENSE) (áp dụng cho mã nguồn, không áp dụng cho tài nguyên của game). MaaTouch đi kèm theo giấy phép Apache License 2.0 - xem [shared/maatouch](../shared/maatouch/README.md#tiếng-việt).

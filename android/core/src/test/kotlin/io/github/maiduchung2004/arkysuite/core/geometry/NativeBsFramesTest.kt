@@ -245,6 +245,7 @@ class NativeBsFramesTest {
                     }
                     kind.startsWith("popup_buy") -> {
                         assertTrue("$kind $size isBuyPopup", v.isBuyPopup(img))
+                        assertTrue("$kind $size isBuyPopupClear", v.isBuyPopupClear(img))
                         val items = Item.entries.filter { v.popupItemScore(img, it) >= ShopLayout.POPUP_ITEM_THRESHOLD }
                         val want = Item.entries.firstOrNull { kind.endsWith("_${it.key}") }
                         if (want != null) assertEquals("$kind $size popup item", listOf(want), items)
@@ -252,6 +253,7 @@ class NativeBsFramesTest {
                     }
                     kind == "popup_refresh" -> {
                         assertTrue("$kind $size isRefreshPopup", v.isRefreshPopup(img))
+                        assertTrue("$kind $size isRefreshPopupClear", v.isRefreshPopupClear(img))
                         "refresh_popup"
                     }
                     else -> continue

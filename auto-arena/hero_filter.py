@@ -20,18 +20,12 @@ if _SHARED not in sys.path:
 from base_frame import BASE_H, BASE_W  # noqa: E402
 from base_layout import layout, to_base  # noqa: E402
 import hero_art  # noqa: E402
-from vision import SLOT_STRIDE, SLOT_TOP  # noqa: E402
+from vision import (EMPTY_STD, OCCUPIED_STD, PORTRAIT_D, PORTRAIT_MASK as _MASK, PORTRAIT_STRIDE,  # noqa: E402
+                    PORTRAIT_X0, PORTRAIT_Y_OFFSET, SLOT_STRIDE, SLOT_TOP)
 
-PORTRAIT_D = 54
-PORTRAIT_X0 = 459.5
-PORTRAIT_STRIDE = 62.0
-PORTRAIT_Y_OFFSET = 42.0
 MAX_HEROES = 4
 SEARCH_REACH = 2
 
-# Measured across 15 sizes: empty std <= 10.2, occupied std >= 29.6.
-EMPTY_STD = 12.0
-OCCUPIED_STD = 18.0
 # Measured across all calib opponent boards: true hero NCC >= 0.910, empty/non-match <= 0.635.
 MATCH_HIGH = 0.85
 MATCH_LOW = 0.72
@@ -70,21 +64,6 @@ class BoardFilterResult:
         return [row.log_line() for row in self.rows]
 
 
-def _portrait_mask(size=PORTRAIT_D):
-    """Inner circle excluding top-left class/shield badge, top-right level badge, and bottom stars."""
-    yy, xx = np.mgrid[:size, :size]
-    center = (size - 1) / 2.0
-    r2 = (xx - center) ** 2 + (yy - center) ** 2
-    mask = (
-        (r2 <= (size * 0.42) ** 2)
-        & ~((xx < size * 0.34) & (yy < size * 0.42))
-        & ~((xx > size * 0.66) & (yy < size * 0.42))
-        & (yy < size * 0.76)
-    )
-    return mask
-
-
-_MASK = _portrait_mask(PORTRAIT_D)
 _M3 = np.repeat(_MASK[..., None], 3, axis=2).astype(np.float32)
 _N_PX = float(_M3.sum())
 
@@ -157,11 +136,11 @@ class HeroFilter:
         return obj
 
     def _match_portrait(self, frame, cx, cy):
-        """Returns (code_or_None, best_score, is_unconfirmed)."""
+        """Returns (code_or_None, best_score, is_unconfirmed). The score is None for an empty place."""
         center_patch = cv2.getRectSubPix(frame, (PORTRAIT_D, PORTRAIT_D), (cx, cy)).astype(np.float32)
         std = float(center_patch[_MASK].std())
         if std <= EMPTY_STD:
-            return None, 0.0, False
+            return None, None, False
         if self._mat is None:
             return None, 0.0, False
         best_score = -1.0
@@ -202,14 +181,18 @@ class HeroFilter:
             matched = []
             scores = []
             row_unconfirmed = False
+            drawn = False
             for k in range(MAX_HEROES):
                 cx = PORTRAIT_X0 + PORTRAIT_STRIDE * k + dx_c
                 code, score, unconfirmed = self._match_portrait(frame, cx, cy)
-                scores.append(round(score, 3))
+                drawn = drawn or score is not None
+                scores.append(round(score or 0.0, 3))
                 if unconfirmed:
                     row_unconfirmed = True
                 elif code is not None and code not in matched:
                     matched.append(code)
+            # Every opponent defends with at least one hero: a row without portraits is still being drawn.
+            row_unconfirmed = row_unconfirmed or not drawn
             count = len(matched)
             if slot not in allowed_set or slot in blocked_set:
                 row_eligible = False

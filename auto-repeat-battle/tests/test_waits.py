@@ -6,6 +6,7 @@ import itertools
 import os
 import re
 import sys
+from types import SimpleNamespace
 
 import _common  # noqa: E402
 import adb_game  # noqa: E402
@@ -14,6 +15,7 @@ import i18n  # noqa: E402
 
 i18n.set_language('vi')
 import numpy as np  # noqa: E402
+import win32con  # noqa: E402
 from arb import RepeatBot, Settings  # noqa: E402
 from test_fade_in import SteppedClock, SteppedStop  # noqa: E402
 
@@ -117,7 +119,13 @@ class FakeGame:
             img[200:300, 200:300] = self.looks % 2 * 255
         return img
 
-    def click(self, bx, by, hold=0):
+    def pointer_moves(self):
+        pass
+
+    def click(self, bx, by, hold=0, before_down=None):
+        self.pointer_moves()
+        if before_down:
+            before_down()
         name = PLACES.get((bx, by), self.screen) if self.screen in ('energy_popup', 'connection', 'stage') else self.screen
         self.taps.append((name, self.clock.now))
         if self.react and self.react(self, name):
@@ -295,6 +303,116 @@ def purchases():
             game.minimized_until = game.clock.now + 100.0
     bot, win, _logs, _secs = buying(2, 'covered', 110.0, later=minimize, auto_restore=False)
     yield bot.outcome == 'done' and bot.leif_used == 1 and len(win.times('Buy')) == 1, 'thu nhỏ cửa sổ sau khi bấm Buy', bot.result
+
+
+def stop_in_click(button, nth, when, run):
+    """Runs `run()` and presses Stop inside the nth click() on `button`: while it takes its picture (`capture`),
+    recognises it, or moves the pointer to the button (`pointer_moves`)."""
+    real, calls = RepeatBot.click, []
+
+    def click(bot, point, check, what, **kw):
+        calls.append(what)
+        if what != button or calls.count(button) != nth or when == 'never':
+            return real(bot, point, check, what, **kw)
+        if when == 'recognition':
+            return real(bot, point, lambda im: bot.stop() or check(im), what, **kw)
+        step = getattr(bot.win, when)
+        setattr(bot.win, when, lambda: bot.stop() or step())
+        try:
+            return real(bot, point, check, what, **kw)
+        finally:
+            setattr(bot.win, when, step)
+    RepeatBot.click = click
+    try:
+        return run()
+    finally:
+        RepeatBot.click = real
+
+
+def stop_before_a_tap():
+    bot, win, logs, _secs = stop_in_click('Buy', 1, 'never', buying)
+    yield (bot.outcome == 'done' and bot.leif_used == len(win.times('Buy')) == 1 and not unproven(logs),
+           'không bấm Dừng thì mua đúng một lần', bot.result)
+    for when in ('capture', 'recognition', 'pointer_moves'):
+        bot, win, logs, _secs = stop_in_click('Buy', 1, when, buying)
+        yield (bot.outcome == 'stopped' and win.taps == [] and bot.leif_used == 0 and not unproven(logs),
+               f'Dừng trước lần bấm Buy đầu ({when}): không bấm, không báo mua chưa rõ', f'{win.taps} {bot.result} {logs[-2:]}')
+        bot, win, logs, _secs = stop_in_click('Buy', 2, when, lambda: buying(99))
+        yield (bot.outcome == 'stopped' and len(win.taps) == 1 and bot.leif_used == 0 and unproven(logs),
+               f'Dừng trước lần bấm Buy thứ hai ({when}): không bấm lại, vẫn báo mua chưa rõ', f'{win.taps} {bot.result}')
+        for button, name, screen in (('Start', 'ready', 'ready'), ('Tap to close', 'tap_close', 'tap_close'),
+                                     ('Leif option', 'Leif', 'energy_popup')):
+            bot, win, _logs, _secs = stop_in_click(button, 1, when, lambda: play(
+                screen, prepare=lambda g: setattr(g, 'leif_selected', False), buy_energy_with_leif=True))
+            yield (bot.outcome == 'stopped' and win.times(name) == [],
+                   f'Dừng trước cú bấm {button} ({when}): không bấm', f'{win.taps} {bot.result}')
+
+    def stop_with_the_tap(game, tap):
+        if tap == 'Buy':
+            game.bot.stop()
+            game.go('ready')
+            return True
+    bot, win, logs, _secs = play('energy_popup', stop_with_the_tap, buy_energy_with_leif=True)
+    yield (bot.outcome == 'stopped' and len(win.taps) == 1 and unproven(logs),
+           'Dừng khi Buy đã gửi: vẫn báo mua chưa rõ như trước', bot.result)
+
+
+class SteamWindow(arb.GameWindow):
+    """The real Steam click; its window messages go to a list. Presses Stop at message number `stop_at`."""
+    alive = staticmethod(lambda: True)
+    minimized = staticmethod(lambda: False)
+    content_width = staticmethod(lambda: 1280)
+    cursor_on_game = staticmethod(lambda: None)
+    capture = staticmethod(lambda: np.zeros((540, 960, 3), np.uint8))
+
+    def __init__(self, stop_at=None):
+        self.sent, self.stop_at = [], stop_at
+
+    def _to_client(self, bx, by):
+        return int(bx), int(by)
+
+    def _post(self, msg, *_):
+        self.sent.append(msg)
+        if len(self.sent) == self.stop_at:
+            self.bot.stop()
+
+
+def stop_inside_the_real_click():
+    move, down, up = win32con.WM_MOUSEMOVE, win32con.WM_LBUTTONDOWN, win32con.WM_LBUTTONUP
+    whole = [move, move, down, move, up]
+    win = SteamWindow()
+    win.click(10, 20)
+    yield win.sent == whole, 'Steam: không có before_down thì cú bấm như cũ', win.sent
+    for tap_delay in (False, True):
+        for stop_at in (None, 1, 2):
+            win, opened = SteamWindow(stop_at), []
+            bot = win.bot = RepeatBot(win, Settings(runs=1, tap_delay=tap_delay, tap_offset=False), on_log=lambda *_: None,
+                                      vision=object())
+            bot.logfile = os.path.join(_common.LOGS, f'run_{next(RUN_NUMBERS)}.log')
+            try:
+                tapped = bot.click(arb.PE_BUY, lambda _im: True, 'Buy', on_send=lambda: opened.append(len(win.sent)))
+            except arb.StopRequested:
+                tapped = False
+            yield ((tapped, win.sent, opened) == ((True, whole, [2]) if stop_at is None else (False, [move, move], [])),
+                   f'Steam: Dừng ở lệnh thứ {stop_at} của cú bấm Buy (trễ ngẫu nhiên: {tap_delay})', f'{win.sent} {opened}')
+            win.sent, win.stop_at = [], None
+            win.click(10, 20)
+            yield win.sent == whole, 'Steam: cú bấm sau đó vẫn đủ như thường', win.sent
+
+    for stopped in (False, True):
+        win, sent = arb.EmuWindow.__new__(arb.EmuWindow), []
+        win.size, win.touch_tried = (960, 540), True
+        win.touch = SimpleNamespace(tap=lambda _x, _y, _hold, before_down: (before_down(), sent.append('touch')))
+
+        def before_down():
+            sent.append('check')
+            if stopped:
+                raise arb.StopRequested
+        try:
+            win.click(10, 20, before_down=before_down)
+        except arb.StopRequested:
+            pass
+        yield sent == (['check'] if stopped else ['check', 'touch']), f'giả lập: hỏi trước khi chạm (đã Dừng: {stopped})', sent
 
 
 def popup_leaves_before_tap():
@@ -712,7 +830,8 @@ def frozen_capture():
 
 
 def main():
-    checks = [*repeated_taps(), *late_success(), *popup_chain(), *purchases(), *popup_leaves_before_tap(), *popup_buttons(),
+    checks = [*repeated_taps(), *late_success(), *popup_chain(), *purchases(), *stop_before_a_tap(), *stop_inside_the_real_click(), *popup_leaves_before_tap(),
+              *popup_buttons(),
               *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *next_stages(), *run_log(),
               *frozen_capture()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])

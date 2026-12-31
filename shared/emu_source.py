@@ -149,7 +149,7 @@ class EmulatorSource:
     def build_game_card(self, sec, *, status_header):
         self.status_header = status_header
         track = self.skin.segments(sec)
-        track.pack(fill='x', pady=(0, 6))
+        track.pack(fill='x', pady=(0, self.skin.tight(6)))
         track.columnconfigure((0, 1), weight=1, uniform='source')
         self.source_btns = []
         for col, (value, key) in enumerate((('steam', 'src_steam'), ('emulator', 'src_emulator'))):
@@ -412,7 +412,7 @@ class EmulatorSource:
             self.enable_btn.pack_forget()
             self.help_link.pack_forget()
             if w.problem == 'adb_off_bluestacks':
-                self.enable_btn.pack(side='left', padx=(0, 10))
+                self.enable_btn.pack(side='left', padx=(0, self.skin.tight(10)))
             self.help_link.pack(side='left')
             self.show_rows(self.fix_row)
 
@@ -436,7 +436,7 @@ class EmulatorSource:
             self.fix_row.pack_forget()
             self.emu_rows.pack_forget()
         else:
-            widget.pack(anchor='w', pady=(6, 0))
+            widget.pack(anchor='w', pady=(self.skin.tight(6), 0))
             self.emu_rows.pack(fill='x', after=self.win_row)
 
     def enable_adb(self):

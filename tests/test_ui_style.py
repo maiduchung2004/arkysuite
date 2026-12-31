@@ -139,17 +139,27 @@ class UiStyleTest(unittest.TestCase):
         root = self.open()
 
         def answer(press, ask):
-            seen = []
+            seen, limit = [], time.monotonic() + 10
 
             def act():
-                win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+                win = next((w for w in root.winfo_children() if isinstance(w, tk.Toplevel)), None)
+                if win is None or root.grab_current() is not win:
+                    root.after(50, act)  # still being built: the grab comes last
+                    return
                 buttons = [w for w in win.winfo_children()[-1].winfo_children() if w.winfo_class() == 'TButton']
-                seen.append([b.cget('text') for b in buttons])
-                self.assertEqual(str(win.tk.call('focus', '-lastfor', win)), str(buttons[0]))
-                self.assertLessEqual(win.winfo_reqwidth(), 520)
+                focused = str(win.tk.call('focus', '-lastfor', win))
+                if focused != str(buttons[0]) and time.monotonic() < limit:
+                    root.after(50, act)  # Tk gives the focus only once Windows has drawn the dialog
+                    return
+                # Checked after the dialog closes: an error in here would leave it open for good.
+                seen.extend(([b.cget('text') for b in buttons], focused, str(buttons[0]), win.winfo_reqwidth()))
                 win.event_generate('<Escape>') if press is None else buttons[press].invoke()
-            root.after(200, act)
-            return ask(), seen[0]
+            root.after(50, act)
+            pressed = ask()
+            texts, focused, first, width = seen
+            self.assertEqual(focused, first)
+            self.assertLessEqual(width, 520)
+            return pressed, texts
         yes = lambda: ui_style.confirm(root, self.colors, 'Delete', 'All runs', 'Delete', 'Cancel')
         self.assertEqual([answer(press, yes) for press in (1, 0, None)],
                          [(done, ['Cancel', 'Delete']) for done in (True, False, False)])

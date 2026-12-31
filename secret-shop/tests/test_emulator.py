@@ -98,11 +98,13 @@ class FakeTouch:
             cls.during_start()
         return touch
 
-    def tap(self, x, y, hold):
-        if self.fail == 'tap':
-            raise adb_game.AdbError('stream closed')
+    def tap(self, x, y, hold, before_down=None):
         if self.fail == 'notsent':
             raise adb_game.TouchNotSent('stream closed')
+        if before_down:
+            before_down()
+        if self.fail == 'tap':
+            raise adb_game.AdbError('stream closed')
         self.taps.append((x, y, hold))
 
     def swipe(self, x0, y0, x1, y1, ms):
@@ -473,7 +475,7 @@ def adb_layer():
                     f'grabs={late.grabs} closed={late.closed}'))
 
     results.extend(window_capture(game, ref))
-    return results + touch_and_shell()
+    return results + touch_and_shell() + stop_while_the_touch_is_delayed()
 
 
 class WindowCap(FastCap):
@@ -698,7 +700,7 @@ def touch_and_shell():
             g = AdbGame(base=(BASE_W, BASE_H))
             g.serial, g.transport, g.size, g.picked = 'emulator-5554', transport, (1920, 1080), True
             g.sent = []
-            g._input = lambda args, timeout=10: g.sent.append(args)
+            g._input = lambda args, **_k: g.sent.append(args)
             return g
         FakeTouch.started.clear()
         g = touch_game()
@@ -821,6 +823,68 @@ def touch_and_shell():
     return results
 
 
+def stop_while_the_touch_is_delayed():
+    """Every route: `before_down` is asked after the slow step (`slow`), right before the touch goes out."""
+    class Stopped(Exception):
+        pass
+
+    def handler(service, conn):
+        okay(conn) if service.startswith('exec:input ') else fail(conn, 'closed')
+    results = []
+    real = adb_game.ADB_PORT, adb_game.adb_open, adb_game._okay, adb_game.subprocess.Popen
+    for route in ('MaaTouch', 'MaaTouch closed', 'adb server', 'adb.exe', 'adb.exe, shell closed'):
+        for stops in (False, True):
+            stop, asked, shells = [], [], [FakeShell(fail_write=True)] * (route == 'adb.exe, shell closed') + [FakeShell()]
+            last_shell = shells[-1]
+
+            def slow():
+                stop.append(True) if stops else None
+
+            def before_down():
+                asked.append(bool(stop))
+                if stop:
+                    raise Stopped
+
+            def popen(*_a, **_k):
+                if len(shells) == 1:
+                    slow()
+                return shells.pop(0)
+
+            def okay_reply(sock):
+                real[2](sock)
+                slow()
+            g = AdbGame(base=(BASE_W, BASE_H))
+            g.serial, g.adb, g.size, g.picked, g.touch_tried = 'emulator-5554', 'adb.exe', (1920, 1080), True, True
+            touch = None
+            if route.startswith('MaaTouch'):
+                touch = g.touch = FakeTouch()
+            if route == 'MaaTouch':
+                slow()
+            elif route == 'MaaTouch closed':
+                touch.fail, touch.close = 'notsent', slow
+            try:
+                with FakeAdbServer(handler) as srv:
+                    adb_game.ADB_PORT, adb_game.subprocess.Popen = srv.port, popen
+                    if not route.startswith('adb.exe'):
+                        adb_game.adb_open = adb_game.real_adb_open
+                    if route == 'adb server':
+                        adb_game._okay = okay_reply
+                    try:
+                        g.click(CX, CY, before_down=before_down)
+                        raised = False
+                    except Stopped:
+                        raised = True
+                    sent = (len(touch.taps) if touch else 0) + srv.requests.count(f'exec:input tap {DX} {DY}') + len(last_shell.writes)
+            finally:
+                adb_game.ADB_PORT, adb_game.adb_open, adb_game._okay, adb_game.subprocess.Popen = real
+            ok = raised == stops and sent == (not stops) and asked[-1:] == [stops] and (route == 'adb.exe, shell closed' or len(asked) == 1)
+            if route == 'MaaTouch':
+                ok = ok and g.touch is touch and not touch.closed
+            results.append((f'{route}: Stop pressed just before the touch goes out ({stops}) -> {"nothing" if stops else "one touch"} sent',
+                            ok, f'raised {raised}, sent {sent}, asked {asked}'))
+    return results
+
+
 def main():
     results = []
     i18n.set_language('vi')
@@ -881,7 +945,7 @@ def main():
                  'serials': ['127.0.0.1:5555', '127.0.0.1:5565', '127.0.0.1:5575']}]
         g = AdbGame(base=(BASE_W, BASE_H))
         g._main_window = lambda pid: 0
-        g.shell = lambda cmd, timeout=10: None
+        g.shell = lambda cmd, **_k: None
         ok = g.find(emus)
         connected = [c[1] for c in fake.calls if c[0] == 'connect']
         results.append(('tìm: chỉ connect cổng TCP đang mở và chưa có máy (5555 = emulator-5554, 5575 đóng), đặt tên theo '
@@ -899,7 +963,7 @@ def main():
                 adb_game.listening_pids = lambda table=table: table
                 adb_game._process_path = lambda pid, exe=exe: exe
                 gx = AdbGame()
-                gx.shell = lambda cmd, timeout=10: None
+                gx.shell = lambda cmd, **_k: None
                 gx.find(two)
                 labels.append((gx.devices, gx.owner, gx.info.get('name')))
         finally:
@@ -935,7 +999,7 @@ def main():
             adb_game._process_path = lambda pid: pids.get(pid)
             adb_game.port_open = lambda s, timeout=0.1: probed.append(s) or s in both.listening
             gb = AdbGame()
-            gb.shell = lambda cmd, timeout=10: None
+            gb.shell = lambda cmd, **_k: None
             found_both = gb.find([two[0], dict(two[1], adb=ld_adb)])
         finally:
             adb_game.run_adb, adb_game._process_path, adb_game.listening_pids = fake, real_path, real_listen
@@ -957,7 +1021,7 @@ def main():
             for table in ({('127.0.0.1', 16384): 24600, ('127.0.0.1', 7555): 24600}, {}):
                 adb_game.listening_pids = lambda table=table: table
                 gm = AdbGame()
-                gm.shell = lambda cmd, timeout=10: None
+                gm.shell = lambda cmd, **_k: None
                 gm.find(mumu)
                 listed.append((gm.devices, gm.serial, gm.owner))
         finally:
@@ -970,7 +1034,7 @@ def main():
                         str(listed)))
         sent_b, blocked = [], []
         gb.transport, gb.touch_tried, gb.size = 'exe', True, (1920, 1080)
-        gb.shell = lambda cmd, timeout=10: sent_b.append(cmd)
+        gb.shell = lambda cmd, **_k: sent_b.append(cmd)
         try:
             adb_game.run_adb = both
             for table in ({('127.0.0.1', 5555): 111, ('0.0.0.0', 5555): 333}, {('127.0.0.1', 5555): 111,
@@ -1016,10 +1080,10 @@ def main():
             adb_game.listening_pids = lambda: {('127.0.0.1', 5555): 111, ('0.0.0.0', 5555): 222}
             adb_game._process_path = lambda pid: pids.get(pid)
             adb_game.port_open = lambda s, timeout=0.1: s in both.listening
-            gb.shell = lambda cmd, timeout=10: None
+            gb.shell = lambda cmd, **_k: None
             gb.select('emulator-5554')
             for g_ in (gb, AdbGame()):
-                g_.shell = lambda cmd, timeout=10: None
+                g_.shell = lambda cmd, **_k: None
                 g_._main_window = lambda pid: 0
                 g_.find(two)
                 kept.append((g_.serial, g_.owner))
@@ -1030,14 +1094,14 @@ def main():
                         kept == [('emulator-5554', 111), ('127.0.0.2:5555', 222)], str(kept)))
         fake.calls.clear()
         g6 = AdbGame(serial='192.168.1.5:5555')
-        g6.shell = lambda cmd, timeout=10: None
+        g6.shell = lambda cmd, **_k: None
         found6 = g6.find([dict(emus[0], name='LDPlayer')])
         results.append(('địa chỉ ADB tự nhập -> connect luôn, không thử cổng trước; không kết nối được -> adb_no_device',
                         not found6 and [c[1] for c in fake.calls if c[0] == 'connect'] == ['192.168.1.5:5555']
                         and '192.168.1.5:5555' not in asked and g6.problem == 'adb_no_device', str(g6.problem)))
 
         sent = []
-        g.shell = lambda cmd, timeout=10: sent.append(cmd)
+        g.shell = lambda cmd, **_k: sent.append(cmd)
         img = g.capture()
         g.click(CX, CY)
         g.wheel(600, 300, 6)
@@ -1072,7 +1136,7 @@ def main():
         results.append(('độ phân giải: đọc 12 byte đầu rồi dừng adb (không tải cả ảnh); không đọc được -> giữ cỡ cũ',
                         got == (1280, 720) and killed[0] == 12 and lost is None and g7.size == (1280, 720), f'{got} {killed}'))
 
-        def refuse(cmd, timeout=10):
+        def refuse(cmd, **_k):
             raise adb_game.AdbError('adb shell: ' + cmd)
         g4 = AdbGame()
         g4.shell = refuse

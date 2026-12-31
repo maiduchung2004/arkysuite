@@ -1920,6 +1920,44 @@ class IdleForgeBotTest {
     }
 
     @Test
+    fun stopNowDuringAPicture_noTapFollows() {
+        val games = listOf<Pair<String, () -> FakeForge>>(
+            "sell and upgrade" to { FakeForge(full = true, cards = listOf(1 to 2, 2 to 1)) },
+            "price button without an answer" to { FakeForge(cards = listOf(1 to 3), ignorePrice = true) },
+            "challenge" to { FakeForge(dots = 4, lit = true) },
+            "crafting" to { FakeForge(state = "crafting") },
+            "connection" to { FakeForge().apply { onGrab = { if (it == 6) hide("connection", 8_000) } } },
+        )
+        val late = ArrayList<String>()
+        for ((name, game) in games) for (randomDelay in listOf(false, true)) {
+            var stopAt = 0
+            while (true) {
+                stopAt++
+                val g = game()
+                val startedAt = g.clock.t
+                val bot = IdleForgeBot(g.io, g.vision, ForgeSettings(checkEverySec = 0.3), Random(7), randomDelay = randomDelay)
+                var tapsBefore = -1
+                val played = g.onGrab
+                g.onGrab = { n ->
+                    played(n)
+                    if (n == stopAt) {
+                        tapsBefore = g.taps.size
+                        bot.stopNow()
+                    }
+                }
+                bot.run()
+                val hasEnded = tapsBefore < 0
+                if (!hasEnded && g.taps.size != tapsBefore) late += "$name, stop at picture $stopAt: ${g.acts()}"
+                if (hasEnded || g.clock.t - startedAt > 12_000L) {
+                    assertTrue(name, g.taps.isNotEmpty())
+                    break
+                }
+            }
+        }
+        assertTrue(late.joinToString("\n"), late.isEmpty())
+    }
+
+    @Test
     fun t31_retryDetectorFlagsTaps() {
         for ((state, p) in listOf("run" to Pair(91.0, 491.0), "challenge_failed" to Pair(529.0, 390.0))) {
             val g = FakeForge(state = state)

@@ -1065,10 +1065,11 @@ class RepeatBot(RunLog):
             self._stop.wait(random.uniform(*(BATTLE_AUTO_SLOW_GAP if slow else BATTLE_AUTO_STILL_GAP)))
         return True
 
-    def click(self, point, check, what, spread=TAP_OFFSET, nth=0, why='the screen had changed'):
+    def click(self, point, check, what, spread=TAP_OFFSET, nth=0, why='the screen had changed', on_send=None):
         """`point` may be a function of the frame. Taps only if `check` passes on a frame captured right before,
-        else returns False. For the log: `what` is the English name of the button, `nth` the number of the try (0: no
-        limit on tries), `why` the reason when `check` fails (text or function)."""
+        else returns False. Stop pressed at any time before the button goes down also prevents the tap. `on_send()` runs
+        only when the tap is about to be sent. For the log: `what` is the English name of the button, `nth` the number of
+        the try (0: no limit on tries), `why` the reason when `check` fails (text or function)."""
         self.wait_pointer()
         img = self._last_check = self.grab()
         if not check(img):
@@ -1077,13 +1078,18 @@ class RepeatBot(RunLog):
         bx, by = point(img) if callable(point) else point
         if self.cfg.tap_offset:
             bx, by = tap_random.jitter(bx, by, spread)
+
+        def before_down():
+            self.check_stop()
+            if on_send:
+                on_send()
         sent_at = time.time()
         self._tap_img = img
         hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
         if hold is not None:
-            self.win.click(bx, by, hold=hold)
+            self.win.click(bx, by, hold=hold, before_down=before_down)
         else:
-            self.win.click(bx, by)
+            self.win.click(bx, by, before_down=before_down)
         self._tapped, self._tap_at, self._held = what, sent_at, ('', 0.0)
         self.trace(lambda: f'tap {what} ({bx:.0f}, {by:.0f}){f" try {nth}/{TAPS}" if nth else ""} '
                            f'picture={(sent_at - self._picture_at) * 1000:.0f} ms: sent')
@@ -1206,15 +1212,13 @@ class RepeatBot(RunLog):
             self.nap(LOOP_SLEEP)
 
     def buy_until_proven(self, point, is_offered):
-        def about_to_buy(im):
-            offered = is_offered(im)
-            self._purchase_unproven |= offered
-            return offered
+        def purchase_open():
+            self._purchase_unproven = True
 
         recovered = False
         for tap in range(TAPS):
             self.pause(0)
-            if not self.click(point, about_to_buy, 'Buy', nth=tap + 1) and not tap:
+            if not self.click(point, is_offered, 'Buy', nth=tap + 1, on_send=purchase_open) and not tap:
                 raise self._popup_click_refused(self.vision.energy_popup_state(self._last_check), 'Buy')
             answer = self.wait_for_purchase(is_offered)
             if answer is BuyAnswer.STILL_OFFERED:

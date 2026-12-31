@@ -15,12 +15,14 @@ os.environ['LOCALAPPDATA'] = temp.name
 os.environ['ARKYSUITE_USAGE_DIR'] = temp.name
 
 import adb_game
+import hub_link
 
 
 def no_adb(*args, **kwargs):
     raise adb_game.AdbServerDown('Arena tests cannot access real ADB')
 
 
+hub_link.TapRight.NAME += f'_test_{os.getpid()}'  # never the name real tools use
 adb_game.adb_open = no_adb
 adb_game.run_adb = no_adb
 adb_game.detect_emulators = lambda processes=None: []

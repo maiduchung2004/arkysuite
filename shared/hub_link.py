@@ -21,7 +21,7 @@ from ctypes import wintypes
 GONE_WAIT = 100
 
 APP_ID = 'Arkysuite'
-VERSION = '1.11.0'
+VERSION = '1.11.1'
 WINDOW_SIZE, MENU_W = (1280, 720), 184
 TOOL_SIZE = (WINDOW_SIZE[0] - MENU_W, WINDOW_SIZE[1])
 PINNED = 'E7ToolsTopmostBefore'
@@ -121,6 +121,60 @@ def single_instance(name, titles, prefix=False, tk_only=True, visible_only=True,
     return None
 
 
+OTHER_TOOL = {'en': 'Another Arkysuite tool', 'vi': 'Một công cụ Arkysuite khác'}
+
+
+def other_tool(hub, language):
+    """The Hub names a busy tool that it opened itself."""
+    name = getattr(hub, 'blocked', None)
+    return name if isinstance(name, str) else OTHER_TOOL[language]
+
+
+class TapRight:
+    """One tool at a time sends taps or scrolls to the game, opened from the Hub or not. `with TapRight() as right:` around the
+    start of a run: false if another tool holds it, also when that tool runs as administrator (no handle then).
+    `right.until(thread)`, called right after thread.start(), keeps it until that thread ends. Windows drops the name with its
+    last open handle, so a killed tool frees it and a refused try must close its own handle."""
+    NAME = 'Local\\ArkysuiteTapping'
+    LAST_RUN_WAIT = 2.0
+    _last = None
+
+    def __enter__(self):
+        if TapRight._last:
+            # This tool's last run may have reported its end just before its thread is over.
+            TapRight._last.join(self.LAST_RUN_WAIT)
+        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+        kernel32.CreateMutexW.restype = ctypes.c_void_p
+        ctypes.set_last_error(0)
+        self.handle = kernel32.CreateMutexW(None, False, self.NAME)
+        if ctypes.get_last_error() == 183:
+            self._free(self.handle)
+            self.handle = None
+        return self
+
+    def __bool__(self):
+        return bool(self.handle)
+
+    def until(self, thread):
+        handle, self.handle = self.handle, None
+
+        def wait():
+            try:
+                thread.join()
+            finally:
+                self._free(handle)
+        TapRight._last = threading.Thread(target=wait, daemon=True)
+        TapRight._last.start()
+
+    def __exit__(self, *_exc):
+        if self.handle:
+            self._free(self.handle)
+
+    @staticmethod
+    def _free(handle):
+        ctypes.windll.kernel32.CloseHandle(wintypes.HANDLE(handle))
+
+
 def use_logo(root, folder):
     try:
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
@@ -145,9 +199,37 @@ def _env_bool(name):
     return None if v is None else v == '1'
 
 
+def apply_ui_scale(root, scale=None):
+    """Call right after tk.Tk(): the window size chosen in Arkysuite (1.0 = 1280x720 pixels) replaces the Windows
+    display scale. Without `scale` a tool takes the hub's choice from ARKYSUITE_UI_SCALE; no choice = follow Windows."""
+    if scale is None:
+        try:
+            scale = float(os.environ.get('ARKYSUITE_UI_SCALE') or 0)
+        except ValueError:
+            scale = 0
+    root.ui_scale = scale if 0.25 <= scale <= 4 else None
+    if not root.ui_scale:
+        return
+    root.tk.call('tk', 'scaling', scale * 96 / 72)
+    root.kept_scaling = root.tk.call('tk', 'scaling')
+    for name in root.tk.splitlist(root.tk.call('font', 'names')):
+        # Tk made these fonts for the scaling before this call; 9 and 10 points are the Windows sizes.
+        if str(name).startswith('Tk'):
+            root.tk.call('font', 'configure', name, '-size', 10 if name == 'TkFixedFont' else 9)
+
+
+def keep_ui_scale(root):
+    """Windows resets the scaling of a running window when the resolution or a monitor changes. Call from the poll loop."""
+    if root.ui_scale and root.tk.call('tk', 'scaling') != root.kept_scaling:
+        apply_ui_scale(root, root.ui_scale)
+
+
 class EmbeddedRoot(tk.Tk):
+    ui_scale = None
+
     def __init__(self, frame, theme):
         super().__init__(use=frame)
+        apply_ui_scale(self)
         use_logo(self, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
         self.theme, self.on_theme = theme, lambda value: None
         self.language = os.environ.get('ARKYSUITE_LANGUAGE')
@@ -202,6 +284,7 @@ class EmbeddedRoot(tk.Tk):
 
     def _poll(self):
         self.after(20, self._poll)
+        keep_ui_scale(self)
         while not self._inbox.empty():
             message = self._inbox.get()
             if 'theme' in message:

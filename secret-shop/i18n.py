@@ -457,9 +457,9 @@ STRINGS = {
         'vi': 'Không tự đổi được cửa sổ game về 16:9 ({reason}) - vẫn chạy với kích thước hiện tại.',
         'en': 'Could not resize the game window to 16:9 ({reason}) - running at the current size.'},
     'err_screen_changed': {
-        'vi': 'Màn hình game đã đổi trong lúc chờ chuột thật (popup bị đóng / mở màn hình khác) - dừng để không '
+        'vi': 'Màn hình game đã đổi ngay trước khi bấm (popup bị che / đổi / mở màn hình khác) - dừng để không '
               'bấm nhầm. Ảnh: {path}',
-        'en': 'The game screen changed while waiting for the mouse (popup closed / another screen opened) - '
+        'en': 'The game screen changed right before a click (popup covered or changed / another screen opened) - '
               'stopped to avoid a wrong click. Screenshot: {path}'},
     'log_scanning': {
         'vi': 'Đang quét thử (chỉ cuộn danh sách, không bấm nút nào)...',

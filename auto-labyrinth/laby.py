@@ -525,7 +525,9 @@ class GameWindow:
             self._post(win32con.WM_LBUTTONUP, 0, held)
             self._held = None
 
-    def click(self, bx, by, hold=CLICK_HOLD):
+    def click(self, bx, by, hold=CLICK_HOLD, before_down=None):
+        """`before_down()` runs after the pointer move, right before the button goes down; if it raises, nothing was
+        pressed."""
         rect = self._content_rect()
         if rect is None:
             raise stop_error('err_no_rect')
@@ -534,6 +536,8 @@ class GameWindow:
         self._post(win32con.WM_MOUSEMOVE, 0, lp)
         time.sleep(CLICK_MOVE_DELAY)
         self._post(win32con.WM_MOUSEMOVE, 0, lp)
+        if before_down:
+            before_down()
         self._held = lp
         self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, lp)
         try:
@@ -1437,9 +1441,10 @@ class LabyrinthBot(RunLog):
             self.trace(lambda: f'waited {time.time() - since:.1f} s for the mouse to rest on the game')
 
     def click(self, at, check, what, strict=True, spread=TAP_OFFSET, look=None, nth=0, most=TAPS, why=None):
-        """Taps only if `check(frame)` passes on a frame captured right before. `at`: a base frame point, or a
-        (point, anchor) constant shifted by the layout of that frame. `nth`, `most`, `why` are for the log: number of
-        this tap, its limit, and a function that says why the check failed."""
+        """Taps only if `check(frame)` passes on a frame captured right before. Stop pressed at any time before the
+        button goes down also prevents the tap. `at`: a base frame point, or a (point, anchor) constant shifted by the
+        layout of that frame. `nth`, `most`, `why` are for the log: number of this tap, its limit, and a function that
+        says why the check failed."""
         self.wait_pointer()
         img = (look or self.grab)()
         name = what.removeprefix('what_')
@@ -1455,9 +1460,9 @@ class LabyrinthBot(RunLog):
         self._tap_img = img
         hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
         if hold is not None:
-            self.win.click(bx, by, hold=hold)
+            self.win.click(bx, by, hold=hold, before_down=self.check_stop)
         else:
-            self.win.click(bx, by)
+            self.win.click(bx, by, before_down=self.check_stop)
         self._tapped(name, bx, by, age, nth, most)
         return True
 

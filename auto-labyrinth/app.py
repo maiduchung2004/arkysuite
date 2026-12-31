@@ -23,7 +23,8 @@ from base_frame import BASE_H, BASE_W
 from base_layout import BaseEmuWindow
 from emu_source import EmulatorSource, device_text
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, handle_capture_key, hotkey_ok, hotkey_text
-from hub_link import TOOL_SIZE, VERSION, EmbeddedRoot, remember_topmost, single_instance, topmost_before
+from hub_link import (TOOL_SIZE, VERSION, EmbeddedRoot, TapRight, other_tool, remember_topmost, single_instance,
+                      topmost_before)
 from numfmt import NO_DATA, grouped
 from steam_window import auto_size, check_admin as check_steam_admin
 
@@ -460,14 +461,14 @@ class App:
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         s.map('TEntry', foreground=[('disabled', c['muted'])])
-        s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=(0, 2))
+        s.configure('TCheckbutton', background=c['card'], foreground=c['fg'], padding=self.skin.tight((0, 2)))
         s.map('TCheckbutton', background=[('active', c['card'])], foreground=[('disabled', c['disabled'])])
         s.configure('TCombobox', background=c['bg'], foreground=c['fg'])
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
+        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=self.skin.tight((12, 3, 12, 5)))
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
-                    thickness=6)
+                    thickness=self.skin.tight(6))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
@@ -1105,11 +1106,14 @@ class App:
         if not self.hub or self.hub.blocked is None:
             return True
         if self.hub.blocked is HUB_PENDING:
-            msg = t('err_wait_hub')
+            messagebox.showerror(t('title_error'), t('err_wait_hub'), parent=self.root)
         else:
-            msg = t('err_other_tool', name=self.hub.blocked)
-        messagebox.showerror(t('title_error'), msg, parent=self.root)
+            self.show_other_tool()
         return False
+
+    def show_other_tool(self):
+        messagebox.showerror(t('title_error'), t('err_other_tool', name=other_tool(self.hub, i18n.get_language())),
+                             parent=self.root)
 
     def check_admin(self):
         return check_steam_admin(
@@ -1141,6 +1145,13 @@ class App:
             return
         if not self.ready_window():
             return
+        with TapRight() as right:
+            if right:
+                self.begin_run(right)
+            else:
+                self.show_other_tool()
+
+    def begin_run(self, right):
         if self.cfg.pin_game:
             self.pin_game(True)
         self.emu.remember_devices()
@@ -1160,6 +1171,7 @@ class App:
         if self.hub:
             self.hub.report(busy=True)
         self.bot.start()
+        right.until(self.bot.thread)
         self.render()
         if self.cfg.tracker:
             self.show_tracker()

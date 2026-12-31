@@ -544,6 +544,7 @@ class IdleForgeBot(
             trace.heldBack(nameOf(what), "(${f0(bx)}, ${f0(by)}) is in the $zone zone of ${screen.id}")
             throw fail(StopReason.FORGE_FORBIDDEN_TAP, "forbidden", lastImg, listOf(what, "@log_forge_zone_$zone"))
         }
+        checkStop()
         val hold = holdMs()
         val (dx, dy) = toDevice(bx, by)
         val start = now()

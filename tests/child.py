@@ -16,6 +16,7 @@ sys.path[:0] = [folder, os.path.join(folder, 'tests')]
 if key == 'auto-labyrinth':
     os.environ['ARKYSUITE_DATA'] = os.path.join(TMP, 'labyrinth_data')
 import app  # noqa: E402
+import hub_link  # noqa: E402
 
 apps = []
 real_top = tk.Toplevel.__init__
@@ -98,6 +99,10 @@ if key == 'secret-shop':
             if self.left is not None:
                 self.left -= 1
             return self.left is None or self.left > 0
+
+        def join(self):
+            while self.left is None or self.left > 0:
+                time.sleep(0.02)
     app.ShopBot = FakeBot
     app.App = watched(app.App)
 elif key == 'auto-repeat-battle':
@@ -109,7 +114,7 @@ elif key == 'auto-repeat-battle':
     app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
     adb_game.AdbGame.find = lambda self, emulators=None: False
 
-    def _no_adb_server(serial, service, timeout=10.0):
+    def _no_adb_server(serial, service, timeout=10.0, before_send=None):
         raise adb_game.AdbServerDown('tests never talk to the real adb server')
     adb_game.adb_open = _no_adb_server
     adb_game.listening_pids = lambda: {}
@@ -133,6 +138,10 @@ elif key == 'auto-repeat-battle':
         def is_alive(self):
             return self.running
 
+        def join(self):
+            while self.running:
+                time.sleep(0.02)
+
         def elapsed(self):
             return 5
     app.RepeatBot = FakeRepeat
@@ -143,7 +152,7 @@ elif key == 'idle-forge':
     app.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
     adb_game.AdbGame.find = lambda self, emulators=None: False
 
-    def _no_adb_server(serial, service, timeout=10.0):
+    def _no_adb_server(serial, service, timeout=10.0, before_send=None):
         raise adb_game.AdbServerDown('tests never talk to the real adb server')
     adb_game.adb_open = _no_adb_server
     adb_game.listening_pids = lambda: {}
@@ -170,6 +179,10 @@ elif key == 'idle-forge':
         def is_alive(self):
             return self.running
 
+        def join(self):
+            while self.running:
+                time.sleep(0.02)
+
         def elapsed(self):
             return 5
     app.ForgeBot = FakeForge
@@ -181,7 +194,7 @@ elif key == 'auto-labyrinth':
     app.detect_emulators = emu_source.detect_emulators = adb_game.detect_emulators = lambda processes=None: []
     adb_game.AdbGame.find = lambda self, emulators=None: False
 
-    def _no_adb_server(serial, service, timeout=10.0):
+    def _no_adb_server(serial, service, timeout=10.0, before_send=None):
         raise adb_game.AdbServerDown('tests never talk to the real adb server')
 
     def _no_bluestacks_adb(*args, **kw):
@@ -221,6 +234,10 @@ elif key == 'auto-labyrinth':
         def is_alive(self):
             return self.running
 
+        def join(self):
+            while self.running:
+                time.sleep(0.02)
+
         def elapsed(self):
             return 5
     app.LabyrinthBot = FakeLabyrinth
@@ -233,4 +250,6 @@ else:
                                                   ('record_db', 'my_matches.db'), ('update_state', 'update.json'))}
     real = app.App
     app.App = watched(lambda root, *args: real(root, start=False, **paths))
+# After the tools' own _common: one name for the tools of this test, never the real one.
+hub_link.TapRight.NAME = 'Local\\ArkysuiteTapping_' + os.path.basename(TMP)
 sys.exit(app.main())

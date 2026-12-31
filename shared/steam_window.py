@@ -658,7 +658,9 @@ class GameWindow:
         ox, oy, w, h, _, _ = rect
         return int(ox + bx * w / self.BASE_W), int(oy + by * h / self.BASE_H)
 
-    def click(self, bx, by, hold=None):
+    def click(self, bx, by, hold=None, before_down=None):
+        """`before_down()` runs after the pointer move, right before the button goes down; if it raises, nothing was
+        pressed."""
         if hold is None:
             hold = self.CLICK_HOLD
         x, y = self._to_client(bx, by)
@@ -666,6 +668,8 @@ class GameWindow:
         self._post(win32con.WM_MOUSEMOVE, 0, lp)
         time.sleep(self.CLICK_MOVE_DELAY)
         self._post(win32con.WM_MOUSEMOVE, 0, lp)
+        if before_down:
+            before_down()
         self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, lp)
         time.sleep(hold)
         self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, lp)

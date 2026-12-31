@@ -202,7 +202,7 @@ class HubTest(AskSendingCase):
     def test_closes_when_a_tool_starts_or_the_look_changes_and_asks_again(self):
         self.hub.use_language = lambda code: self.hub.cfg.update(language=code)
         self.hub.redraw_notice_window = self.hub.tell_busy = lambda: None
-        self.hub.fit, self.hub.checklist = lambda: None, mock.Mock()
+        self.hub.fit = lambda: None
         for page in self.hub.pages:
             page.paint, page.ready = lambda: None, False
         changes = {'run': lambda: self.hub.tool_said(self.page, {'busy': True}),

@@ -116,7 +116,7 @@ class EntryGateTests(unittest.TestCase):
         area = frame('area_select')
         with self.assertRaises(laby.BotError):
             self.run_frames(frame(None), area, area, area, frame('team', OTHER))
-        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0])
+        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0], before_down=self.bot.check_stop)
 
     def test_wrong_or_unreadable_initial_title_sends_no_input(self):
         for screen in ('area_select', 'team'):
@@ -130,7 +130,7 @@ class EntryGateTests(unittest.TestCase):
         area = frame('area_select')
         with self.assertRaises(laby.BotError):
             self.run_frames(frame('area_select', None), area, area, area, frame('team', OTHER))
-        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0])
+        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0], before_down=self.bot.check_stop)
 
     def test_initial_title_hidden_then_screen_changes_sends_no_input(self):
         with self.assertRaises(laby.BotError):
@@ -156,7 +156,7 @@ class EntryGateTests(unittest.TestCase):
         with self.assertRaises(laby.BotError):
             self.run_frames(area, area, area, team, changed)
         self.assertTrue(checked(self.bot.vision.labyrinth_title_key, changed, 'team'))
-        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0])
+        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0], before_down=self.bot.check_stop)
         self.assertFalse(self.bot.entered)
 
     def test_recognized_area_title_does_not_authorize_different_title_on_team(self):
@@ -164,27 +164,31 @@ class EntryGateTests(unittest.TestCase):
         with self.assertRaises(laby.BotError):
             self.run_frames(area, area, area, changed)
         self.assertTrue(checked(self.bot.vision.labyrinth_id, changed, 'team'))
-        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0])
+        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0], before_down=self.bot.check_stop)
         self.assertFalse(self.bot.entered)
 
     def test_validated_area_then_validated_team_sends_only_the_two_expected_inputs(self):
         area, team = frame('area_select'), frame('team')
         with self.assertRaises(laby.StopRequested):
             self.run_frames(area, area, area, team, team, frame('explore'), frame('explore'))
-        self.assertEqual(self.bot.win.mock_calls, [call.click(*laby.SELECT_TEAM[0]), call.click(*laby.TEAM_START[0])])
+        stop = self.bot.check_stop
+        self.assertEqual(self.bot.win.mock_calls, [call.click(*laby.SELECT_TEAM[0], before_down=stop),
+                                                   call.click(*laby.TEAM_START[0], before_down=stop)])
         self.assertTrue(self.bot.entered)
 
     def test_team_title_hidden_for_a_moment_is_read_again(self):
         area, team = frame('area_select'), frame('team')
         with self.assertRaises(laby.StopRequested):
             self.run_frames(area, area, area, frame('team', None), team, team, frame('explore'), frame('explore'))
-        self.assertEqual(self.bot.win.mock_calls, [call.click(*laby.SELECT_TEAM[0]), call.click(*laby.TEAM_START[0])])
+        stop = self.bot.check_stop
+        self.assertEqual(self.bot.win.mock_calls, [call.click(*laby.SELECT_TEAM[0], before_down=stop),
+                                                   call.click(*laby.TEAM_START[0], before_down=stop)])
 
     def test_team_title_hidden_then_screen_changes_stops_without_start(self):
         area = frame('area_select')
         with self.assertRaises(laby.BotError):
             self.run_frames(area, area, area, frame('team', None), frame('map'))
-        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0])
+        self.bot.win.click.assert_called_once_with(*laby.SELECT_TEAM[0], before_down=self.bot.check_stop)
         self.assertFalse(self.bot.entered)
 
     def test_wrong_or_unread_area_name_sends_no_input(self):
@@ -200,7 +204,7 @@ class EntryGateTests(unittest.TestCase):
         loading, entered = frame(None, None), frame('explore', None)
         with self.assertRaises(laby.StopRequested):
             self.run_frames(team, team, team, loading, dim, entered, entered)
-        self.assertEqual(bot.win.mock_calls, [call.click(*laby.TEAM_START[0])])
+        self.assertEqual(bot.win.mock_calls, [call.click(*laby.TEAM_START[0], before_down=bot.check_stop)])
         bot.log.assert_any_call(laby.t('log_entered'))
         bot.gone.assert_not_called()
 
@@ -214,7 +218,7 @@ class EntryGateTests(unittest.TestCase):
                      self.assertRaises(laby.BotError) as failed:
                     self.run_frames(team, team, team, *[uncertain] * 60)
                 self.assertIn(laby.t('err_team_entry_timeout'), str(failed.exception))
-                self.assertEqual(bot.win.mock_calls, [call.click(*laby.TEAM_START[0])])
+                self.assertEqual(bot.win.mock_calls, [call.click(*laby.TEAM_START[0], before_down=bot.check_stop)])
                 self.assertNotIn(call(laby.t('log_entered')), bot.log.call_args_list)
                 bot.gone.assert_not_called()
 
@@ -222,7 +226,7 @@ class EntryGateTests(unittest.TestCase):
         team, flicker, dim = frame('team'), frame('explore', None), frame('team', None)
         with self.assertRaises(laby.StopRequested):
             self.run_frames(team, team, team, flicker, dim, flicker)
-        self.assertEqual(self.bot.win.mock_calls, [call.click(*laby.TEAM_START[0])])
+        self.assertEqual(self.bot.win.mock_calls, [call.click(*laby.TEAM_START[0], before_down=self.bot.check_stop)])
         self.assertNotIn(call(laby.t('log_entered')), self.bot.log.call_args_list)
 
 

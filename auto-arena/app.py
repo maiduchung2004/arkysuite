@@ -1,6 +1,7 @@
 """PC shell for Auto Arena (NPC Challenge and Battle)."""
 
 import csv
+import ctypes
 from datetime import datetime
 import json
 import os
@@ -34,7 +35,7 @@ import error_reports
 import hero_art
 from hero_grid import HeroPickerDialog, HeroPictures, default_translator
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, handle_capture_key, hotkey_ok, hotkey_text
-from hub_link import EmbeddedRoot, TOOL_SIZE, VERSION, single_instance, use_logo
+from hub_link import EmbeddedRoot, TOOL_SIZE, TapRight, VERSION, single_instance, use_logo
 from lang import detect
 from numfmt import NO_DATA, compact_number, number
 from opt_in import default_dir, load_json, save_json
@@ -63,16 +64,18 @@ LANGUAGES = {'en': 'English', 'vi': 'Tiếng Việt'}
 SOURCES = {'steam': 'steam', 'emulator': 'emulator'}
 IDLE_NPC = 'Open NPC Challenge in the game, then press Start.'
 IDLE_BATTLE = 'Open Opponents in the game, then press Start.'
+FIGHTING = 'Fighting in Arena…'
+WAITING = 'No opponent to fight. Waiting for the free refresh…'
 HINT = 'Press Start; run actions will appear here.'
 MODE_HELP = ('NPC: runs the NPC Challenge tab and always fights slot 3.\n'
-             'Players: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and only uses Free refresh.\n'
+             'Players: runs the Opponents tab, picks randomly among eligible opponent slots, skips lost opponents, resets after a win, and uses Free refresh, or Gold if Refresh with Gold is on.\n'
              'Opponent slots: choose which of the 3 opponent slots (1 to 3, top to bottom) to fight in Players mode (fixed to 3 in NPC mode).')
 OPTIONS_HELP = ('Quick Battle: uses available Quick Match chances, then plays normal battles until the battle limit.\n'
-                'Buy flags with Skystone: off by default. Each 5 flags cost 30 Skystone. Max flags rounds down to a multiple of 5. A blank limit can spend all your Skystone.\n'
-                'Refresh with Gold: Players mode only, off by default. Gold only, never Skystone (5,000 Gold per refresh). A blank limit can spend all your Gold.')
+                'Buy flags: off by default. Each 5 flags cost 100 Friendship Points while the game offers it (once a day), then 30 Skystone. Max flags counts both and rounds down to a multiple of 5. A blank limit can spend all your Skystone.\n'
+                'Refresh with Gold: Players mode only, off by default. Gold only, never Skystone. The price rises with each refresh in a row and returns to 5,000 Gold after a battle. A blank limit can spend all your Gold.')
 FILTER_HELP = ('Players mode only. Pick up to 4 heroes. Pick: fight only opponents whose defense has at least N of them. '
                'Avoid: skip opponents with N or more of them. With no hero selected the filter is off. When no opponent '
-               'qualifies, the tool refreshes for free or waits for the cooldown.')
+               'qualifies, the tool refreshes for free, or with Gold if Refresh with Gold is on, or waits for the cooldown.')
 SUMMARY = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}'
 SUMMARY_BATTLE = 'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {free} free / {gold} Gold ({spent} Gold)'
 HISTORY_TOTALS = 'Total: {runs} runs · {battles} battles · {wins} wins · {losses} losses'
@@ -86,6 +89,8 @@ HISTORY_FIELDS = ['started', 'minutes', 'battles', 'wins', 'losses', 'purchases'
                   'free_refreshes', 'gold_refreshes', 'gold_spent', 'mode', 'outcome', 'code', 'result']
 DIAG_KEEP_RUNS = 5
 STOPPED_FRAMES = 3
+# Where a checkbox's text starts, for a line under it.
+CHECK_TEXT_X = 24
 END_RE = re.compile(r'end:\s*(.+)$')
 KV_RE = re.compile(r'([a-z_]+)=([^\s]+)')
 MODE_RE = re.compile(r'\bmode=(npc|battle)\b')
@@ -570,7 +575,7 @@ class App:
         self.fields = [self.battles_entry, self.minutes_entry]
 
         options, _ = self.section(left, 'Options', help_text=OPTIONS_HELP)
-        for text, value in (('Quick Battle', self.quick), ('Buy flags with Skystone', self.buy)):
+        for text, value in (('Quick Battle', self.quick), ('Buy flags', self.buy)):
             button = ttk.Checkbutton(options, text=self.t(text), variable=value, style='TCheckbutton',
                                      command=self.update_controls)
             button.pack(anchor='w')
@@ -591,8 +596,10 @@ class App:
         self.purchase_label.configure(compound='right',
                                       image=self.skin.item_icon(ROOT / 'assets', 'flag', 16, lead=4))
         gold_row = ttk.Frame(options, style='CardInner.TFrame')
-        gold_row.pack(fill='x', pady=(px(FIELD_GAP), 0))
+        gold_row.pack(fill='x')
         gold_row.columnconfigure(0, weight=1)
+        gold_row.rowconfigure(0, weight=1)
+        self.gold_row = gold_row
         self.buy_refresh_gold_check = ttk.Checkbutton(gold_row, text=self.t('Refresh with Gold'),
                                                       variable=self.buy_refresh_gold, style='TCheckbutton',
                                                       command=self.update_controls)
@@ -600,13 +607,14 @@ class App:
         self.labels.append((self.buy_refresh_gold_check, 'Refresh with Gold'))
         self.refresh_gold_cost = EstimateLabel(gold_row, self.skin, text_style='Card.TLabel')
         self.refresh_gold_cost_tip = Tip(self.refresh_gold_cost, '', wrap=self.skin.px(220), left=True)
-        self.refresh_gold_cost.grid(row=0, column=1, sticky='e', padx=(0, px(BTN_GAP)))
+        # Under the checkbox text: between it and the field the words do not fit.
+        self.refresh_gold_cost.grid(row=1, column=0, sticky='w', padx=(px(CHECK_TEXT_X), px(BTN_GAP)))
         self.refresh_gold_field = ttk.Entry(
             gold_row, textvariable=self.max_refresh_gold, width=7, justify='right', validate='key',
             style='Arena.TEntry',
             validatecommand=(gold_row.register(lambda val: re.fullmatch(r'\d*', val) is not None), '%P'),
         )
-        self.refresh_gold_field.grid(row=0, column=2, sticky='e')
+        self.refresh_gold_field.grid(row=0, column=1, rowspan=2, sticky='e')
         self.refresh_gold_label = self.buy_refresh_gold_check
         gold_hint = Placeholder(self.refresh_gold_field, self.max_refresh_gold, self.t('no limit'),
                                 off=lambda: self.mode.get() != 'battle' or not self.buy_refresh_gold.get())
@@ -880,7 +888,7 @@ class App:
             cost = limit * SKYSTONE_PER_PURCHASE
             text, rounded = compact_number(cost)
             self.flag_cost.configure(image=self.skystone_icon, text=f'≈{text}' if rounded else text)
-            self.flag_cost_tip.text = self.t('= {n} Skystone', n=number(cost))
+            self.flag_cost_tip.text = self.t('Up to {n} Skystone', n=number(cost))
 
     def normalize_flags(self, event=None):
         limit = self.purchase_limit()
@@ -900,13 +908,18 @@ class App:
     def update_refresh_gold_cost(self):
         limit = self.refresh_gold_limit()
         if limit is None:
-            self.refresh_gold_cost.configure(text='', image='')
+            self.refresh_gold_cost.grid_remove()
+            self.gold_row.pack_configure(pady=(self.skin.px(FIELD_GAP), 0))
             self.refresh_gold_cost_tip.text = ''
         else:
             cost = limit * GOLD_PER_REFRESH
             text, rounded = compact_number(cost)
-            self.refresh_gold_cost.configure(image=self.gold_icon, text=f'≈{text}' if rounded else text)
-            self.refresh_gold_cost_tip.text = self.t('= {n} Gold', n=number(cost))
+            self.refresh_gold_cost.configure(image=self.gold_icon,
+                                             text=self.t('from {n} Gold', n=f'≈{text}' if rounded else text))
+            self.refresh_gold_cost.grid()
+            # The second line already keeps the field away from the one above; the open Advanced section needs the room.
+            self.gold_row.pack_configure(pady=(self.skin.px(2), 0))
+            self.refresh_gold_cost_tip.text = self.t('from {n} Gold', n=number(cost))
 
     def _load_hero_info_if_present(self):
         path = hero_art.heroes_path()
@@ -1217,19 +1230,19 @@ class App:
         s.configure('CardTitle.TLabel', background=c['card'], foreground=c['muted'], font=font(FONT_BODY))
         s.configure('CardValue.TLabel', background=c['card'], foreground=c['fg'], font=font(FONT_VALUE))
         s.map('TEntry', foreground=[('disabled', c['disabled'])])
-        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=COMBO_PAD)
+        s.configure('TCombobox', background=c['bg'], foreground=c['fg'], padding=self.skin.tight(COMBO_PAD))
         extra = px(1)
-        for name, (left, top, right, bottom) in (('Arena.TEntry', ENTRY_PAD),
-                                                 ('Arena.Card.TCombobox', COMBO_PAD),
-                                                 ('Arena.Card.TButton', BUTTON_PAD)):
+        for name, (left, top, right, bottom) in (('Arena.TEntry', self.skin.tight(ENTRY_PAD)),
+                                                 ('Arena.Card.TCombobox', self.skin.tight(COMBO_PAD)),
+                                                 ('Arena.Card.TButton', self.skin.tight(BUTTON_PAD))):
             s.configure(name, padding=(left, top + extra, right, bottom + extra))
         s.configure('Arena.Seg.TRadiobutton', padding=(px(11), extra, px(11), 2 * extra))
         self._apply_slot_style(c)
         s.map('TCombobox', foreground=[('readonly', c['fg'])], selectbackground=[('readonly', c['panel'])],
               selectforeground=[('readonly', c['fg'])])
-        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=(12, 3, 12, 5))
+        s.configure('TNotebook.Tab', background=c['bg'], foreground=c['muted'], padding=self.skin.tight((12, 3, 12, 5)))
         s.configure('Run.Horizontal.TProgressbar', background=c['bg'], troughcolor=c['hover'], bordercolor=c['hover'],
-                    thickness=6)
+                    thickness=self.skin.tight(6))
         s.map('TNotebook.Tab', foreground=[('selected', c['fg']), ('active', c['fg'])],
               padding=[('selected', s.lookup('TNotebook.Tab', 'padding'))])
         s.configure('Treeview', background=c['panel'], fieldbackground=c['panel'], foreground=c['fg'],
@@ -1691,6 +1704,13 @@ class App:
         if not self.persist_settings():
             self.set_status('Could not save settings.')
             return
+        with TapRight() as right:
+            if right:
+                self.begin_run(right, options)
+            else:
+                self.set_status('Another tool is running.')
+
+    def begin_run(self, right, options):
         self.clear_log()
         self.totals = {'battles': 0, 'wins': 0, 'losses': 0}
         self.elapsed = 0.0
@@ -1708,6 +1728,7 @@ class App:
         self.forget_history_undo()
         self.update_controls()
         self.worker.start()
+        right.until(self.worker)
 
     def _read_legacy_hidden_ids(self):
         try:
@@ -1841,6 +1862,7 @@ class App:
                       ', '.join(f'{key}={value}' for key, value in vars(options).items()))
             log = SessionLog(filename, self.events)
             log.win = source
+            self.events.put(('status', FIGHTING))
             log.log(translate(language, 'Players mode started.' if options.mode == 'battle' else 'NPC mode started.'))
             gate = usage_stats.for_run('auto-arena')
             vision = ArenaVision(ROOT / 'assets')
@@ -1856,15 +1878,16 @@ class App:
                 lambda: gate(platform),
                 on_update=lambda run: self.events.put(('counts', (run.battles, run.wins, run.losses))),
                 diag_buf=diag_buf,
-                on_buy_flags=lambda _run: log.log(
-                    translate(language, 'Bought {flags} flags ({skystone} Skystone).',
-                              flags=FLAGS_PER_PURCHASE, skystone=SKYSTONE_PER_PURCHASE),
+                on_buy_flags=lambda _run, price, currency: log.log(
+                    translate(language, 'Bought {flags} flags ({price} {currency}).',
+                              flags=FLAGS_PER_PURCHASE, price=price, currency=currency),
                     'win',
                 ),
                 on_refresh_gold=lambda _run, spent: log.log(
                     translate(language, 'Refreshed with Gold ({gold} Gold).', gold=number(spent)),
-                    'info',
+                    'win',
                 ),
+                on_wait=lambda waiting: self.events.put(('status', WAITING if waiting else FIGHTING)),
                 hero_filter=active_filter,
             )
             elapsed = monotonic() - started
@@ -1883,6 +1906,10 @@ class App:
             }
             level = 'done' if outcome == 'done' else 'warn' if outcome == 'stopped' else 'error'
             log.log(translate(language, message), level)
+            unproven = getattr(result, 'unproven_purchase', None)
+            if unproven:
+                log.log(translate(language, 'The last purchase was tapped but not verified, so it is not counted: {price} {currency}.',
+                                  price=number(unproven[1]), currency=unproven[2]), 'warn')
             if options.mode == 'battle':
                 log.log(translate(language, SUMMARY_BATTLE).format(
                     battles=totals['battles'], wins=totals['wins'], losses=totals['losses'],
@@ -2083,6 +2110,10 @@ def report_error(exc, value, tb):
 
 
 def main():
+    try:
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+    except (OSError, AttributeError):
+        pass
     instance = single_instance('Local\\ArkysuiteAutoArena', [TITLE])
     if instance is None:
         return

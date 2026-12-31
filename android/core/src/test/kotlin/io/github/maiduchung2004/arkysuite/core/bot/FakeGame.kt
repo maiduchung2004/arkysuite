@@ -80,12 +80,14 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     val taps = mutableListOf<TapRec>()
     var tapperCalls = 0
     val diagTags = mutableListOf<String>()
+    val saved = mutableMapOf<String, Img>()
     val logs = mutableListOf<LogEvent>()
     var grabs = 0
     var frameNull = false
     var reuseFrameUntil: Long = 0L
     private var lastGrabbedImg: Img? = null
     var onRowIcons: (Img) -> Unit = {}
+    var onClearCheck: () -> Unit = {}
 
     val geometry = Geometry(ShopLayout.PC_W, ShopLayout.PC_H, 1.0, IntRect(0, 0, ShopLayout.PC_W, ShopLayout.PC_H), FrameMode.FULL_16_9)
     private val snaps = IdentityHashMap<Img, Snap>()
@@ -257,6 +259,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun remember(img: Img) {}
         override fun save(img: Img?, tag: String): String {
             diagTags.add(tag)
+            if (img != null) saved[tag] = img
             return "diag/$tag.jpg"
         }
         override fun dumpRecent(tag: String) {
@@ -276,6 +279,8 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun isConnectionError(img: Img): Boolean = snap(img).conn
         override fun isBuyPopup(img: Img): Boolean = snap(img).let { !it.conn && it.popup is Popup.Buy }
         override fun isRefreshPopup(img: Img): Boolean = snap(img).let { !it.conn && it.popup == Popup.Refresh }
+        override fun isBuyPopupClear(img: Img): Boolean = (isBuyPopup(img) && !snap(img).covered).also { onClearCheck() }
+        override fun isRefreshPopupClear(img: Img): Boolean = (isRefreshPopup(img) && !snap(img).covered).also { onClearCheck() }
         override fun findItem(img: Img, item: Item): List<ItemHit> =
             snap(img).rows.filter { it.second == item }.map { ItemHit(0.9, it.first, !it.third) }
         override fun buyAvailable(img: Img, buyY: Int): Boolean =
@@ -310,7 +315,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun settleDiff(prev: Img, cur: Img, point: Pair<Int, Int>): Double =
             if (snap(prev).covered == snap(cur).covered) 0.0 else 60.0
         override fun balanceDiff(a: Img, b: Img): Int =
-            if (snap(a).gold == snap(b).gold && snap(a).stone == snap(b).stone) 6 else 32
+            if (snap(a).gold == snap(b).gold && snap(a).stone == snap(b).stone && snap(a).covered == snap(b).covered) 6 else 32
         override fun settleRegion(img: Img, point: Pair<Int, Int>): Img = img
     }
 

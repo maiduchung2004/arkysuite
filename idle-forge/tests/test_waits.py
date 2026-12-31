@@ -5,13 +5,16 @@ import copy
 import glob
 import math
 import os
+import random
 import re
 import sys
 import time
+from types import SimpleNamespace
 
 import _common  # noqa: E402
 import forge  # noqa: E402
 import i18n  # noqa: E402
+from adb_game import AdbGame  # noqa: E402
 
 i18n.set_language('en')
 import numpy as np  # noqa: E402
@@ -201,7 +204,13 @@ class FakeGame:
             return 'close'
         return next((name for name, at in PLACES.get(self.world.screen, {}).items() if at == point), None)
 
-    def click(self, bx, by, hold=None):
+    def pointer_moves(self):
+        pass
+
+    def click(self, bx, by, hold=None, before_down=None):
+        self.pointer_moves()
+        if before_down:
+            before_down()
         name = self.named((bx, by))
         self.taps.append((name, self.clock.now))
         if name == 'close' and self.world.screen == self.world.under == 'request' and not self.world.dots:
@@ -826,6 +835,81 @@ def spending():
             f'sell all: after the wait picture {differs} differs, connection lost at {message}: goes on', seen(bot, game)
 
 
+def stop_inside_a_tap(step, nth, when, presses, run):
+    """Runs `run()` and presses Stop `presses` times inside the nth tap on `step`: right after its last picture was
+    recognised, or while the pointer moves to the button (`pointer_moves`)."""
+    real, taps = forge.ForgeBot.send_tap, []
+
+    def send_tap(bot, img, point, *args, **kw):
+        def press():
+            for _ in range(presses):
+                bot.stop()
+        taps.append(bot.win.named(point))
+        if taps[-1] != step or taps.count(step) != nth:
+            return real(bot, img, point, *args, **kw)
+        if when == 'recognised':
+            press()
+            return real(bot, img, point, *args, **kw)
+        bot.win.pointer_moves = press
+        try:
+            return real(bot, img, point, *args, **kw)
+        finally:
+            del bot.win.pointer_moves
+    forge.ForgeBot.send_tap = send_tap
+    try:
+        return run()
+    finally:
+        forge.ForgeBot.send_tap = real
+
+
+def stop_before_a_tap():
+    def lost(g):
+        if g.clock.now - g.began >= 1.0:
+            g.hide('connection')
+    taps = [(step, nth, lambda step=step, nth=nth, **cfg: start(step, ignore(step, nth - 1), goal=finished(step), **cfg))
+            for step in STEPS for nth in ((1, 2) if step in ('sell all', 'price') else (1,))]
+    taps += [('reconnect', nth, lambda **cfg: play({}, each=lost, **cfg)) for nth in (1, 2)]
+    for step, nth, job in taps:
+        for when, tap_delay in (('recognised', False), ('pointer_moves', False), ('pointer_moves', True)):
+            def run():
+                random.seed(7)
+                return job(tap_delay=tap_delay)
+            at = f'{when}, random delay {"on" if tap_delay else "off"}'
+            bot, game = stop_inside_a_tap(step, nth, when, 2, run)
+            trace = '\n'.join(traces(bot))
+            yield (bot.outcome == 'stopped' and len(game.times(step)) == nth - 1 and counted(bot, step, 0) and not game.wrong
+                   and 'held back: stop asked for' in trace and 'may have been sent' not in trace), \
+                f'{step}: Stop pressed twice inside tap {nth} ({at}): the tap is not sent', seen(bot, game)
+            bot, game = stop_inside_a_tap(step, nth, when, 1, run)
+            yield (bot.outcome == 'stopped' and len(game.times(step)) == nth and counted(bot, step, int(step != 'reconnect'))
+                   and not game.wrong), \
+                f'{step}: Stop pressed once inside tap {nth} ({at}): the job is finished', seen(bot, game)
+
+
+def stop_inside_the_emulator_click():
+    for route, stopped in ((route, stopped) for route in ('MaaTouch', 'input') for stopped in (False, True)):
+        win, sent = AdbGame.__new__(AdbGame), []
+        win.size, win.base = (960, 540), (960, 540)
+        win._start_touch = lambda: sent.append('ready')
+
+        def touch(*args, before_send=None):
+            (before_send or args[-1])()
+            sent.append('touch')
+        win._input = touch
+        win.touch = SimpleNamespace(tap=touch) if route == 'MaaTouch' else None
+
+        def before_down():
+            sent.append('check')
+            if stopped:
+                raise forge.StopRequested
+        try:
+            win.click(10, 20, before_down=before_down)
+        except forge.StopRequested:
+            pass
+        yield sent == ['ready', 'check'] + ['touch'] * (not stopped), \
+            f'emulator ({route}): asks right before the touch (stopped: {stopped})', sent
+
+
 def waiting_in_the_main_loop():
     def shows(screen, secs, moves=1):
         def each(g):
@@ -1163,7 +1247,7 @@ def main():
               *interrupted_taps(), *message_at_every_picture(), *dead_connection(), *two_losses(), *rests_after_a_loss(),
               *one_picture_like_the_message(), *message_gone_before_the_tap(), *answer_that_never_comes(), *button_missing_for_one_picture(),
               *popup_that_comes_back(), *popups_in_a_row(), *popup_that_always_comes_back(), *result_popup_back_for_a_moment(),
-              *challenge_cut_by_a_loss(), *fight_without_an_end(), *spending(),
+              *challenge_cut_by_a_loss(), *fight_without_an_end(), *spending(), *stop_before_a_tap(), *stop_inside_the_emulator_click(),
               *waiting_in_the_main_loop(), *popup_before_the_claim(), *reward_banner(), *shimmering_cards(), *mission_glow(), *first_tap_after_a_sale(),
               *stored_messages(), *log_of_a_failure(), *log_in_vietnamese(), *log_of_a_crash(), *log_of_sales(), *log_of_idling(), *log_of_a_gap(),
               *frozen_capture()]

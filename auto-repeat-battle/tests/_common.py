@@ -25,6 +25,7 @@ SETTINGS = os.path.join(TMP, 'settings.json')
 
 import arb  # noqa: E402
 import adb_game  # noqa: E402
+import hub_link  # noqa: E402
 
 arb.SETTINGS, arb.LOGS = SETTINGS, LOGS
 arb.HISTORY = os.path.join(LOGS, 'history.csv')
@@ -32,10 +33,11 @@ arb.DIAG = os.path.join(LOGS, 'diag')
 arb.GameWindow.find = lambda self: False
 
 
-def _no_adb_server(serial, service, timeout=10.0):
+def _no_adb_server(serial, service, timeout=10.0, before_send=None):
     raise adb_game.AdbServerDown('tests never talk to the real adb server')
 
 
+hub_link.TapRight.NAME += f'_test_{os.getpid()}'  # never the name real tools use
 adb_game.adb_open = _no_adb_server
 adb_game.listening_pids = lambda: {}
 adb_game.port_open = lambda serial, timeout=0.1: False

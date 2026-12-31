@@ -4,7 +4,7 @@ from pathlib import Path
 from queue import Empty, Queue
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import MagicMock, Mock, call
 
 
 APP = Path(__file__).absolute().parents[1] / 'app.py'
@@ -299,6 +299,19 @@ class ActionStateTests(unittest.TestCase):
         ui.ensure_game_size.assert_called_once_with()
         ui.emu.ready_emulator.assert_not_called()
         self.assertIsNone(ui.bot)
+
+    def test_start_is_refused_while_another_tool_taps(self):
+        for free in (True, False):
+            right = MagicMock()
+            right.__enter__.return_value = right
+            right.__bool__.return_value = free
+            ui = load_controller('start', TapRight=lambda: right)
+            ui.closing, ui.state = False, 'idle'
+            ui.hub_allows_game_action = ui.save_settings = ui.ready_window = Mock(return_value=True)
+            ui.begin_run, ui.show_other_tool = Mock(), Mock()
+            ui.start()
+            self.assertEqual(ui.begin_run.call_args_list, [call(right)] if free else [])
+            self.assertEqual(ui.show_other_tool.call_count, int(not free))
 
     def test_set_client_size_handles_pywintypes_error(self):
         import pywintypes
