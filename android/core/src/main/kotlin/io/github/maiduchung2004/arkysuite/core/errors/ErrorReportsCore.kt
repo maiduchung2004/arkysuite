@@ -41,6 +41,7 @@ object ErrorReportsCore {
         "java.", "javax.", "android.", "androidx.", "kotlin.", "kotlinx.", "dalvik.", "libcore.", "com.android.",
         "com.google.", "sun.", "jdk.", "org.json.", "org.xmlpull.",
     )
+    private val LIBRARIES_IN_THE_APK = listOf("androidx.", "kotlin.", "kotlinx.", "com.google.")
     private const val SYSTEM_CALL_ERROR = "android.system.ErrnoException"
 
     fun isProgramError(error: Throwable): Boolean =
@@ -52,13 +53,30 @@ object ErrorReportsCore {
             error is SSLException || error is FileNotFoundException || error.cause?.javaClass?.name == SYSTEM_CALL_ERROR
 
     fun recordOf(tool: String, version: String, error: Throwable, atMs: Long): ErrorRecord? {
-        val frame = error.stackTrace.firstOrNull { f -> PLATFORM_PACKAGES.none { f.className.startsWith(it) } }
+        val trace = error.stackTrace
+        val at = trace.indexOfFirst { f -> PLATFORM_PACKAGES.none { f.className.startsWith(it) } }
+        val frame = trace.getOrNull(at)
         val place = frame?.let {
-            shortName(it.className).take(CLASS_NAME_MAX) + ":" + it.methodName.take(METHOD_NAME_MAX)
-        }?.takeIf(PLACE::matches)
+            val own = shortName(it.className).take(CLASS_NAME_MAX) + ":" + it.methodName.take(METHOD_NAME_MAX)
+            (own + callerSuffix(trace.getOrNull(at + 1), METHOD_NAME_MAX - it.methodName.length)).takeIf(PLACE::matches)
+                ?: own.takeIf(PLACE::matches)
+        }
         val line = frame?.lineNumber?.takeIf { place != null && it in 1..LINE_MAX } ?: 0
         return ErrorRecord(atMs, tool, version, shortName(error.javaClass.name), place ?: UNKNOWN_PLACE, line)
             .takeIf(::isValid)
+    }
+
+    /**
+     * `<-class-method-line` of the next frame: R8 moves the same `throw` of many methods into one shared method, which alone
+     * says nothing. Android's own frames are left out: their names and lines differ per Android version and would split one error.
+     */
+    private fun callerSuffix(caller: StackTraceElement?, room: Int): String {
+        val inApk = caller != null && (LIBRARIES_IN_THE_APK.any { caller.className.startsWith(it) } ||
+            PLATFORM_PACKAGES.none { caller.className.startsWith(it) })
+        if (!inApk) return ""
+        val method = "-${caller.methodName}-${caller.lineNumber.takeIf { it in 1..LINE_MAX } ?: 0}"
+        val classRoom = room - "<-".length - method.length
+        return if (classRoom < 1) "" else "<-" + shortName(caller.className).take(classRoom) + method
     }
 
     private fun shortName(className: String): String = className.substringAfterLast('.')

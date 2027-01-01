@@ -72,7 +72,7 @@ class ErrorReportsTest {
             StackTraceElement("io.github.maiduchung2004.arkysuite.OverlayService", "run", "OverlayService.kt", 1),
         )
         val r = record(e)
-        assertEquals("ShopBot:scanAndBuy", r.place)
+        assertEquals("ShopBot:scanAndBuy<-OverlayService-run-1", r.place)
         assertEquals(656, r.line)
         assertEquals("IllegalStateException", r.type)
     }
@@ -92,6 +92,25 @@ class ErrorReportsTest {
             assertTrue(rig.client.record("secret-shop", errorAt(helper, StackTraceElement("fx", caller, "r8-map-id-00", 2))))
         }
         assertEquals(listOf("fx:b", "fx:c"), rig.store.queue.map { it.place })
+    }
+
+    @Test
+    fun aThrowSharedByManyMethodsNamesItsCaller() {
+        val shared = StackTraceElement("a3", "i", "r8-map-id-00", 3)
+        fun placeUnder(cls: String, method: String, line: Int) =
+            record(errorAt(shared, StackTraceElement(cls, method, "r8-map-id-00", line))).let { it.place to it.line }
+        assertEquals("a3:i<-n0-x-118" to 3, placeUnder("n0", "x", 118))
+        assertEquals("a3:i<-sq-<init>-0" to 3, placeUnder("sq", "<init>", -1))
+        assertEquals("a3:i<-DrawerLayout-onMeasure-40" to 3, placeUnder("androidx.drawerlayout.widget.DrawerLayout", "onMeasure", 40))
+        assertEquals("a3:i" to 3, placeUnder("android.app.Activity", "performCreate", 8000))
+        assertEquals("a3:i" to 3, placeUnder("n0", "odd name", 1))
+        assertEquals("a3:i<-" + "C".repeat(50) + "-run-12", placeUnder("x." + "C".repeat(90), "run", 12).first)
+        assertEquals("a3:i", placeUnder("n0", "m".repeat(60), 12).first)
+        val rig = Rig()
+        for (caller in listOf("x", "y")) {
+            assertTrue(rig.client.record("hub", errorAt(shared, StackTraceElement("n0", caller, "r8-map-id-00", 1))))
+        }
+        assertEquals(listOf("a3:i<-n0-x-1", "a3:i<-n0-y-1"), rig.newClient().let { rig.store.queue.map { q -> q.place } })
     }
 
     @Test
@@ -154,7 +173,7 @@ class ErrorReportsTest {
         for (e in listOf(wrongFile, cutFile, wrongDigits)) assertTrue(rig.client.record("secret-shop", e), e.toString())
         assertEquals(
             listOf("IOException" to "E7Im:read", "EOFException" to "E7Im:read", "IOException" to "KnnSamples\$Companion:read"),
-            rig.store.queue.map { it.type to it.place },
+            rig.store.queue.map { it.type to it.place.substringBefore("<-") },
         )
     }
 
