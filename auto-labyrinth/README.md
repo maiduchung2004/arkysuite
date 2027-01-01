@@ -51,9 +51,9 @@ Labyrinths and Areas are not supported yet.
 ## Safety
 
 - It clicks only on screens it recognises, checked on a screenshot taken just before each click. On an unknown popup or
-  screen, it clicks nothing and waits up to 15 seconds (popup) or 30 to 60 seconds (screen) for it to go away.
+  screen, it clicks nothing and waits up to 60 seconds for it to go away.
   Then it stops and saves the last screenshots to `logs\diag\`.
-- If the game misses a click, the tool clicks the same button again after 5 seconds, at most 3 clicks in all, and only
+- If the game misses a click, the tool clicks the same button again after 2.5 seconds, at most 3 clicks in all, and only
   while that button is still on the screen.
 - It checks the Labyrinth and Area names before the first click. It presses **Start** again only when
   the game missed the click: same names, same team, and the screen has not gone dim.

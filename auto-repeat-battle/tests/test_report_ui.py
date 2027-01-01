@@ -6,7 +6,6 @@ import threading
 import time
 import tkinter as tk
 import zipfile
-from tkinter import messagebox
 from types import SimpleNamespace
 
 import cv2
@@ -17,6 +16,7 @@ from _common import DATA
 from fakes import FakeHub, sandbox_report  # noqa: E402
 import i18n  # noqa: E402
 import arb  # noqa: E402
+import message_box as messagebox  # noqa: E402
 import report  # noqa: E402
 from hub_link import TOOL_SIZE, VERSION  # noqa: E402
 from ui_style import PALETTES, IconBar  # noqa: E402

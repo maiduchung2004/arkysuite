@@ -88,14 +88,24 @@ def rounded_picture(picture, radius, behind, edge):
     return image
 
 
+def _watch_tab(root):
+    """root.tab_moves_focus: the player moves between controls with Tab, not with the mouse."""
+    if not hasattr(root, 'tab_moves_focus'):
+        root.tab_moves_focus = False
+        for event, by_key in (('<<NextWindow>>', True), ('<<PrevWindow>>', True), ('<ButtonPress>', False)):
+            root.bind_all(event, lambda _event, by_key=by_key: setattr(root, 'tab_moves_focus', by_key), add='+')
+
+
 class RoundButton(tk.Label):
     """A Label, not tk.Button: the Windows button adds a dotted focus box and hatches its image when disabled.
+    Selection ring: a button with an edge always shows it, in place of the edge; a filled one only after Tab.
     The radius never passes half the shorter side: a small window must not cut its corners.
     `chars`: minimum width. `look`: behind, fill, fore, edge, hot, ring, off = (fill, edge, text)."""
 
     def __init__(self, parent, text, font, command, px, chars=0, pad=BUTTON_PAD, radius=CONTROL_RADIUS, **look):
         super().__init__(parent, text=text, font=font, bd=0, highlightthickness=0, padx=0, pady=0, compound='center')
         self._command, self._off = command, False
+        _watch_tab(self._root())
         self._letters, self._ring = tkfont.Font(root=parent, font=font), (px(2), px(1))
         self._pad, self._chars, self._look = tuple(map(px, pad)), chars, look
         self._corner = px(radius)
@@ -152,7 +162,9 @@ class RoundButton(tk.Label):
         fill = mix(fill, fore, PRESSED) if self._hot and self._pressed else fill
         if off:
             fill, edge, fore = look['off']
-        ring = (look.get('ring') or fore, *self._ring) if self._focused and not off else None
+        inset, thick = self._ring
+        marked = self._focused and not off and (edge or self._root().tab_moves_focus)
+        ring = (look.get('ring') or fore, 0 if edge else inset, thick * 2 if edge else thick) if marked else None
         face = self._area or size, fill, edge, ring
         if face not in self._faces:
             self._faces[face] = rounded_image(self, *face[0], min(self._corner, (min(face[0]) - 1) // 2), look['behind'], fill, edge, ring=ring)

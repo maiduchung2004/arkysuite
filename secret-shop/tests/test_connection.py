@@ -21,12 +21,17 @@ def run(v, script, which=1, expected=19342, before=19345, timeout=2.0, new_list=
     bot = shop.ShopBot.__new__(shop.ShopBot)
     bot._stop = threading.Event()
     bot.vision = v
+    bot.stats = shop.Stats()
     taps, logs = [], []
     t0 = time.time()
     bot.grab = lambda timeout=15.0: script(time.time() - t0, len(taps))
     bot.click = lambda bx, by, before_tap=None: taps.append(((bx, by), round(time.time() - t0, 1)))
     bot.log = lambda m, level='info': logs.append(m)
-    status, _, val = bot.wait_result(which, expected, lambda im: new_list, timeout=timeout, before=before)
+    bot.save_debug = lambda img, tag: tag
+    try:
+        status, _, val = bot.wait_result(which, expected, lambda im: new_list, timeout=timeout, before=before)
+    except shop.ConnectionLost:
+        status, val = 'connection', None
     return status, val, time.time() - t0, taps, logs
 
 

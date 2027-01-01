@@ -562,7 +562,7 @@ def confirm_delete_all(app, runs, translate):
 def delete_rows(app, rows, *, busy, delete_fn, reload_fn, translate, undo=True, locked_key='err_history_locked'):
     if busy:
         return
-    from tkinter import messagebox
+    import message_box as messagebox
     try:
         before, after, removed = delete_fn(rows)
     except PermissionError:
@@ -590,7 +590,7 @@ def delete_rows(app, rows, *, busy, delete_fn, reload_fn, translate, undo=True, 
 def undo_delete(app, *, busy, restore_fn, reload_fn, translate, locked_key='err_history_locked'):
     if busy or not app.history_undo:
         return
-    from tkinter import messagebox
+    import message_box as messagebox
     before, after, removed, rows = app.history_undo
     try:
         ok = restore_fn(before, after)

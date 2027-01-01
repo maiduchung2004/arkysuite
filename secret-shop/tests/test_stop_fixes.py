@@ -217,7 +217,7 @@ def main():
 
     import app
     results.append(('đóng tool chờ được hết popup refresh + chờ server',
-                    app.CLOSE_WAIT > 2 * shop.SERVER_TIMEOUT + shop.COVERED_WAIT + shop.CONNECTION_WAIT, f'{app.CLOSE_WAIT:g}s'))
+                    app.CLOSE_WAIT > 2 * shop.SERVER_TIMEOUT + shop.UNKNOWN_WAIT + shop.CONNECTION_WAIT, f'{app.CLOSE_WAIT:g}s'))
     a = app.App.__new__(app.App)
     calls = []
     a.save_settings = lambda: None

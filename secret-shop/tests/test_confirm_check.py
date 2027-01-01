@@ -138,7 +138,7 @@ def other_item_cases():
                 and names(r) == ['Buy', 'Cancel buy'] and r.game.taps[1][2] == 'popup_mystic' and nothing_counted(r), str(r)))
     r = go('Confirm buy', steps=[(0.0, 'popup_mystic_dark')], look=0.2)
     out.append((where + 'món khác nhưng nút Cancel bị che tối -> không bấm gì, dừng sau thời hạn chờ', 'screen changed' in r.outcome
-                and names(r) == ['Buy'] and nothing_counted(r) and shop.COVERED_WAIT <= r.secs < shop.COVERED_WAIT + 2, str(r)))
+                and names(r) == ['Buy'] and nothing_counted(r) and shop.UNKNOWN_WAIT <= r.secs < shop.UNKNOWN_WAIT + 2, str(r)))
     for backend in BACKENDS[:2]:
         for at in (shop.POPUP_RECHECK + 0.02, shop.POPUP_RECHECK + 0.1):
             r = go('Confirm buy', backend, steps=[(0.0, 'popup_mystic'), (at, 'shop')])
@@ -146,7 +146,7 @@ def other_item_cases():
                         names(r) == ['Buy'] and nothing_counted(r) and r.outcome != 'ok', str(r)))
     r = go('Confirm refresh', steps=[(0.0, 'popup_buy')], look=0.2)
     out.append(('Confirm refresh: popup đổi thành popup mua -> không bấm gì, dừng sau thời hạn chờ', 'screen changed' in r.outcome
-                and names(r) == ['Refresh'] and nothing_counted(r) and shop.COVERED_WAIT <= r.secs < shop.COVERED_WAIT + 2, str(r)))
+                and names(r) == ['Refresh'] and nothing_counted(r) and shop.UNKNOWN_WAIT <= r.secs < shop.UNKNOWN_WAIT + 2, str(r)))
     return out
 
 
@@ -163,8 +163,8 @@ def covered_cases():
                     out.append((title(place, backend, moment, mouse, f'"{screen}" {BACK:g}s rồi popup trở lại -> chỉ bấm Confirm sau đó, một lần,'),
                                 r.outcome == 'ok' and rest == [(opener, PLACES[place][1]), (place, popup)] and counted(r, place)
                                 and set(message) == ({'lost'} if screen == 'lost' else set()), str(r)))
-        for screen, limit, reason in (('dark', shop.COVERED_WAIT, 'screen changed'), (f'{popup}_dark', shop.COVERED_WAIT, 'screen changed'),
-                                      ('unknown', shop.STILL_WAIT, 'screen changed'),
+        for screen, limit, reason in (('dark', shop.UNKNOWN_WAIT, 'screen changed'), (f'{popup}_dark', shop.UNKNOWN_WAIT, 'screen changed'),
+                                      ('unknown', shop.UNKNOWN_WAIT, 'screen changed'),
                                       ('moving', shop.UNKNOWN_WAIT, 'screen changed'), ('lost', shop.CONNECTION_WAIT, LOST)):
             r = go(place, steps=[(0.0, screen), (limit + 10, popup)], look=0.2)
             out.append((f'{place}: "{screen}" quá {limit:g}s -> không bấm Confirm hay Cancel, dừng', reason in r.outcome

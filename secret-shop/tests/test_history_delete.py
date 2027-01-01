@@ -6,6 +6,7 @@ from tkinter import ttk
 from types import SimpleNamespace
 
 from _common import shop, lock, pump, report, temp_logs, ui_data, widgets
+from rounded import RoundButton
 
 HEADER = ['Bắt đầu', 'Phút', 'Refresh', 'Skystone', 'Vàng', 'Covenant', 'Mystic', 'Friendship', 'Lý do dừng']
 R1 = ['2026-12-01 10:00:00', '5.0', '10', '30', '1000000', '0', '0', '7', 'Reached 10 refreshes.']
@@ -153,10 +154,10 @@ def answer_confirm(a, title, act, seen):
             return
         dlg = dialogs[0]
         dlg.update()
-        buttons = {str(b.cget('text')): b for b in widgets(dlg) if isinstance(b, ttk.Button)}
+        buttons = {str(b.cget('text')): b for b in widgets(dlg) if isinstance(b, RoundButton)}
         yes, no = buttons.get(a_t('btn_delete_all')), buttons.get(a_t('btn_cancel'))
-        seen.update(texts=[w.cget('text') for w in widgets(dlg) if isinstance(w, tk.Label)],
-                    danger=yes is not None and str(yes.cget('style')) == 'Dlg.Danger.TButton',
+        seen.update(texts=[w.cget('text') for w in widgets(dlg) if type(w) is tk.Label],
+                    danger=yes is not None and yes._look['fill'] == a.skin.colors['bad'],
                     cancel_first=no is not None and str(dlg.tk.call('focus', '-lastfor', dlg)) == str(no),
                     modal=str(dlg.grab_current()) == str(dlg), bg=dlg.cget('bg'))
         try:

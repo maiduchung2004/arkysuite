@@ -4,10 +4,9 @@ import time
 from unittest.mock import Mock
 
 from _common import CALIB, FakeWindow, shop, load_frame, report, temp_logs
-from build_assets import GAME_COMMON_CALIB
 
 CAPTURE = 0.2
-LOADING = os.path.join(GAME_COMMON_CALIB, 'connection_loading_960x540.png')
+COVERED = 'covered'
 PICKED = {'capture': 'ldopengl', 'capture_ms': 9, 'screencap_ms': 214, 'touch': 'MaaTouch'}
 
 
@@ -39,6 +38,7 @@ def popup_settle_frames():
     popup = load_frame(os.path.join(CALIB, 'epic_seven_1.0.1057/popup_refresh_960x540.png'))
     moving = popup // 2
     bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.stats = shop.Stats()
     bot.limits = shop.Limits()
     bot.nap = lambda interval: None
     used = []
@@ -107,8 +107,9 @@ class SleepSpy:
 
 def loops_no_sleep():
     win = FakeAdbWindow(delay=0.1)
-    for name in ('epic_seven_1.0.1057/shop_bottom_960x540.png', 'epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1057/popup_buy_friendship_960x540.png', LOADING):
+    for name in ('epic_seven_1.0.1057/shop_bottom_960x540.png', 'epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png', 'epic_seven_1.0.1057/popup_buy_friendship_960x540.png'):
         win.frames[name] = load_frame(os.path.join(CALIB, name))
+    win.frames[COVERED] = win.frames['top'] // 3
     bot = make_bot(win)
     bot.click_until = lambda point, cond, **k: win.frames['epic_seven_1.0.1057/popup_buy_friendship_960x540.png']
     bot.close_popup = lambda *a, **k: (True, None)
@@ -131,8 +132,8 @@ def loops_no_sleep():
         ('wait_stable', 'top', bot.wait_stable),
         ('wait_settled', 'top', lambda: bot.wait_settled(shop.REFRESH_CONFIRM)),
         ('wait_result', 'top', lambda: bot.wait_result(1, None, lambda im: True, timeout=2.0)),
-        ('wait_back', LOADING, lambda: covered(lambda: bot.need_shop(win.frames[LOADING]))),
-        ('tap_until', LOADING, lambda: bot.tap_until(shop.REFRESH_BTN, lambda im: False, bot.vision.is_shop, None, None, 'open')),
+        ('wait_back', COVERED, lambda: covered(lambda: bot.need_shop(win.frames[COVERED]))),
+        ('tap_until', COVERED, lambda: bot.tap_until(shop.REFRESH_BTN, lambda im: False, bot.vision.is_shop, None, None, 'open')),
         ('available_rows', 'epic_seven_1.0.1057/shop_bottom_960x540.png',
          lambda: bot.available_rows(win.frames['epic_seven_1.0.1057/shop_bottom_960x540.png'], 'friendship')),
         ('wait_restored', 'epic_seven_1.0.1057/shop_top_fp_covenant_960x540.png',
@@ -140,8 +141,8 @@ def loops_no_sleep():
         ('buy', 'epic_seven_1.0.1057/popup_buy_friendship_960x540.png', wrong_item),
     ]
     spy, slept = SleepSpy(), {}
-    real = shop.time, shop.COVERED_WAIT, shop.POPUP_RECHECK
-    shop.time, shop.COVERED_WAIT, shop.POPUP_RECHECK = spy, 0.35, 0.3
+    real = shop.time, shop.UNKNOWN_WAIT, shop.POPUP_RECHECK
+    shop.time, shop.UNKNOWN_WAIT, shop.POPUP_RECHECK = spy, 0.35, 0.3
     try:
         for name, frame, step in steps:
             win.pos = frame
@@ -149,7 +150,7 @@ def loops_no_sleep():
             step()
             slept[name] = spy.calls[n:]
     finally:
-        shop.time, shop.COVERED_WAIT, shop.POPUP_RECHECK = real
+        shop.time, shop.UNKNOWN_WAIT, shop.POPUP_RECHECK = real
     extra = {k: v for k, v in slept.items() if v}
     return not extra, (f'nghỉ thêm: {extra}' if extra else f'{len(steps)} vòng chờ, {win.captures} lần chụp')
 

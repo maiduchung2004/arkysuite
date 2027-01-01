@@ -82,6 +82,7 @@ CONNECTION_TRUTH = {
     'steam_scaled_960x540/connection_error_countdown3_960x540.png': True,
     'steam_scaled_960x540/connection_error_retry_960x540.png': True,
     'steam_scaled_960x540/connection_loading_960x540.png': False,
+    'steam_scaled_960x540/connection_loading_2400x1080.png': False,
     'epic_seven_1.0.1057/popup_refresh_960x540.png': False,
 }
 SKIP_DIRS = ('ui_icons',)
@@ -149,6 +150,7 @@ def vision_entry(v, img, with_vectors):
     e['shop_mark'] = {**best_entry(v, img, v.shop_mark, shop.SHOP_MARK_REGION), 'bright': r6(bright)}
     e['is_shop'] = bool(v.is_shop(img))
     e['is_shop_covered'] = bool(v.is_shop_covered(img))
+    e['is_loading'] = bool(v.is_loading(img))
     e['buy_popup'] = best_entry(v, img, v.buy_popup, shop.BUY_POPUP_REGION)
     e['is_buy_popup'] = bool(v.is_buy_popup(img))
     e['refresh_popup'] = best_entry(v, img, v.refresh_popup, shop.REFRESH_POPUP_REGION)

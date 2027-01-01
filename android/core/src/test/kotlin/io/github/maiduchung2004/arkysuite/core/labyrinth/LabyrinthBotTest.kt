@@ -231,6 +231,22 @@ class LabyrinthBotTest {
         }
     }
 
+    @Test fun aWindowOverTheHeroListsHasItsOwnMinute() {
+        for ((shown, reason) in listOf(50_000L to StopReason.LABY_DONE, 70_000L to StopReason.LABY_UNKNOWN_POPUP)) {
+            val f = fake {
+                assignFor = 5_000L
+                heroListFor = 200_000L
+            }
+            var since: Long? = null
+            f.change = { s, _ ->
+                if (s.screen == null && since == null) since = f.elapsed + 90_000
+                val from = since
+                if (from != null && f.elapsed in from until from + shown) Scene(LabyrinthScreen.POPUP, kind = LabyrinthPopup.OTHER) else s
+            }
+            assertEquals("$shown", reason, play(f).reason)
+        }
+    }
+
     @Test fun autoAssignGivesUpAfterTenMinutes() {
         for (heroLists in listOf(0L, 900_000L)) {
             val f = fake(LabyrinthScreen.TEAM) {
@@ -339,6 +355,16 @@ class LabyrinthBotTest {
         assertEquals(listOf(listOf("Aither", "3")), f.logs.filter { it.key == "log_laby_npc_no_new_talk" }.map { it.args })
     }
 
+    @Test fun onlyTheFirstTalkTapWaitsForTheSpeechBox() {
+        var shown: Long? = null
+        val f = fake { bubbleStays = true }
+        f.change = { s, _ -> s.also { if (it.bubble != null && shown == null) shown = f.clock.t } }
+        play(f).ends(StopReason.LABY_DONE, "1", "30")
+        val talks = f.taps.filter { it.picture.bubble != null }.take(3).map { it.at }
+        assertTrue(talks[0] - shown!! >= LabyrinthBot.SETTLE_NPC)
+        talks.zipWithNext { a, b -> assertTrue(b - a < LabyrinthBot.SETTLE_NPC + 2_500L) }
+    }
+
     @Test fun noBubbleGoesStraightOn() {
         val f = fake { aitherBubble = false }
         play(f).ends(StopReason.LABY_DONE, "1", "30")
@@ -413,9 +439,9 @@ class LabyrinthBotTest {
             change = { s, ms -> s.copy(leave = s.screen != LabyrinthScreen.DEFEAT || ms > until) }
         }
         val never = hidden(Long.MAX_VALUE)
-        play(never).ends(StopReason.LABY_STATIC, "30")
+        play(never).ends(StopReason.LABY_STATIC, "60")
         assertEquals(0, never.tapsOn(LabyrinthScreen.DEFEAT).size)
-        assertTrue(never.logs.last().wallMs - never.logs.first { it.key == "log_laby_battle_lost" }.wallMs in 30_000..33_000)
+        assertTrue(never.logs.last().wallMs - never.logs.first { it.key == "log_laby_battle_lost" }.wallMs in 60_000..63_000)
         play(hidden(28_000)).ends(StopReason.LABY_LOST_NO_RETRY)
     }
 
@@ -534,8 +560,8 @@ class LabyrinthBotTest {
 
     @Test fun unknownPopupStopsWithoutATap() {
         val popup = Scene(LabyrinthScreen.POPUP, kind = LabyrinthPopup.OTHER)
-        assertTrue(play(maze(1_000L to walking, 3_000L to popup)).ends(StopReason.LABY_UNKNOWN_POPUP).f.elapsed in 19_000..21_000)
-        for ((after, limit) in listOf(popup to 15_000L, unknown to 30_000L)) {
+        assertTrue(play(maze(1_000L to walking, 3_000L to popup)).ends(StopReason.LABY_UNKNOWN_POPUP).f.elapsed in 64_000..67_000)
+        for ((after, limit) in listOf(popup to 60_000L, unknown to 30_000L)) {
             val f = maze(1_000L to Scene(LabyrinthScreen.TUTORIAL, after = after))
             val tap = play(f).ends(StopReason.LABY_UNKNOWN_POPUP).f.tapsOn(LabyrinthScreen.TUTORIAL).single()
             assertTrue(f.clock.t - tap.at in limit..limit + 1_000)
@@ -553,8 +579,8 @@ class LabyrinthBotTest {
     }
 
     @Test fun stillAndMovingUnknownScreensStop() {
-        val still = play(maze(1_000L to walking, 3_000L to unknown)).ends(StopReason.LABY_STATIC, "30")
-        assertTrue(still.f.elapsed in 34_000..37_000)
+        val still = play(maze(1_000L to walking, 3_000L to unknown)).ends(StopReason.LABY_UNKNOWN_SCREEN, "60")
+        assertTrue(still.f.elapsed in 64_000..67_000)
         val moving = play(maze(1_000L to walking, 3_000L to Scene(null, moving = true))).ends(StopReason.LABY_UNKNOWN_SCREEN, "60")
         assertTrue(moving.f.elapsed in 64_000..67_000)
         assertEquals(listOf("unknown_screen", "dump:error"), moving.f.diagTags)
@@ -566,7 +592,7 @@ class LabyrinthBotTest {
         assertTrue(f.elapsed in 180_000..184_000)
         val looks = f.grabs.takeLast(100).zipWithNext { a, b -> b - a }
         assertTrue(looks.toString(), looks.all { it in 800..850 })
-        play(maze(1_000L to battle, 3_000L to unknown)).ends(StopReason.LABY_STATIC, "30")
+        play(maze(1_000L to battle, 3_000L to unknown)).ends(StopReason.LABY_STATIC, "60")
     }
 
     @Test fun mazeWithoutAJunctionStops() {
@@ -676,7 +702,7 @@ class LabyrinthBotTest {
         val frozen = fake { frozen = setOf(LabyrinthScreen.CLEAR) }
         play(frozen).ends(StopReason.LABY_CLEAR_STUCK)
         val taps = frozen.tapsOn(LabyrinthScreen.CLEAR).map { it.at }
-        assertTrue(taps.zipWithNext { a, b -> b - a }.all { it in 3_000..3_300 })
+        assertTrue(taps.zipWithNext { a, b -> b - a }.all { it in 2_500..2_800 })
         assertTrue(taps.first() - frozen.tapsOn(LabyrinthScreen.POPUP).last().at >= 2_100)
     }
 

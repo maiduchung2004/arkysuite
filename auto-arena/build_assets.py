@@ -10,8 +10,10 @@ from vision import MARKERS, ROOT, read_image, to_base
 
 def build(calib, common, output):
     output.mkdir(parents=True, exist_ok=True)
+    repeat = ROOT.parent / 'auto-repeat-battle' / 'calib' / calib.name
+    sources = {'popup_date_changed': common, 'connection_error_retry': common, 'tap_close_friendship': repeat}
     for name, (state, (x0, y0, x1, y1), _) in MARKERS.items():
-        source = common if state in ('popup_date_changed', 'connection_error_retry') else calib
+        source = sources.get(state, calib)
         size = '1920x1080' if state in ('popup_date_changed', 'popup_purchase_flags_friendship') else '960x540'
         frame = to_base(read_image(source / f'{state}_{size}.png'))
         ok, encoded = cv2.imencode('.png', frame[y0:y1, x0:x1])

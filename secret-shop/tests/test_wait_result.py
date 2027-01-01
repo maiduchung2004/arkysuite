@@ -15,6 +15,7 @@ IMG = np.zeros((shop.BASE_H, shop.BASE_W, 3), np.uint8)
 def run(script, before=24447, cost=3, timeout=4.0):
     """script: [(until second, value read)], seconds counted from the start of the wait (new list shown and still)."""
     bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.stats = shop.Stats()
     bot._stop = threading.Event()
     t0 = time.time()
 
@@ -57,6 +58,7 @@ def main():
     status, val, secs = run([(0.2, 24447), (99, 24450)])
     results.append(('số lớn hơn trước (đọc sai) -> báo lỗi', status == 'mismatch', f'{status} {val}'))
     bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.stats = shop.Stats()
     frames = [IMG.copy() for _ in range(3)]
     bot.grab = Mock(side_effect=frames)
     bot.nap = lambda interval: None

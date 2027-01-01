@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.forge
 
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.vision.VisionFixtures
 import org.junit.Assert.assertEquals
@@ -74,7 +75,7 @@ class ForgeWaitsTest {
         g.ignores = { it == button && tapped(g, button).size < times }
     }
 
-    private fun apart(times: List<Long>, gap: Long = IdleForgeBot.ANSWER_WAIT): Boolean =
+    private fun apart(times: List<Long>, gap: Long = RunWaits.ANSWER_WAIT): Boolean =
         times.zipWithNext().all { (a, b) -> b - a in gap until gap + SLACK }
 
     private class Report {
@@ -97,13 +98,13 @@ class ForgeWaitsTest {
     }
 
     @Test
-    fun theCommonValues() = assertEquals(listOf(3L, 3_000L, 15_000L, 30_000L, 60_000L, 60_000L), listOf(IdleForgeBot.TAPS.toLong(),
-        IdleForgeBot.ANSWER_WAIT, IdleForgeBot.COVERED_WAIT, IdleForgeBot.STILL_WAIT, IdleForgeBot.UNKNOWN_WAIT,
-        IdleForgeBot.CONNECTION_WAIT))
+    fun theCommonValues() = assertEquals(listOf(3L, 2_500L, 15_000L, 30_000L, 60_000L, 60_000L), listOf(RunWaits.TAPS.toLong(),
+        RunWaits.ANSWER_WAIT, RunWaits.SAME_LOSS, RunWaits.STILL_WAIT, RunWaits.UNKNOWN_WAIT,
+        RunWaits.CONNECTION_WAIT))
 
     @Test
     fun ignoredTaps_areRepeatedUntilOneWorks() = everyStep { step, wide, name ->
-        for (ignored in 0 until IdleForgeBot.TAPS) {
+        for (ignored in 0 until RunWaits.TAPS) {
             val p = play(step, wide, finished(step.button), prepare = ignoring(step.button, ignored))
             val taps = p.at(step.button)
             check(p.reason == StopReason.USER && p.fine() && taps.size == ignored + 1 && apart(taps) && step.counted(p.bot.stats) == 1,
@@ -115,8 +116,8 @@ class ForgeWaitsTest {
     fun everyTapIgnored_stopsAfterTheLastWait() = everyStep { step, wide, name ->
         val p = play(step, wide, prepare = ignoring(step.button, NEVER))
         val taps = p.at(step.button)
-        check(p.reason == step.reason && p.fine() && taps.size == IdleForgeBot.TAPS && apart(taps + p.g.clock.t) &&
-            p.taps.last().first == step.button && p.bot.stopArgs.lastOrNull() in listOf("${IdleForgeBot.TAPS}", "@log_forge_scr_levelup") &&
+        check(p.reason == step.reason && p.fine() && taps.size == RunWaits.TAPS && apart(taps + p.g.clock.t) &&
+            p.taps.last().first == step.button && p.bot.stopArgs.lastOrNull() in listOf("${RunWaits.TAPS}", "@log_forge_scr_levelup") &&
             step.counted(p.bot.stats) == step.countedWithoutIt, name, p)
     }
 
@@ -125,13 +126,13 @@ class ForgeWaitsTest {
         var worked = false
         val p = play(step, wide, finished(step.button), prepare = ignoring(step.button, NEVER)) { g, _ ->
             val taps = tapped(g, step.button)
-            if (!worked && taps.size == IdleForgeBot.TAPS && g.clock.t - taps.last() >= IdleForgeBot.ANSWER_WAIT - 300L) {
+            if (!worked && taps.size == RunWaits.TAPS && g.clock.t - taps.last() >= RunWaits.ANSWER_WAIT - 300L) {
                 worked = true
                 g.ignores = { false }
                 g.answerLate()
             }
         }
-        check(worked && p.reason == StopReason.USER && p.fine() && p.at(step.button).size == IdleForgeBot.TAPS &&
+        check(worked && p.reason == StopReason.USER && p.fine() && p.at(step.button).size == RunWaits.TAPS &&
             step.counted(p.bot.stats) == 1, name, p)
     }
 
@@ -149,7 +150,7 @@ class ForgeWaitsTest {
     @Test
     fun hiddenAfterTheTap_waitsWithoutTappingAndGoesOn() = everyStep { step, wide, name ->
         for (how in HIDINGS) for (works in listOf(true, false)) {
-            val unknown = how.reason == StopReason.FORGE_UNKNOWN_SCREEN
+            val unknown = how.screen != "connection"
             val ms = if (step.button == "retry_confirm" && unknown) minOf(how.ms, IdleForgeBot.CHALLENGE_WAIT - 3_000) else how.ms
             val p = play(step, wide, finished(step.button), prepare = hiddenAfterTheTap(step, how.screen, ms, works))
             val taps = p.at(step.button)
@@ -167,7 +168,7 @@ class ForgeWaitsTest {
             val again = p.at("connection")
             val reason = step.hiddenReason?.takeIf { how.screen != "connection" } ?: how.reason
             check(p.reason == reason && p.fine() && taps.size == 1 && p.g.clock.t - taps.first() in how.limit until how.limit + LATE &&
-                again.size == (if (how.screen == "connection") 12 else 0) && apart(again, IdleForgeBot.CONNECTION_TAP_EVERY), "$name: ${how.name} for good", p)
+                again.size == (if (how.screen == "connection") 12 else 0) && apart(again, RunWaits.CONNECTION_TAP_EVERY), "$name: ${how.name} for good", p)
         }
     }
 
@@ -197,7 +198,7 @@ class ForgeWaitsTest {
         })
         val spends = step.button == "sell_all" || step.button == "buy"
         check(p.reason == step.reason && p.fine() && step.counted(p.bot.stats) == step.countedWithoutIt &&
-            p.at(step.button).size == (if (spends) IdleForgeBot.TAPS else IdleForgeBot.TAPS + 1), name, p)
+            p.at(step.button).size == (if (spends) RunWaits.TAPS else RunWaits.TAPS + 1), name, p)
     }
 
     private fun shows(g: FakeForge, screen: String?) = g.hide(screen ?: "unknown", if (screen == null) 0 else FOR_GOOD)
@@ -205,7 +206,8 @@ class ForgeWaitsTest {
     @Test
     fun deadConnection_withTheForgeInSightAfterEveryTap_stops() {
         val report = Report()
-        for (wide in listOf(false, true)) for (every in listOf(0.3, 15.0, 60.0)) for (spinner in listOf(0L, 8_000L)) {
+        for (wide in listOf(false, true)) for (every in listOf(0.3, 15.0, 60.0)) for (spinner in listOf(0L, 8_000L, 16_000L)) {
+            val hidden = if (spinner == 16_000L) "countdown" else "unknown"
             for ((clear, full) in listOf(0L, 300L, 1_000L, 5_000L).flatMap { listOf(it to false, it to true) }) {
                 val g = FakeForge(full = full, wide = wide)
                 val began = g.clock.t
@@ -223,15 +225,15 @@ class ForgeWaitsTest {
                     } else if (answered < taps.size) {
                         answered = taps.size
                         shows(g, null)
-                    } else shows(g, if (since >= clear + spinner) "connection" else if (since >= clear) "unknown" else null)
+                    } else shows(g, if (since >= clear + spinner) "connection" else if (since >= clear) hidden else null)
                 }
                 val p = play(g, ForgeSettings(checkEverySec = every))
-                report.check(p.reason == StopReason.FORGE_CONNECTION && p.fine() && g.clock.t - first in 60_000L..75_000L &&
-                    p.at("connection").zipWithNext().all { (a, b) -> b - a >= IdleForgeBot.CONNECTION_TAP_EVERY },
-                    "in sight for $clear ms, spinner $spinner ms, storage full $full, look every $every s", p)
+                report.check(p.reason == StopReason.FORGE_CONNECTION && p.fine() && g.clock.t - first in 60_000L..(if (spinner == 16_000L) 85_000L else 75_000L) &&
+                    p.at("connection").zipWithNext().all { (a, b) -> b - a >= RunWaits.CONNECTION_TAP_EVERY },
+                    "in sight for $clear ms, $hidden $spinner ms, storage full $full, look every $every s", p)
             }
         }
-        report.close(96)
+        report.close(144)
     }
 
     @Test
@@ -250,7 +252,7 @@ class ForgeWaitsTest {
                     })
                 }
                 val p = play(g, ForgeSettings(checkEverySec = every), goal = { g.clock.t - began > 90_000 + away })
-                val oneLoss = away - spinner < IdleForgeBot.COVERED_WAIT
+                val oneLoss = away - spinner < RunWaits.SAME_LOSS
                 report.check(p.fine() && p.reason == (if (oneLoss) StopReason.FORGE_CONNECTION else StopReason.USER) &&
                     (!oneLoss || p.g.clock.t - p.taps.first().second in 59_000L..62_000L),
                     "${away - spinner} ms of forge and $spinner ms of spinner between two messages, look every $every s", p)
@@ -305,7 +307,7 @@ class ForgeWaitsTest {
                 }
             })
             val taps = p.at(step.button)
-            check(lost && blinked && p.reason == step.reason && p.fine() && taps.size == IdleForgeBot.TAPS && apart(taps.drop(1)) &&
+            check(lost && blinked && p.reason == step.reason && p.fine() && taps.size == RunWaits.TAPS && apart(taps.drop(1)) &&
                 p.at("connection").size == 1 && step.counted(p.bot.stats) == step.countedWithoutIt, "$name: shown for $shown ms", p)
         }
     }
@@ -354,8 +356,8 @@ class ForgeWaitsTest {
                     }
                 }
             })
-            check(p.reason?.isError == true && p.fine() && p.at(step.button).size <= IdleForgeBot.TAPS &&
-                p.lasted <= IdleForgeBot.TAPS * IdleForgeBot.UNKNOWN_WAIT + 2 * IdleForgeBot.CHALLENGE_WAIT &&
+            check(p.reason?.isError == true && p.fine() && p.at(step.button).size <= RunWaits.TAPS &&
+                p.lasted <= RunWaits.TAPS * RunWaits.UNKNOWN_WAIT + 2 * IdleForgeBot.CHALLENGE_WAIT &&
                 (step.button in RESULTS + "tap_close" || step.counted(p.bot.stats) == step.countedWithoutIt), "$name: hidden $hidden, seen $clear", p)
         }
     }
@@ -372,12 +374,12 @@ class ForgeWaitsTest {
                 g.onGrab = {
                     back()
                     back = {}
-                    if (tapped(g, button).lastOrNull()?.let { g.clock.t - it > IdleForgeBot.ANSWER_WAIT - 100 } != true) late = 0
+                    if (tapped(g, button).lastOrNull()?.let { g.clock.t - it > RunWaits.ANSWER_WAIT - 100 } != true) late = 0
                     else if (late++ == number) back = missing(g)
                 }
             })
             val taps = p.at(button)
-            report.check(p.reason == step.reason && p.fine() && taps.size == IdleForgeBot.TAPS && apart(taps),
+            report.check(p.reason == step.reason && p.fine() && taps.size == RunWaits.TAPS && apart(taps),
                 "$button missing on picture $number after the wait", p)
         }
         val step = STEPS.single { it.button == "request_card" }
@@ -385,7 +387,7 @@ class ForgeWaitsTest {
             ignoring(step.button, NEVER)(g)
             g.onGrab = { g.reqDone = if (tapped(g, step.button).isNotEmpty() && it % 14 < 3) 0 else 1 }
         })
-        report.check(p.reason == step.reason && p.fine() && p.at(step.button).size == IdleForgeBot.TAPS, "dots that blink", p)
+        report.check(p.reason == step.reason && p.fine() && p.at(step.button).size == RunWaits.TAPS, "dots that blink", p)
         report.close(MISSING.size * 8 + 1)
     }
 
@@ -401,10 +403,10 @@ class ForgeWaitsTest {
             })
             val taps = p.at(button)
             val counted = step.counted(p.bot.stats)
-            val ok = if (times < IdleForgeBot.TAPS) p.reason == StopReason.USER && taps.size == times + 1 && counted == 1
-                else p.reason == step.reason && taps.size == IdleForgeBot.TAPS && p.g.clock.t - taps.last() >= IdleForgeBot.ANSWER_WAIT &&
+            val ok = if (times < RunWaits.TAPS) p.reason == StopReason.USER && taps.size == times + 1 && counted == 1
+                else p.reason == step.reason && taps.size == RunWaits.TAPS && p.g.clock.t - taps.last() >= RunWaits.ANSWER_WAIT &&
                     (counted == step.countedWithoutIt || button == "tap_close")
-            report.check(ok && p.fine() && taps.zipWithNext().all { (a, b) -> b - a >= IdleForgeBot.ANSWER_WAIT },
+            report.check(ok && p.fine() && taps.zipWithNext().all { (a, b) -> b - a >= RunWaits.ANSWER_WAIT },
                 "$button, $times times after $dark ms", p)
         }
         report.close(60)
@@ -414,7 +416,7 @@ class ForgeWaitsTest {
     fun popupsInARow_eachGetTheirOwnTaps() {
         val report = Report()
         val popups = 4
-        for (atTheStart in listOf(false, true)) for (dark in listOf("unknown", "moving")) for (lost in 0 until IdleForgeBot.TAPS) {
+        for (atTheStart in listOf(false, true)) for (dark in listOf("unknown", "moving")) for (lost in 0 until RunWaits.TAPS) {
             val g = FakeForge(state = if (atTheStart) "levelup" else "main", wide = atTheStart)
             if (!atTheStart) levelUpSoon(g)
             g.ignores = { it == "tap_close" && tapped(g, it).size % (lost + 1) != lost }
@@ -428,7 +430,7 @@ class ForgeWaitsTest {
             val p = play(g, goal = finished("tap_close"))
             val each = p.at("tap_close").chunked(lost + 1)
             report.check(p.reason == StopReason.USER && p.fine() && each.size == popups && each.all { it.size == lost + 1 && apart(it) } &&
-                each.zipWithNext().all { (a, b) -> b.first() - a.last() < IdleForgeBot.ANSWER_WAIT + 1_000L },
+                each.zipWithNext().all { (a, b) -> b.first() - a.last() < RunWaits.ANSWER_WAIT + 500L + IdleForgeBot.POPUP_SETTLE },
                 "$dark between, $lost taps lost on each, at the start $atTheStart", p)
         }
         report.close(12)
@@ -471,7 +473,7 @@ class ForgeWaitsTest {
     @Test
     fun aChallengeCutByALoss_isNoChallengeWithoutAFight() {
         val g = FakeForge(dots = 4, lit = true)
-        val cuts = IdleForgeBot.TAPS + 1
+        val cuts = RunWaits.TAPS + 1
         var darkSince: Long? = null
         g.ignores = { it == "challenge_btn" && tapped(g, it).size < cuts }
         g.afterTap = {
@@ -521,13 +523,13 @@ class ForgeWaitsTest {
             ignoring(step.button, NEVER)(g)
             g.afterTap = { if (it == step.button) g.hide("unknown", 100) }
         })
-        report.check(p.reason == step.reason && p.fine() && p.at(step.button).size == IdleForgeBot.TAPS && p.bot.stats.challenges == 0,
+        report.check(p.reason == step.reason && p.fine() && p.at(step.button).size == RunWaits.TAPS && p.bot.stats.challenges == 0,
             "Challenge without a fight three times in a row", p)
         val fought = play(FakeForge(dots = 4, lit = true, outcomes = listOf("success", "success"), winRearm = true).also { g ->
-            g.ignores = { it == step.button && tapped(g, it).size % IdleForgeBot.TAPS != IdleForgeBot.TAPS - 1 }
-            g.afterTap = { if (it == step.button && tapped(g, it).size % IdleForgeBot.TAPS != 0) g.hide("unknown", 100) }
+            g.ignores = { it == step.button && tapped(g, it).size % RunWaits.TAPS != RunWaits.TAPS - 1 }
+            g.afterTap = { if (it == step.button && tapped(g, it).size % RunWaits.TAPS != 0) g.hide("unknown", 100) }
         }, goal = { tapped(it, "confirm").size == 2 && it.state == "main" })
-        report.check(fought.reason == StopReason.USER && fought.fine() && fought.at(step.button).size == 2 * IdleForgeBot.TAPS &&
+        report.check(fought.reason == StopReason.USER && fought.fine() && fought.at(step.button).size == 2 * RunWaits.TAPS &&
             fought.bot.stats.challenges == 2, "a fight starts the count of Challenges without a fight again", fought)
         report.close(8)
     }
@@ -570,7 +572,7 @@ class ForgeWaitsTest {
             }
             report.check(stopped.reason == step.reason && stopped.fine() && stopped.at(button).size == 1 &&
                 step.counted(stopped.bot.stats) == 0, "Stop during the wait", stopped)
-            val late = play(step, wide, settings = step.settings.copy(maxMinutes = 0.07), prepare = ignoring(button, NEVER))
+            val late = play(step, wide, settings = step.settings.copy(maxMinutes = 0.05), prepare = ignoring(button, NEVER))
             report.check(late.reason == step.reason && late.fine() && late.at(button).size == 1 && step.counted(late.bot.stats) == 0,
                 "time is up during the wait", late)
         }
@@ -602,7 +604,7 @@ class ForgeWaitsTest {
                 ignoring(step.button, ignored)(g)
                 g.afterTap = { if (it == step.button && g.cards.isNotEmpty()) soldTheChangedStorage = true }
                 g.onGrab = {
-                    if (g.state == "storage" && tapped(g, step.button).any { g.clock.t - it > IdleForgeBot.ANSWER_WAIT }) {
+                    if (g.state == "storage" && tapped(g, step.button).any { g.clock.t - it > RunWaits.ANSWER_WAIT }) {
                         g.cards = if (picture == differs) mutableListOf(FakeForge.Card(99, 0)) else mutableListOf()
                         if (picture == message) g.hide("connection", 3_000)
                         picture++
@@ -631,7 +633,7 @@ class ForgeWaitsTest {
             val gone = FakeForge(wide = wide).also(hideOnceAt(1_000, how.screen, FOR_GOOD))
             val q = play(gone)
             report.check(q.reason == how.reason && q.fine() && q.g.clock.t - gone.hiddenAt!! in how.limit until how.limit + LATE &&
-                q.at("connection").size == (if (how.screen == "connection") 12 else 0) && apart(q.at("connection"), IdleForgeBot.CONNECTION_TAP_EVERY) &&
+                q.at("connection").size == (if (how.screen == "connection") 12 else 0) && apart(q.at("connection"), RunWaits.CONNECTION_TAP_EVERY) &&
                 (how.reason != StopReason.FORGE_UNKNOWN_SCREEN || q.bot.stopArgs == listOf("${how.limit / 1000}")), "${how.name} for good", q)
         }
         report.close(16)
@@ -690,7 +692,7 @@ class ForgeWaitsTest {
         val stays = play(FakeForge(reqDone = 1, reqComplete = true, bannerFor = FOR_GOOD).also { ignoring("tap_close", NEVER)(it) })
         assertEquals("$stays", StopReason.FORGE_UNKNOWN_POPUP, stays.reason)
         assertTrue("$stays", stays.fine() && stays.g.clock.t - stays.at(step.button).single() in
-            IdleForgeBot.COVERED_WAIT until IdleForgeBot.ANSWER_WAIT + IdleForgeBot.COVERED_WAIT + 2 * LATE)
+            RunWaits.UNKNOWN_WAIT until RunWaits.ANSWER_WAIT + RunWaits.UNKNOWN_WAIT + 2 * LATE)
     }
 
     @Test
@@ -733,10 +735,10 @@ class ForgeWaitsTest {
             "challenge_label" to { g -> g.dots = 3; { g.dots = 4 } },
         )
         val HIDINGS = listOf(
-            Hiding("covered", "unknown", 13_000, IdleForgeBot.COVERED_WAIT, StopReason.FORGE_UNKNOWN_POPUP),
-            Hiding("connection lost", "connection", 40_000, IdleForgeBot.CONNECTION_WAIT, StopReason.FORGE_CONNECTION),
-            Hiding("unknown and moving", "moving", 45_000, IdleForgeBot.UNKNOWN_WAIT, StopReason.FORGE_UNKNOWN_SCREEN),
-            Hiding("unknown and still", "countdown", 25_000, IdleForgeBot.STILL_WAIT, StopReason.FORGE_UNKNOWN_SCREEN),
+            Hiding("covered", "unknown", 45_000, RunWaits.UNKNOWN_WAIT, StopReason.FORGE_UNKNOWN_POPUP),
+            Hiding("connection lost", "connection", 40_000, RunWaits.CONNECTION_WAIT, StopReason.FORGE_CONNECTION),
+            Hiding("unknown and moving", "moving", 45_000, RunWaits.UNKNOWN_WAIT, StopReason.FORGE_UNKNOWN_SCREEN),
+            Hiding("unknown and still", "countdown", 45_000, RunWaits.UNKNOWN_WAIT, StopReason.FORGE_UNKNOWN_SCREEN),
         )
         val MESSAGES = listOf(
             "arb/secret_shop_20261115/connection_error.base.png",

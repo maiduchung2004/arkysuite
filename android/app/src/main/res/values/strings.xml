@@ -28,7 +28,7 @@
     <string name="log_connection_lost">The game lost its connection to the server - tapping the screen to reconnect, then waiting for the result.</string>
     <string name="log_connection_lost_btn">The game lost its connection to the server - tapping the screen to reconnect, then going on.</string>
     <string name="log_reconnected">The game reconnected.</string>
-    <string name="err_connection">The game lost its connection to the server (a network / server problem of the game, not Arkysuite); tapped to reconnect but no result came back. Check the shop before starting again. %1$s</string>
+    <string name="err_connection">The game lost its connection to the server (a network / server problem of the game, not Arkysuite); waited for it to reconnect but no result came back. Check the shop before starting again. %1$s</string>
     <string name="summary_refreshes_skystone_gold">Summary: %1$s\u00A0refreshes · %2$s\u00A0Skystone · %3$s\u00A0gold</string>
     <string name="summary_covenant_mystic_friendship">Covenant\u00A0%1$s · Mystic\u00A0%2$s · Friendship\u00A0%3$s</string>
     <string name="stop_user">Stopped by user.</string>
@@ -233,7 +233,7 @@
     <string name="label_report_run">Run</string>
     <string name="label_your_feedback">Your feedback (required)</string>
     <string name="opt_attach_report_file">Attach the report file</string>
-    <string name="note_diag_contents">Logs and run history.</string>
+    <string name="note_diag_contents">Logs, run history, settings, device info.</string>
     <string name="opt_add_game_screenshots">Add game screenshots</string>
     <string name="note_screen_when_stopped">The screen when the tool stopped. Pictures sent: %1$d.</string>
     <string name="cd_screen_when_stopped">The screen when the tool stopped</string>
@@ -251,7 +251,7 @@
     <string name="donate_currency_unit">VND</string>
     <string name="donate_invalid_amount">Enter a whole amount between 1,000 and 500,000,000 VND.</string>
     <string name="donate_generating">Generating QR…</string>
-    <string name="note_only_developer_reads_details">Only the developer reads it; it is not public. The version and device info are sent with it, no need to write them.</string>
+    <string name="note_only_developer_reads_details">Only the developer reads it. Version and device info are sent.</string>
     <string name="note_only_developer_reads">Only the developer reads it; it is not public.</string>
     <string name="btn_send">Send</string>
     <string name="btn_send_again">Send again</string>

@@ -10,7 +10,7 @@ import tempfile
 import threading
 import tkinter as tk
 import traceback
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
 import numpy_threads
@@ -23,6 +23,7 @@ import gamewin
 import i18n
 import inventory
 import numfmt
+import message_box as messagebox
 import report
 import score
 import usage_stats
@@ -800,6 +801,7 @@ class App:
         self.style = ttk.Style(root)
         self.style.theme_use('clam')
         self.skin = Skin(root, self.style)
+        messagebox.setup(root, lambda: (self.skin.colors, i18n.get_language()))
         self.skin.apply(self.palette())
         self.build()
         self.show_item(self.cfg['item'])

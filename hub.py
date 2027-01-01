@@ -14,7 +14,6 @@ import tkinter as tk
 import traceback
 import webbrowser
 from ctypes import wintypes
-from tkinter import messagebox
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.append(os.path.join(HERE, 'shared'))
@@ -23,6 +22,7 @@ from hub_link import (ADMIN_TEXTS, MENU_W, TOOL_SIZE, VERSION, WINDOW_SIZE, appl
 from lang import Lang, detect as detect_language    # noqa: E402
 from tray import Tray, reopen                       # noqa: E402
 import error_reports                                # noqa: E402
+import message_box as messagebox                   # noqa: E402
 import notices                                      # noqa: E402
 import opt_in                                       # noqa: E402
 import report                                       # noqa: E402
@@ -438,6 +438,7 @@ class Hub:
         self.news_button.bind('<Button-1>', lambda e: self.open_news())
         self.menu.bind('<Configure>', lambda e: self.seat_arky())
         self.use_language(self.cfg['language'])
+        messagebox.setup(root, lambda: (self.colors, self.cfg['language']))
         root.bind('<Destroy>', self.destroy_tray, add='+')
         pos = self.cfg['pos']
         if pos and work_area(pos[0] + self.px(60), pos[1] + self.px(15)):

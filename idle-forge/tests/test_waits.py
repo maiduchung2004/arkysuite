@@ -13,6 +13,7 @@ from types import SimpleNamespace
 
 import _common  # noqa: E402
 import forge  # noqa: E402
+import run_waits  # noqa: E402
 import i18n  # noqa: E402
 from adb_game import AdbGame  # noqa: E402
 
@@ -164,6 +165,7 @@ class FakeGame:
         self.clock, self.world, self.react, self.each, self.goal = clock, world, react, each, goal
         self.taps, self.looks, self.wrong = [], 0, []
         self.run_since, self.hidden, self.shown_at, self.minimized_until = None, None, 0.0, 0.0
+        self.spins = False
 
     def minimized(self):
         return self.clock.now < self.minimized_until
@@ -195,6 +197,9 @@ class FakeGame:
         elif w.screen == 'main':
             x0, y0, x1, y1 = forge.MISSION_CARD
             img[y0:y1, x0:x1] = 60 * (w.mission % 4)
+        if self.spins:
+            for top in steam_window.LOADING_TIPS_Y:
+                img[top:top + 13, 474:487] = 255
         img.world = seen
         self.clock.now += PICTURE_SECS
         return img
@@ -253,7 +258,7 @@ def play(world, react=None, each=None, goal=None, setup=None, limit=400.0, **cfg
     game.bot, game.began, game.logs, game.shown = bot, clock.now, logs, shown
     if setup:
         setup(bot)
-    real_time, forge.time = forge.time, clock
+    real_time, forge.time, run_waits.time = forge.time, clock, clock
     real_capture = game.capture
 
     def capture():
@@ -265,7 +270,7 @@ def play(world, react=None, each=None, goal=None, setup=None, limit=400.0, **cfg
     try:
         bot._run()
     finally:
-        forge.time = real_time
+        forge.time = run_waits.time = real_time
     game.secs = clock.now - game.began
     return bot, game
 
@@ -409,9 +414,9 @@ def hidden_screens():
                 yield ok, f'{step}: {how} for {secs:.0f} s after the tap, tap {"worked" if works else "lost"}', seen(bot, game)
 
 
-LIMITS = {'covered': (forge.COVERED_WAIT, t('err_unknown_popup')), 'connection': (forge.CONNECTION_WAIT, t('err_connection')),
+LIMITS = {'covered': (forge.UNKNOWN_WAIT, t('err_unknown_popup')), 'connection': (forge.CONNECTION_WAIT, t('err_connection')),
           'moving unknown': (forge.UNKNOWN_WAIT, t('err_unknown_screen', secs=60)),
-          'still unknown': (forge.STILL_WAIT, t('err_unknown_screen', secs=30))}
+          'still unknown': (forge.UNKNOWN_WAIT, t('err_unknown_screen', secs=60))}
 
 
 def hidden_reason(step, how):
@@ -429,10 +434,7 @@ def hidden_for_good():
             bot, game = start(step, react, each)
             tapped = game.times(step)
             waited = game.clock.now - tapped[0]
-            grace = forge.CHALLENGE_WAIT if step in ('challenge', 'confirm', 'back', 'retry', 'confirm retry') else 0.0
             limit = LIMITS[how][0]
-            if how == 'still unknown':
-                limit = max(limit, grace)
             again = game.times('reconnect')
             ok = (bot.outcome == 'failed' and hidden_reason(step, how) in bot.result and len(tapped) == 1
                   and limit <= waited < limit + 0.8 and not game.wrong and len(again) == (12 if how == 'connection' else 0) and apart(again, forge.CONNECTION_TAP_EVERY))
@@ -479,9 +481,79 @@ def shows_only(g, screen, under='main'):
     g.world.screen, g.world.under, g.world.moves = screen, None if screen == under else under, 1
 
 
+def long_rest_after_a_hidden_picture():
+    def each(g):
+        at = g.clock.now - g.began
+        shows_only(g, 'covered' if 1.0 <= at < 1.1 or 62.0 <= at < 82.0 else 'main')
+    bot, game = play({}, None, each, lambda g: g.clock.now - g.began > 150.0, check_every=60)
+    yield bot.outcome == 'stopped' and not game.wrong, \
+        'one covered picture, one look at the forge, a rest of 60 s: the next covered screen gets its own wait', seen(bot, game)
+
+
+def first_stop_under_the_spinner():
+    def each(g):
+        g.spins = g.clock.now - g.began >= 1.0
+        shows_only(g, 'covered' if g.spins else 'main')
+        if g.clock.now - g.began >= 5.0:
+            g.bot.stop()
+    bot, game = play({}, None, each, check_every=3)
+    yield bot.outcome == 'stopped' and game.secs < 7.0, 'the first Stop under the spinner ends the run', seen(bot, game)
+
+
+def spinner_before_a_repeated_tap():
+    """The server answers the first tap 2.2 s after its spinner."""
+    def run(step, spins, answer, dark=0.0):
+        def since(g):
+            return g.clock.now - g.times(step)[0] if g.times(step) else -1.0
+
+        def each(g):
+            g.spins = spins(since(g))
+            if dark and 10.0 <= since(g) < 10.0 + dark:
+                g.hide('covered')
+            elif dark and since(g) >= 10.0 + dark:
+                g.show()
+            if since(g) >= answer and not getattr(g, 'worked', False):
+                g.worked = True
+                EFFECTS[step](g.world)
+        return start(step, lambda g, name: name == step and since(g) < answer, each, lambda g: since(g) >= answer + 7.0, tap_delay=True)
+
+    for step in STEPS:
+        for begin in (0.8, *(2.2 + i / 10 for i in range(8))):
+            bot, game = run(step, lambda at: begin <= at < 10.0, 12.2)
+            late = [at for at in game.times(step) if begin + 2 * PICTURE_SECS <= at - game.times(step)[0] < 12.2]
+            yield (bot.outcome == 'stopped' and not late and not game.wrong
+                   and (step not in ('sell all', 'price', 'request card') or counted(bot, step))), \
+                f'{step}: spinner from {begin:.1f} s to 10 s, answer at 12.2 s: no tap in between', seen(bot, game)
+        bot, game = run(step, lambda at: 1.0 <= at < 10.0, 15.2, 3.0)
+        yield not [at for at in game.times(step) if 1.0 <= at - game.times(step)[0] < 15.2], \
+            f'{step}: spinner from 1 s to 10 s, covered to 13 s, answer at 15.2 s: no tap in between', seen(bot, game)
+        bot, game = run(step, lambda at: at >= 0.5 and at % 2 < 1, ENDLESS)
+        yield bot.outcome == 'failed' and len(game.times(step)) == 1 and game.secs - bot.spinner_secs < forge.UNKNOWN_WAIT + 7 and counted(bot, step, 0), \
+            f'{step}: a spinner that blinks every second: no second tap and the run ends', f'{game.secs:.0f} s {seen(bot, game)}'
+
+
+def panel_that_settles_after_the_spinner():
+    bot, game = play({}, None, limit=5.0)
+    clock, shown = game.clock, []
+    real_time, forge.time, run_waits.time = forge.time, clock, clock
+
+    def look():
+        clock.sleep(6.0 if len(shown) == 1 else 0.05)
+        if len(shown) == 1:
+            bot.spinner_secs += 6.0
+        shown.append(np.full((8, 8, 3), 40 * min(len(shown), 4), np.uint8))
+        return shown[-1]
+    bot.look, bot.see, bot.nap = look, lambda _img: 'challenge', clock.sleep
+    try:
+        img = bot.settle('challenge', None)
+    finally:
+        forge.time = run_waits.time = real_time
+    yield img is shown[-1] and len(shown) > 5, 'a panel that still moves after a spinner of 6 s is waited for', len(shown)
+
+
 def dead_connection():
     for clear in (0.0, 0.3, 1.0, 5.0):
-        for spinner in (0.0, 8.0):
+        for spinner, hidden in ((0.0, 'covered'), (8.0, 'covered'), (16.0, None)):
             for world, every in (({}, 5), ({}, 15), ({}, 60), (dict(count=300), 5)):
                 def each(g):
                     taps = g.times('reconnect')
@@ -490,18 +562,19 @@ def dead_connection():
                             g.first = getattr(g, 'first', g.clock.now)
                             shows_only(g, 'connection')
                         return
+                    g.spins = hidden is not None and clear <= g.clock.now - taps[-1] < clear + spinner
                     if getattr(g, 'answered', 0) < len(taps):
                         g.answered = len(taps)
                         shows_only(g, 'main')
                     elif g.clock.now - taps[-1] >= clear + spinner:
                         shows_only(g, 'connection')
                     elif g.clock.now - taps[-1] >= clear:
-                        shows_only(g, 'covered')
+                        shows_only(g, hidden)
                 bot, game = play(world, lambda g, name: True, each, check_every=every)
                 taps = game.times('reconnect')
-                yield (bot.outcome == 'failed' and t('err_connection') in bot.result and 60.0 <= game.clock.now - game.first <= 75.0
+                yield (bot.outcome == 'failed' and t('err_connection') in bot.result and 60.0 <= game.clock.now - game.first <= 75.0 + (0 if hidden else 10)
                        and all(b - a >= forge.CONNECTION_TAP_EVERY for a, b in zip(taps, taps[1:])) and not game.wrong), \
-                    f'connection dead for good, the forge in sight for {clear or "one picture"}, spinner {spinner:.0f} s, ' \
+                    f'connection dead for good, the forge in sight for {clear or "one picture"}, {"spinner" if hidden else "unknown picture"} {spinner:.0f} s, ' \
                     f'{world or "no work"}, look every {every} s', \
                     f'{game.clock.now - game.first:.1f} s, {seen(bot, game)}'
 
@@ -518,7 +591,7 @@ def two_losses():
                     shows_only(g, 'covered')
             bot, game = play({}, lambda g, name: True, each, goal=lambda g: g.clock.now - g.began > 90.0 + away, check_every=every)
             about = f'{away - spinner:.0f} s of forge and {spinner:.0f} s of spinner between two messages of 40 s, look every {every} s'
-            if away - spinner > forge.COVERED_WAIT:
+            if away - spinner > forge.SAME_LOSS:
                 yield bot.outcome == 'stopped' and not game.wrong, f'{about}: two losses, goes on', seen(bot, game)
             else:
                 yield bot.outcome == 'failed' and t('err_connection') in bot.result and 59.5 <= game.clock.now - game.taps[0][1] < 62.0, \
@@ -806,7 +879,7 @@ def spending():
         bot, game = start(step, ignore(step, 99), press_stop)
         yield len(game.times(step)) == 1 and counted(bot, step, 0) and bot.outcome == 'failed', \
             f'{step}: Stop during the wait, no second tap', seen(bot, game)
-        bot, game = start(step, ignore(step, 99), max_minutes=0.07)
+        bot, game = start(step, ignore(step, 99), max_minutes=0.05)
         yield len(game.times(step)) == 1 and counted(bot, step, 0) and bot.outcome == 'failed', \
             f'{step}: time is up during the wait, no second tap', seen(bot, game)
 
@@ -990,7 +1063,7 @@ def reward_banner():
     bot, game = start('request card', *banner(ENDLESS))
     yield (bot.outcome == 'failed' and t('err_unknown_popup') in bot.result and not game.wrong
            and len(game.times('close')) == 1
-           and forge.COVERED_WAIT <= game.hidden_secs() < forge.ANSWER_WAIT + forge.COVERED_WAIT + 3.0), 'reward banner for good', seen(bot, game)
+           and forge.UNKNOWN_WAIT <= game.hidden_secs() < forge.ANSWER_WAIT + forge.UNKNOWN_WAIT + 3.0), 'reward banner for good', seen(bot, game)
 
 
 def shimmering_cards():
@@ -1043,8 +1116,8 @@ def stored_messages():
 
 
 def standard():
-    values = (forge.TAPS, forge.ANSWER_WAIT, forge.COVERED_WAIT, forge.STILL_WAIT, forge.UNKNOWN_WAIT, forge.CONNECTION_WAIT, forge.CONNECTION_TAP_EVERY)
-    yield values == (3, 3.0, 15.0, 30.0, 60.0, 60.0, 5.0), 'the common values', values
+    values = (forge.TAPS, forge.ANSWER_WAIT, forge.UNKNOWN_WAIT, forge.CONNECTION_WAIT, forge.CONNECTION_TAP_EVERY)
+    yield values == (3, 2.5, 60.0, 60.0, 5.0), 'the common values', values
 
 
 def written(bot):
@@ -1090,8 +1163,8 @@ def first_tap_after_a_sale():
 def log_of_a_failure():
     bot, game = fresh(lambda: start('storage', ignore('storage', 99)))
     lines, text = written(bot), traces(bot)
-    order = [r'tap storage \(668, 468\) try 1/3 picture=\d+ ms: sent', r'no answer to storage in 3\.\d s, try 1/3, too few pictures kept to tell if it moves',
-             r'tap storage .* try 3/3 ', r'no answer to storage in 3\.\d s, try 3/3, ', r'\[diag\] storage_not_open frame=960x540',
+    order = [r'tap storage \(668, 468\) try 1/3 picture=\d+ ms: sent', r'no answer to storage in 2\.[5-9] s, try 1/3, too few pictures kept to tell if it moves',
+             r'tap storage .* try 3/3 ', r'no answer to storage in 2\.[5-9] s, try 3/3, ', r'\[diag\] storage_not_open frame=960x540',
              r'stop at forge\.py:\d+ \w+ < forge\.py:\d+ \w+ < ', r'end: result=failed code=err_no_effect after=\d+s warnings=0 errors=1 sold=0 ']
     at = [next((i for i, line in enumerate(text) if re.match(want, line)), -1) for want in order]
     yield -1 not in at and at == sorted(at) and at[-1] == len(text) - 1, 'log: a failure stop, its lines in order, the end last', f'{at} {text}'
@@ -1177,7 +1250,7 @@ def log_of_a_gap():
         bot.win.capture = capture
     bot, game = fresh(lambda: play({}, None, None, lambda g: g.clock.now - g.began > 30.0, setup))
     text = traces(bot)
-    yield (sum(line.startswith('no picture: width=1280 minimized=False offscreen=?') for line in text) == 1
+    yield (sum(line.startswith('no picture: minimized=False ') for line in text) == 1
            and any(re.match(r'picture back after [34]\.\d s$', line) for line in text)), 'log: pictures missing for a while', text
 
 
@@ -1244,7 +1317,7 @@ def frozen_capture():
 
 def main():
     checks = [*standard(), *ignored_taps(), *late_success(), *hidden_screens(), *hidden_for_good(),
-              *interrupted_taps(), *message_at_every_picture(), *dead_connection(), *two_losses(), *rests_after_a_loss(),
+              *interrupted_taps(), *message_at_every_picture(), *dead_connection(), *long_rest_after_a_hidden_picture(), *first_stop_under_the_spinner(), *spinner_before_a_repeated_tap(), *panel_that_settles_after_the_spinner(), *two_losses(), *rests_after_a_loss(),
               *one_picture_like_the_message(), *message_gone_before_the_tap(), *answer_that_never_comes(), *button_missing_for_one_picture(),
               *popup_that_comes_back(), *popups_in_a_row(), *popup_that_always_comes_back(), *result_popup_back_for_a_moment(),
               *challenge_cut_by_a_loss(), *fight_without_an_end(), *spending(), *stop_before_a_tap(), *stop_inside_the_emulator_click(),

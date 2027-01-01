@@ -69,12 +69,13 @@ class ShopWaitsTest {
             assertTrue(m, waited in from until from + 1_500)
         }
 
-        fun assertInTime() = assertTrue(toString(), gaps.all { it in ShopBot.ANSWER_WAIT until ShopBot.ANSWER_WAIT + 600 })
+        fun assertInTime() = assertTrue(toString(), gaps.all { it in RunWaits.ANSWER_WAIT until RunWaits.ANSWER_WAIT + 600 })
     }
 
     private fun cover(r: Run, screen: String, on: Boolean) {
         when (screen) {
             "covered" -> r.g.covered = on
+            "spinner" -> { r.g.spinner = on; r.g.covered = on }
             "lost" -> { r.g.connTapsToClear = Int.MAX_VALUE; r.g.connErr = on }
             "still" -> r.g.notShop = on
             "moving" -> { r.g.notShop = on; r.g.moving = on }
@@ -134,7 +135,7 @@ class ShopWaitsTest {
     @Test fun everyTapIgnoredStopsAfterThree() {
         for (place in Place.entries) {
             val r = Run(place, 99)
-            r.assertStopped(ShopBot.TAPS, if (place.spends) ShopBot.SERVER_TIMEOUT else ShopBot.TAPS * ShopBot.ANSWER_WAIT)
+            r.assertStopped(RunWaits.TAPS, if (place.spends) ShopBot.SERVER_TIMEOUT else RunWaits.TAPS * RunWaits.ANSWER_WAIT)
             r.assertInTime()
             assertEquals(r.toString(), if (place.spends) 1 else 0, r.bot.stats.unverified)
         }
@@ -147,28 +148,28 @@ class ShopWaitsTest {
                 val before = run.g.onTap
                 run.g.onTap = { t ->
                     before(t)
-                    if (t.name == place.tap && run.g.count(place.tap) == ShopBot.TAPS) run.g.after(late) { run.g.answer(place.tap, t) }
+                    if (t.name == place.tap && run.g.count(place.tap) == RunWaits.TAPS) run.g.after(late) { run.g.answer(place.tap, t) }
                 }
             })
-            r.assertDone(ShopBot.TAPS)
+            r.assertDone(RunWaits.TAPS)
         }
     }
 
     @Test fun noTapWhileCoveredThenTheRunGoesOn() {
         for (place in Place.entries) {
-            val r = Run(place, 1, coverFor("covered", ShopBot.COVERED_WAIT - 1_000))
+            val r = Run(place, 1, coverFor("covered", RunWaits.UNKNOWN_WAIT - 1_000))
             r.assertDone(2)
-            assertTrue(r.toString(), r.gaps[0] >= ShopBot.COVERED_WAIT - 1_000 + ShopBot.ANSWER_WAIT)
+            assertTrue(r.toString(), r.gaps[0] >= RunWaits.UNKNOWN_WAIT - 1_000 + RunWaits.ANSWER_WAIT)
         }
     }
 
     @Test fun coveredTooLongStops() {
-        for (place in Place.entries) Run(place, 1, coverFor("covered", ShopBot.COVERED_WAIT + 5_000)).assertStopped(1, ShopBot.COVERED_WAIT)
+        for (place in Place.entries) Run(place, 1, coverFor("covered", RunWaits.UNKNOWN_WAIT + 5_000)).assertStopped(1, RunWaits.UNKNOWN_WAIT)
     }
 
     @Test fun otherScreensAfterBuyOrRefresh() {
         for (place in listOf(Place.BUY, Place.REFRESH)) {
-            for ((screen, limit) in listOf("lost" to ShopBot.CONNECTION_WAIT, "still" to ShopBot.STILL_WAIT, "moving" to ShopBot.UNKNOWN_WAIT)) {
+            for ((screen, limit) in listOf("lost" to RunWaits.CONNECTION_WAIT, "still" to RunWaits.UNKNOWN_WAIT, "moving" to RunWaits.UNKNOWN_WAIT)) {
                 val back = Run(place, 1, coverFor(screen, limit - 2_000))
                 back.assertDone(2)
                 val gone = Run(place, 1, coverFor(screen, limit + 5_000))
@@ -181,7 +182,7 @@ class ShopWaitsTest {
                     }
                     assertTrue(r.toString(), r.connection[0] - r.at[0] < 1_500)
                     assertTrue(r.toString(), r.connection.zipWithNext { a, b -> b - a }.all {
-                        it in ShopBot.CONNECTION_TAP_EVERY until ShopBot.CONNECTION_TAP_EVERY + 600
+                        it in RunWaits.CONNECTION_TAP_EVERY until RunWaits.CONNECTION_TAP_EVERY + 600
                     })
                 }
             }
@@ -190,19 +191,19 @@ class ShopWaitsTest {
 
     @Test fun confirmIsRepeatedWhenThePopupIsBackAfterALostConnection() {
         for (place in Place.entries.filter { it.name.endsWith("CONFIRM") || it.name.endsWith("CANCEL") }) {
-            val r = Run(place, 1, coverFor("lost", ShopBot.CONNECTION_WAIT - 2_000))
+            val r = Run(place, 1, coverFor("lost", RunWaits.CONNECTION_WAIT - 2_000))
             r.assertDone(2)
             assertTrue(r.toString(), r.connection.size > 5)
         }
         for (place in listOf(Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) {
-            val r = Run(place, 1, coverFor("lost", ShopBot.CONNECTION_WAIT + 5_000))
+            val r = Run(place, 1, coverFor("lost", RunWaits.CONNECTION_WAIT + 5_000))
             val unverified = if (place == Place.BUY_CONFIRM) StopReason.BUY_UNVERIFIED else StopReason.REFRESH_UNVERIFIED
             assertEquals(r.toString(), StopReason.CONNECTION, r.reason)
             assertEquals(r.toString(), unverified.key, r.bot.stopArgs[0])
             assertEquals(r.toString(), 1, r.at.size)
             assertEquals(r.toString(), 1, r.bot.stats.unverified)
             assertEquals(r.toString(), 1, r.bot.stats.bought[COVENANT]!! + r.bot.stats.refreshes)
-            assertTrue(r.toString(), r.waited in ShopBot.CONNECTION_WAIT until ShopBot.CONNECTION_WAIT + 1_500)
+            assertTrue(r.toString(), r.waited in RunWaits.CONNECTION_WAIT until RunWaits.CONNECTION_WAIT + 1_500)
         }
     }
 
@@ -225,16 +226,16 @@ class ShopWaitsTest {
             r.assertDone(2)
             assertTrue(r.toString(), r.gaps[0] in until until until + 700)
         }
-        Run(Place.BUY, 99, looksSold(2_000, 1_000_000)).assertStopped(1, ShopBot.TAPS * ShopBot.ANSWER_WAIT)
+        Run(Place.BUY, 99, looksSold(2_000, 1_000_000)).assertStopped(1, RunWaits.TAPS * RunWaits.ANSWER_WAIT)
         val stopped = Run(Place.BUY, 99, { run -> looksSold(2_000, 1_000_000)(run); run.bot.stop() })
-        stopped.assertStopped(1, ShopBot.ANSWER_WAIT, StopReason.USER)
+        stopped.assertStopped(1, RunWaits.ANSWER_WAIT, StopReason.USER)
     }
 
     @Test fun oneDarkPictureDoesNotStartTheWaitAgain() {
         for (place in Place.entries) {
             val r = Run(place, 1, { run -> for (from in listOf(1_000L, 2_000L)) coverFor("covered", 50, from)(run) })
             r.assertDone(2)
-            assertTrue(r.toString(), r.gaps[0] < ShopBot.ANSWER_WAIT + 1_000)
+            assertTrue(r.toString(), r.gaps[0] < RunWaits.ANSWER_WAIT + 1_000)
         }
     }
 
@@ -243,7 +244,7 @@ class ShopWaitsTest {
             val r = Run(place, 99, coverAgain("covered", 1_000, 3_000))
             assertEquals(r.toString(), place.stuck, r.reason)
             assertEquals(r.toString(), 1, r.at.size)
-            assertTrue(r.toString(), r.waited < ShopBot.UNKNOWN_WAIT + 4_000)
+            assertTrue(r.toString(), r.waited < RunWaits.UNKNOWN_WAIT + 4_000)
         }
         for (place in listOf(Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) {
             val r = Run(place, 99, { run ->
@@ -256,7 +257,7 @@ class ShopWaitsTest {
             })
             assertEquals(r.toString(), if (place == Place.BUY_CONFIRM) StopReason.BUY_UNVERIFIED else StopReason.REFRESH_UNVERIFIED, r.reason)
             assertEquals(r.toString(), 1, r.bot.stats.unverified)
-            assertTrue(r.toString(), r.waited in ShopBot.UNKNOWN_WAIT until ShopBot.UNKNOWN_WAIT + 1_500)
+            assertTrue(r.toString(), r.waited in RunWaits.UNKNOWN_WAIT until RunWaits.UNKNOWN_WAIT + 1_500)
         }
     }
 
@@ -300,7 +301,7 @@ class ShopWaitsTest {
 
         private fun askTheServer() {
             deadFrom = deadFrom ?: g.clock.t
-            g.after(300) { g.covered = true; g.version++ }
+            g.after(300) { g.spinner = true; g.covered = true; g.version++ }
             g.after(300 + spinner) { g.covered = false; message(true) }
         }
 
@@ -318,9 +319,9 @@ class ShopWaitsTest {
                 val m = r.toString()
                 val confirms = r.g.count("buy_confirm") + r.g.count("refresh_confirm")
                 assertEquals(m, StopReason.CONNECTION, r.reason)
-                assertTrue(m, r.g.clock.t - r.deadFrom!! in ShopBot.CONNECTION_WAIT..ShopBot.CONNECTION_WAIT + 15_000)
+                assertTrue(m, r.g.clock.t - r.deadFrom!! in RunWaits.CONNECTION_WAIT..RunWaits.CONNECTION_WAIT + 15_000)
                 assertTrue(m, r.connection.size >= 6)
-                assertTrue(m, r.connection.zipWithNext { a, b -> b - a }.all { it >= ShopBot.CONNECTION_TAP_EVERY })
+                assertTrue(m, r.connection.zipWithNext { a, b -> b - a }.all { it >= RunWaits.CONNECTION_TAP_EVERY })
                 assertEquals(m, if (place.endsWith("confirm")) 1 else 0, confirms)
                 assertEquals(m, confirms, r.bot.stats.unverified)
             }
@@ -332,16 +333,16 @@ class ShopWaitsTest {
             val r = LongRun(10, place, spinner = spinner)
             val m = "spinner=$spinner $r"
             assertEquals(m, StopReason.CONNECTION, r.reason)
-            assertTrue(m, r.g.clock.t - r.connection[0] in ShopBot.CONNECTION_WAIT..ShopBot.CONNECTION_WAIT + 20_000)
+            assertTrue(m, r.g.clock.t - r.connection[0] in RunWaits.CONNECTION_WAIT..RunWaits.CONNECTION_WAIT + 10_000)
             assertTrue(m, r.connection.size >= 4)
-            assertTrue(m, r.connection.zipWithNext { a, b -> b - a }.all { it >= ShopBot.CONNECTION_TAP_EVERY })
+            assertTrue(m, r.connection.zipWithNext { a, b -> b - a }.all { it >= RunWaits.CONNECTION_TAP_EVERY })
             assertEquals(m, 0, r.bot.stats.refreshes + r.bot.stats.bought[COVENANT]!!)
         }
     }
 
     private fun lostFor(vararg times: Pair<Long, Long>, spinner: Pair<Long, Long>? = null): (FakeGame) -> Unit = { g ->
         if (spinner != null) {
-            g.after(spinner.first) { g.covered = true; g.version++ }
+            g.after(spinner.first) { g.spinner = true; g.covered = true; g.version++ }
             g.after(spinner.second) { g.covered = false; g.version++ }
         }
         for ((from, until) in times) {
@@ -366,6 +367,23 @@ class ShopWaitsTest {
         }
     }
 
+    @Test fun spinnerSharesTheMinuteOfTheOpenLoss() {
+        for ((from, end) in listOf(45_000L to 65_000L, 62_000L to 122_000L)) {
+            val r = LongRun(3, start = lostFor(5_000L to 40_000L, spinner = from to Long.MAX_VALUE / 2))
+            assertEquals(r.toString(), StopReason.CONNECTION, r.reason)
+            assertTrue(r.toString(), r.g.clock.t - r.began in end..end + 1_500)
+        }
+    }
+
+    @Test fun spinnerHoldsTheTimeOfAnUnknownScreen() {
+        val (_, bot, reason) = scan("still", 50_000) { g ->
+            g.after(50_000) { g.spinner = true; g.covered = true }
+            g.after(62_000) { g.covered = false }
+        }
+        assertEquals("$reason", StopReason.MAX_REFRESHES, reason)
+        assertEquals(1, bot.stats.bought[MYSTIC])
+    }
+
     @Test fun messageGoneBeforeItsTapIsNotALoss() {
         val r = LongRun(3, start = lostFor(5_000L to 7_000L, 9_000L to 9_800L, 23_500L to 74_000L))
         val again = r.connection[1] - r.began
@@ -387,7 +405,7 @@ class ShopWaitsTest {
             })
             assertEquals(r.toString(), StopReason.CONNECTION, r.reason)
             assertEquals(r.toString(), 1, r.at.size)
-            assertTrue(r.toString(), r.g.clock.t - r.connection[0] in ShopBot.CONNECTION_WAIT until ShopBot.CONNECTION_WAIT + 1_500)
+            assertTrue(r.toString(), r.g.clock.t - r.connection[0] in RunWaits.CONNECTION_WAIT until RunWaits.CONNECTION_WAIT + 1_500)
         }
         val again = Run(Place.REFRESH_CONFIRM, 99, { run ->
             run.g.popup = null
@@ -398,7 +416,7 @@ class ShopWaitsTest {
             }
         })
         assertEquals(again.toString(), StopReason.CONNECTION, again.reason)
-        assertTrue(again.toString(), again.waited < 6 * ShopBot.CONNECTION_WAIT)
+        assertTrue(again.toString(), again.waited < 6 * RunWaits.CONNECTION_WAIT)
     }
 
     @Test fun onePictureOfTheMessageIsNotALoss() {
@@ -425,7 +443,7 @@ class ShopWaitsTest {
             }
         })
         assertEquals(flicker.toString(), StopReason.SCREEN_CHANGED, flicker.reason)
-        assertTrue(flicker.toString(), flicker.g.clock.t - flicker.began in ShopBot.UNKNOWN_WAIT..ShopBot.UNKNOWN_WAIT + 20_000)
+        assertTrue(flicker.toString(), flicker.g.clock.t - flicker.began in RunWaits.UNKNOWN_WAIT..RunWaits.UNKNOWN_WAIT + 20_000)
 
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         val bot = g.bot(Limits(maxRefreshes = 1, maxMinutes = 30), listOf(COVENANT))
@@ -434,7 +452,7 @@ class ShopWaitsTest {
         val m = "$reason ${g.taps.map { "${it.name}@${it.at}" }}"
         assertEquals(m, StopReason.SCREEN_CHANGED, reason)
         assertEquals(m, 0, g.count("buy_confirm"))
-        assertTrue(m, g.clock.t - g.taps.first { it.name == "buy_row" }.at in ShopBot.UNKNOWN_WAIT..ShopBot.UNKNOWN_WAIT + 10_000)
+        assertTrue(m, g.clock.t - g.taps.first { it.name == "buy_row" }.at in RunWaits.UNKNOWN_WAIT..RunWaits.UNKNOWN_WAIT + 10_000)
     }
 
     @Test fun shortCoversWithWorkInBetweenDoNotEndTheRun() {
@@ -480,20 +498,20 @@ class ShopWaitsTest {
             for ((from, ms) in listOf(300L to 100L, 1_000L to 400L, 1_000L to 3_000L, 2_400L to 200L)) for (ignored in 1..2) {
                 val r = Run(place, ignored, unknownPicture(from, ms))
                 r.assertDone(ignored + 1)
-                val due = ShopBot.ANSWER_WAIT + if (ms >= ShopBot.BUTTON_GONE) from + ms else 0
+                val due = RunWaits.ANSWER_WAIT + if (ms >= ShopBot.BUTTON_GONE) from + ms else 0
                 assertTrue(r.toString(), r.gaps[0] in due until maxOf(due, from + ms) + 600)
-                assertTrue(r.toString(), r.gaps.drop(1).all { it in ShopBot.ANSWER_WAIT until ShopBot.ANSWER_WAIT + 600 })
+                assertTrue(r.toString(), r.gaps.drop(1).all { it in RunWaits.ANSWER_WAIT until RunWaits.ANSWER_WAIT + 600 })
             }
             val never = Run(place, 99, unknownPicture(1_000, 200))
-            never.assertStopped(ShopBot.TAPS, ShopBot.SERVER_TIMEOUT)
+            never.assertStopped(RunWaits.TAPS, ShopBot.SERVER_TIMEOUT)
             never.assertInTime()
             assertEquals(never.toString(), 1, never.bot.stats.unverified)
             val lost = Run(place, 1, unknownPicture(1_000, 300) { r -> coverFor("lost", 20_000, 0)(r) })
             lost.assertDone(2)
-            assertTrue(lost.toString(), lost.gaps[0] >= 20_000 + ShopBot.ANSWER_WAIT && lost.connection.size == 4)
+            assertTrue(lost.toString(), lost.gaps[0] >= 20_000 + RunWaits.ANSWER_WAIT && lost.connection.size == 4)
             val again = Run(place, 99, { r -> for (k in 1L..40L) unknownPicture(k * 3_000, 1_000)(r) })
-            assertTrue(again.toString(), again.reason.isError && again.waited < ShopBot.UNKNOWN_WAIT + 4_000)
-            assertTrue(again.toString(), again.gaps.all { it >= ShopBot.ANSWER_WAIT })
+            assertTrue(again.toString(), again.reason.isError && again.waited < RunWaits.UNKNOWN_WAIT + 4_000)
+            assertTrue(again.toString(), again.gaps.all { it >= RunWaits.ANSWER_WAIT })
             val changes = mapOf<String, (Run) -> Unit>(
                 "money" to { r -> r.g.gold -= 1; r.g.stone -= 1 },
                 "stop" to { r -> r.bot.stop() },
@@ -539,7 +557,7 @@ class ShopWaitsTest {
     }
 
     @Test fun resultWaitCoversTheSpinnerAndALostConnection() {
-        val cases = listOf("covered" to ShopBot.COVERED_WAIT, "lost" to ShopBot.CONNECTION_WAIT)
+        val cases = listOf("covered" to RunWaits.UNKNOWN_WAIT, "spinner" to RunWaits.CONNECTION_WAIT, "lost" to RunWaits.CONNECTION_WAIT)
         for (place in listOf(Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) for ((screen, limit) in cases) {
             fun run(ms: Long) = Run(place, 0, { r ->
                 r.g.after(0) { cover(r, screen, true) }
@@ -548,20 +566,105 @@ class ShopWaitsTest {
             run(limit - 1_000).assertDone(1)
             val r = run(limit + 5_000)
             val unverified = if (place == Place.BUY_CONFIRM) StopReason.BUY_UNVERIFIED else StopReason.REFRESH_UNVERIFIED
-            assertEquals(r.toString(), if (screen == "lost") StopReason.CONNECTION else unverified, r.reason)
+            assertEquals(r.toString(), if (screen == "covered") unverified else StopReason.CONNECTION, r.reason)
+            if (screen == "spinner") assertEquals(r.toString(), emptyList<Long>(), r.connection)
             assertEquals(r.toString(), 1, r.at.size)
             assertEquals(r.toString(), 1, r.bot.stats.unverified)
             assertTrue(r.toString(), r.waited in limit until limit + 1_500)
         }
     }
 
-    private fun scan(screen: String, ms: Long): Triple<FakeGame, ShopBot, StopReason> {
+    @Test fun resultBehindACoverThenTheSpinnerIsCounted() {
+        for (place in listOf(Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) {
+            val r = Run(place, 0, { run ->
+                cover(run, "covered", true)
+                run.g.after(45_000) { cover(run, "spinner", true) }
+                run.g.after(61_000) { cover(run, "covered", false) }
+            })
+            r.assertDone(1)
+            assertTrue(r.toString(), r.bot.stats.elapsedMs(r.g.clock) > 61_000)
+        }
+    }
+
+    @Test fun unknownPictureInAnOpenLossDoesNotEndIt() {
+        for (place in listOf(Place.BUY, Place.REFRESH)) {
+            val r = Run(place, 99, { run ->
+                run.g.after(300) { cover(run, "lost", true) }
+                run.g.after(3_000) { cover(run, "lost", false); cover(run, "still", true) }
+                run.g.after(50_000) { cover(run, "spinner", true) }
+            })
+            assertEquals(r.toString(), StopReason.CONNECTION, r.reason)
+            assertTrue(r.toString(), r.waited in 60_000L..63_000L)
+        }
+    }
+
+    @Test fun confirmIsNotRepeatedRightAfterTheSpinner() {
+        for (place in listOf(Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) for (gap in listOf(0L, 100L)) for (from in 100L..2_900L step 50) {
+            val r = Run(place, 1, { run ->
+                if (gap > 0) run.g.after(from - gap) {
+                    val popup = run.g.popup
+                    run.g.popup = null
+                    run.g.after(gap) { run.g.popup = popup }
+                }
+                coverFor("spinner", 20_000, from)(run)
+            })
+            r.assertDone(2)
+            assertTrue(r.toString(), r.gaps[0] < from + 100 || r.gaps[0] >= from + 20_000 + RunWaits.ANSWER_WAIT)
+        }
+    }
+
+    @Test fun spinnersOneAfterAnotherDoNotKeepAButtonForEver() {
+        for (place in Place.entries - Place.REFRESH_CANCEL) {
+            val r = Run(place, 99, coverAgain("spinner", 1_000, 3_000))
+            assertEquals(r.toString(), place.stuck, r.reason)
+            assertEquals(r.toString(), emptyList<String>(), r.blindTaps)
+            assertEquals(r.toString(), 1, r.at.size)
+            assertTrue(r.toString(), r.waited in 85_000L..110_000L)
+        }
+    }
+
+    @Test fun firstStopUnderTheSpinnerWaitsOnlyForAConfirmedTap() {
+        for (place in listOf(Place.BUY, Place.REFRESH, Place.BUY_CONFIRM, Place.REFRESH_CONFIRM)) for (ms in listOf(30_000L, Long.MAX_VALUE / 2)) {
+            val r = Run(place, 0, { run ->
+                coverFor("spinner", ms, 0)(run)
+                run.g.after(5_000) { run.bot.stop() }
+            })
+            val m = "$ms $r"
+            val spent = r.bot.stats.bought[COVENANT]!! + r.bot.stats.refreshes
+            assertEquals(m, 1, r.at.size)
+            assertEquals(m, emptyList<String>(), r.blindTaps)
+            assertEquals(m, if (place.spends) 1 else 0, spent)
+            assertEquals(m, if (place.spends && ms > 30_000) 1 else 0, r.bot.stats.unverified)
+            assertEquals(m, if (place.spends && ms > 30_000) StopReason.CONNECTION else StopReason.USER, r.reason)
+            assertTrue(m, r.waited in if (!place.spends) 5_000L..5_500L else if (ms > 30_000) 60_000L..61_000L else 30_000L..40_000L)
+        }
+    }
+
+    @Test fun fingerOnTheScreenWhenTheSpinnerGoesIsWaitedFor() {
+        val g = FakeGame()
+        var from = 0L
+        g.onSleep = { ms ->
+            if (from == 0L && ms in TapPlan.TAP_DELAY_MS && g.popup != null) {
+                from = g.clock.t
+                g.spinner = true
+                g.covered = true
+                g.after(20_000) { g.covered = false }
+                g.touchFrom = from + 19_000
+                g.touchUntil = from + 24_000
+            }
+        }
+        assertEquals(StopReason.MAX_REFRESHES, g.bot(Limits(maxRefreshes = 1), listOf(COVENANT)).run())
+        assertTrue("$from ${g.taps}", from > 0 && g.taps.none { it.at in from until from + 25_000 })
+    }
+
+    private fun scan(screen: String, ms: Long, then: (FakeGame) -> Unit = {}): Triple<FakeGame, ShopBot, StopReason> {
         val g = FakeGame(listOf(null, null, null, null, null, MYSTIC))
         val bot = g.bot(Limits(maxRefreshes = 1), listOf(MYSTIC))
         var covered = false
         fun set(on: Boolean) {
             when (screen) {
                 "covered" -> g.covered = on
+                "spinner" -> { g.spinner = on; g.covered = on }
                 "lost" -> { g.connTapsToClear = Int.MAX_VALUE; g.connErr = on }
                 else -> { g.notShop = on; g.moving = on && screen == "moving" }
             }
@@ -572,6 +675,7 @@ class ShopWaitsTest {
                 covered = true
                 set(true)
                 g.after(ms) { set(false) }
+                then(g)
             }
         }
         g.onTap = { t -> if (t.name != "connection") assertFalse("${t.name} while $screen", g.covered || g.connErr || g.notShop) }
@@ -579,9 +683,10 @@ class ShopWaitsTest {
     }
 
     @Test fun shopAwayDuringTheScanIsScannedAgainFromTheTop() {
-        val cases = listOf("covered" to ShopBot.COVERED_WAIT, "still" to ShopBot.STILL_WAIT, "moving" to ShopBot.UNKNOWN_WAIT,
-            "lost" to ShopBot.CONNECTION_WAIT)
+        val cases = listOf("covered" to RunWaits.UNKNOWN_WAIT, "still" to RunWaits.UNKNOWN_WAIT, "moving" to RunWaits.UNKNOWN_WAIT,
+            "spinner" to RunWaits.CONNECTION_WAIT, "lost" to RunWaits.CONNECTION_WAIT)
         for ((screen, limit) in cases) {
+            val lost = screen == "lost" || screen == "spinner"
             val (g, bot, reason) = scan(screen, limit - 2_000)
             val names = g.taps.map { it.name }.filter { it != "connection" }
             val m = "$screen $reason $names ${bot.stats}"
@@ -590,8 +695,8 @@ class ShopWaitsTest {
             assertEquals(m, listOf("swipe_top", "swipe_bottom", "swipe_top", "swipe_bottom", "buy_row"), names.take(5))
             val (g2, bot2, reason2) = scan(screen, limit + 5_000)
             val m2 = "$screen $reason2 ${g2.taps.map { it.name }} ${bot2.stopArgs}"
-            assertEquals(m2, if (screen == "lost") StopReason.CONNECTION else StopReason.SCREEN_CHANGED, reason2)
-            if (screen == "lost") assertEquals(m2, StopReason.SCREEN_CHANGED.key, bot2.stopArgs[0])
+            assertEquals(m2, if (lost) StopReason.CONNECTION else StopReason.SCREEN_CHANGED, reason2)
+            if (lost) assertEquals(m2, StopReason.SCREEN_CHANGED.key, bot2.stopArgs[0])
             assertEquals(m2, 0, g2.count("buy_row"))
         }
     }
@@ -603,7 +708,7 @@ class ShopWaitsTest {
             if (!shown && ms in TapPlan.TAP_DELAY_MS && g.taps.isNotEmpty()) {
                 shown = true
                 g.popup = FakeGame.Popup.Unknown
-                g.after(ShopBot.COVERED_WAIT - 2_000) { g.popup = null; g.version++ }
+                g.after(RunWaits.UNKNOWN_WAIT - 2_000) { g.popup = null; g.version++ }
             }
         }
         val bot = g.bot(Limits(maxRefreshes = 1), listOf(COVENANT))
@@ -615,8 +720,8 @@ class ShopWaitsTest {
     }
 
     @Test fun stopNowWhileCoveredEndsAtOnce() {
-        for (place in listOf(Place.BUY, Place.REFRESH)) {
-            val r = Run(place, 1, { run -> cover(run, "covered", true); run.g.after(1_000) { run.bot.stopNow() } })
+        for (place in listOf(Place.BUY, Place.REFRESH)) for (screen in listOf("covered", "spinner")) {
+            val r = Run(place, 1, { run -> cover(run, screen, true); run.g.after(1_000) { run.bot.stopNow() } })
             assertEquals(r.toString(), StopReason.USER, r.reason)
             assertEquals(r.toString(), 1, r.at.size)
             assertTrue(r.toString(), r.waited < 1_500)
@@ -624,7 +729,7 @@ class ShopWaitsTest {
     }
 
     @Test fun stopNowDuringConfirmOrCancelDoesNotWaitForTheConnection() {
-        for (place in Place.entries.filter { it.name.endsWith("CONFIRM") || it.name.endsWith("CANCEL") }) for (screen in listOf("lost", "covered")) {
+        for (place in Place.entries.filter { it.name.endsWith("CONFIRM") || it.name.endsWith("CANCEL") }) for (screen in listOf("lost", "covered", "spinner")) {
             val r = Run(place, 1, { run -> cover(run, screen, true); run.g.after(1_000) { run.bot.stopNow() } })
             assertEquals(r.toString(), if (place == Place.BUY_CANCEL) StopReason.WRONG_ITEM_OPEN else StopReason.USER, r.reason)
             assertEquals(r.toString(), 1, r.at.size)

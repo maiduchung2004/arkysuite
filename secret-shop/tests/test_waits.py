@@ -7,6 +7,7 @@ import numpy as np
 from _common import CALIB, shop, load_frame, report, temp_logs
 from build_assets import GAME_COMMON_CALIB
 import i18n
+import run_waits
 
 LIVE = os.path.join(CALIB, 'epic_seven_1.0.1057')
 ROW = 340
@@ -28,7 +29,8 @@ def load_frames():
     FRAMES.update(shop=live('shop_top_before_buy'), bought=live('shop_top_after_buy'), old=live('shop_top_fp'),
                   popup_buy=live('popup_buy_friendship'), popup_mystic=live('popup_buy_mystic'),
                   popup_refresh=live('popup_refresh'), bottom=live('shop_bottom'), plain=live('shop_top_after_refresh'),
-                  dark=load_frame(os.path.join(GAME_COMMON_CALIB, 'connection_loading_960x540.png')),
+                  spinner=load_frame(os.path.join(GAME_COMMON_CALIB, 'connection_loading_960x540.png')),
+                  dark=(live('shop_top_after_refresh') * 0.3).astype(np.uint8),
                   lost=load_frame(os.path.join(GAME_COMMON_CALIB, 'connection_error_retry_960x540.png')))
     FRAMES['new'] = FRAMES['shop']
     FRAMES['row_grey'] = FRAMES['shop'].copy()
@@ -140,6 +142,7 @@ class Run:
         temp_logs()
         real, clock = (shop.time, shop.Vision), Clock()
         shop.time, shop.Vision = clock, LoadedVision
+        run_waits.time = clock
         try:
             self.game = kind(clock, start, **game)
             if adb:
@@ -148,6 +151,7 @@ class Run:
             self.bot = shop.ShopBot(self.game, shop.Limits(), {'friendship': True}, log=lambda m, level='info': self.logs.append(m),
                                      diagnostics=False, on_finish=lambda r: setattr(self, 'reason', r))
             self.game.bot = self.bot
+            self.bot._stop.wait = lambda secs: self.bot.stopping or clock.sleep(secs)
             self.bot.stats.gold, self.bot.stats.skystone = 210685606, 19342
             self.bot._remember = lambda img: None
             began = clock.now
@@ -159,6 +163,7 @@ class Run:
             self.secs = clock.now - began
         finally:
             shop.time, shop.Vision = real
+            run_waits.time = time
 
     def __str__(self):
         taps = [(n, round(t - self.game.taps[0][1], 1)) for n, t, _ in self.game.taps]
@@ -242,7 +247,7 @@ def cover_cases(place):
     seen = POPUPS.get(place, start)
     dark = f'{seen}_dark' if place in POPUPS else 'dark'
     out = []
-    for secs, comes_back in ((shop.COVERED_WAIT - 2, True), (shop.COVERED_WAIT + 5, False)):
+    for secs, comes_back in ((shop.UNKNOWN_WAIT - 2, True), (shop.UNKNOWN_WAIT + 5, False)):
         r = Run(act, start, ignored={place: 1}, on_tap=after_first(place, [(0.5, dark), (0.5 + secs, seen)]), look=SLOW_LOOK)
         times = r.game.times(place)
         clean = all(name != dark for n, _, name in r.game.taps if n == place)
@@ -251,7 +256,7 @@ def cover_cases(place):
         else:
             waited = r.game.clock.now - times[0]
             ok = (reason in r.outcome if reason else r.value is False) and len(times) == 1 and nothing_counted(r) \
-                and shop.COVERED_WAIT <= waited < shop.COVERED_WAIT + 1.5
+                and shop.UNKNOWN_WAIT <= waited < shop.UNKNOWN_WAIT + 1.5
         out.append((f'{place}: bị che {secs:g}s -> không bấm lúc bị che, {"rồi bấm lại" if comes_back else "rồi dừng"}', ok and clean, str(r)))
     return out
 
@@ -260,7 +265,7 @@ def away_cases():
     out = []
     for place in ('Buy', 'Refresh'):
         act, start, reason = PLACES[place]
-        for screen, limit in (('lost', shop.CONNECTION_WAIT), ('unknown', shop.STILL_WAIT), ('moving', shop.UNKNOWN_WAIT)):
+        for screen, limit in (('lost', shop.CONNECTION_WAIT), ('unknown', shop.UNKNOWN_WAIT), ('moving', shop.UNKNOWN_WAIT)):
             for secs in (limit - 7, limit + 20):
                 r = Run(act, start, ignored={place: 1}, on_tap=after_first(place, [(0.5, screen), (0.5 + secs, start)]), look=SLOW_LOOK)
                 message = r.game.times('message')
@@ -405,13 +410,14 @@ def spend_cases():
     for place, message in (('Confirm buy', 'gold before'), ('Confirm refresh', 'Skystone before')):
         act, start, _ = PLACES[place]
         done = ANSWERS[place][-1][1]
-        cases = [('dark', shop.COVERED_WAIT - 2, True), ('dark', shop.COVERED_WAIT + 5, False), ('lost', shop.CONNECTION_WAIT - 7, True),
-                 ('lost', shop.CONNECTION_WAIT + 9, False)]
+        cases = [('dark', shop.UNKNOWN_WAIT - 2, True), ('dark', shop.UNKNOWN_WAIT + 5, False), ('lost', shop.CONNECTION_WAIT - 7, True),
+                 ('lost', shop.CONNECTION_WAIT + 9, False), ('spinner', shop.CONNECTION_WAIT - 7, True), ('spinner', shop.CONNECTION_WAIT + 9, False)]
         for screen, secs, comes_back in cases:
             r = Run(act, start, answers={place: [(0.2, screen), (0.2 + secs, done)]}, look=SLOW_LOOK)
-            limit = shop.CONNECTION_WAIT if screen == 'lost' else shop.COVERED_WAIT
+            limit = shop.UNKNOWN_WAIT if screen == 'dark' else shop.CONNECTION_WAIT
             waited = r.game.clock.now - r.game.times(place)[0]
-            ok = counted(r, place) and r.outcome == 'ok' if comes_back else message in r.outcome and limit <= waited < limit + 1.5
+            ok = counted(r, place) and r.outcome == 'ok' if comes_back else limit <= waited < limit + 1.5 and message in r.outcome \
+                and (screen == 'dark' or LOST in r.outcome)
             out.append((f'{place}: chờ kết quả, "{screen}" {secs:g}s -> {"có kết quả" if comes_back else "dừng, chưa chắc"}, không bấm Confirm lại',
                         ok and len(r.game.times(place)) == 1 and bool(r.game.times('message')) == (screen == 'lost'), str(r)))
     return out
@@ -479,8 +485,9 @@ def scan(screen, secs, adb=False):
 
 def scan_cases():
     out = []
-    for screen, limit, reason in (('dark', shop.COVERED_WAIT, 'Secret Shop screen not found'), ('unknown', shop.STILL_WAIT, 'Secret Shop screen not found'),
-                                  ('moving', shop.UNKNOWN_WAIT, 'Secret Shop screen not found'), ('lost', shop.CONNECTION_WAIT, LOST)):
+    for screen, limit, reason in (('dark', shop.UNKNOWN_WAIT, 'Secret Shop screen not found'), ('unknown', shop.UNKNOWN_WAIT, 'Secret Shop screen not found'),
+                                  ('moving', shop.UNKNOWN_WAIT, 'Secret Shop screen not found'), ('spinner', shop.CONNECTION_WAIT, LOST),
+                                  ('lost', shop.CONNECTION_WAIT, LOST)):
         for adb in (False, True):
             r = scan(screen, limit - 5, adb)
             again = r.game.swipes[r.game.swipes_before:]
@@ -624,6 +631,130 @@ def scroll_cases():
     return out
 
 
+class MinimizedGame(Game):
+    """The player minimizes the game 0.2 s after `after` for 20 minutes."""
+    after, hidden = None, 1200.0
+
+    def minimized(self):
+        return any(0.2 <= self.clock.now - at < self.hidden for at in self.times(self.after)[:1])
+
+    def capture(self):
+        return None if self.minimized() else super().capture()
+
+
+def minimized_cases():
+    out = []
+    for place, (act, start, _) in PLACES.items():
+        for ignored in (0, 1):
+            kind = type('Hidden', (MinimizedGame,), {'after': place})
+
+            def run_it(bot):
+                bot.auto_restore = False
+                return act(bot)
+            r = Run(run_it, start, kind=kind, ignored={place: ignored})
+            run_time = r.game.clock.now - r.bot.stats.start - r.bot.stats.paused_secs
+            out.append((f'{place}: game bị thu nhỏ 20 phút sau lần bấm đầu, bỏ qua {ignored} lần -> chờ, rồi chạy tiếp, không tính giờ chạy',
+                        r.outcome == 'ok' and counted(r, place) and len(r.game.times(place)) == ignored + 1
+                        and run_time < 60, f'{r} | {run_time:.1f}s'))
+    return out
+
+
+class SpinnerGame(Game):
+    """Seconds after the first tap on `after`: Stop is pressed at `stop_at`, the game is minimized during `hidden`."""
+    after, stop_at, hidden = None, None, (0.0, 0.0)
+
+    def since(self):
+        return self.clock.now - self.times(self.after)[0] if self.times(self.after) else -1.0
+
+    def minimized(self):
+        return self.hidden[0] <= self.since() < self.hidden[1]
+
+    def capture(self):
+        if self.stop_at is not None and self.since() >= self.stop_at:
+            self.bot.stop()
+        return None if self.minimized() else super().capture()
+
+
+def spinner_cases():
+    """The spinner is a lost connection: no tap, its own time or that of the open loss, all other clocks stand still."""
+    out = []
+
+    def run(place, steps, ignored=0, adb=False, look=SLOW_LOOK, on_tap=None, **options):
+        kind = type('Spinner', (SpinnerGame,), {'after': place, **options})
+        act, start, _ = PLACES[place]
+        r = Run(act, start, adb, kind=kind, ignored={place: ignored}, on_tap=on_tap or after_first(place, steps), look=look)
+        r.waited = r.game.clock.now - r.game.times(place)[0]
+        return r
+
+    def check(name, r, ok):
+        out.append((name, ok and all(screen != 'spinner' for _, _, screen in r.game.taps), f'{r.waited:.1f}s {r}'))
+    limit = shop.CONNECTION_WAIT
+    for place, message in (('Confirm buy', 'gold before'), ('Confirm refresh', 'Skystone before')):
+        done = ANSWERS[place][-1][1]
+        late = [(0.3, 'dark'), (45, 'spinner'), (61, done)]
+        for stop_at in (None, 1.0, 46.0):
+            r = run(place, late, stop_at=stop_at)
+            check(f'{place}: tối 45s rồi vòng xoay 16s, bấm Dừng ở giây {stop_at} -> vẫn nhận kết quả, tính một lần', r,
+                  r.outcome == 'ok' and counted(r, place) and len(r.game.times(place)) == 1)
+        for stop_at in (None, 10.0):
+            r = run(place, [(0.3, 'spinner')], stop_at=stop_at)
+            check(f'{place}: vòng xoay mãi, bấm Dừng ở giây {stop_at} -> dừng sau {limit:g}s vì mất kết nối, báo chưa chắc', r,
+                  LOST in r.outcome and message in r.outcome and nothing_counted(r) and limit <= r.waited < limit + 1.5)
+    for place, before in (('Buy', 'shop'), ('Refresh', 'old'), ('Confirm buy', 'popup_buy'), ('Confirm refresh', 'popup_refresh')):
+        done = ANSWERS[place][-1][1]
+        for adb in (False, True):
+            where = f'{place} ({"giả lập" if adb else "Steam"})'
+            for start in (0.8, *(2.2 + i / 10 for i in range(8))):
+                r = run(place, [(start, 'spinner'), (10, before), (12.2, done)], adb=adb, look=0.1)
+                late = [at for at in r.game.times(place) if start + 0.15 <= at - r.game.times(place)[0]]
+                check(f'{where}: vòng xoay từ giây {start:.1f} đến 10, kết quả ở giây 12,2 -> không bấm lại, tính một lần', r,
+                      r.outcome == 'ok' and counted(r, place) and not late)
+            blinks = [(0.5 + at, 'spinner' if at % 2 else before) for at in range(400)]
+            r = run(place, blinks, 99, adb, on_tap=lambda game, name, nth: nth == 1 and name == place and game.play(blinks))
+            check(f'{where}: vòng xoay chớp tắt mỗi giây -> không bấm lại, dừng trong {shop.UNKNOWN_WAIT:g}s của game', r,
+                  r.outcome != 'ok' and nothing_counted(r) and len(r.game.times(place)) == 1
+                  and r.waited - r.bot.spinner_secs < shop.UNKNOWN_WAIT + 3)
+    for place in ('Buy', 'Refresh'):
+        start = PLACES[place][1]
+        r = run(place, [(0.3, 'lost'), (3, 'unknown'), (50, 'spinner')], ignored=99)
+        check(f'{place}: thông báo, màn hình lạ từ giây 3, vòng xoay mãi từ giây 50 -> một lần mất, dừng sau {limit:g}s', r,
+              LOST in r.outcome and nothing_counted(r) and limit <= r.waited < limit + 2.5)
+        r = run(place, [(0.5, 'unknown'), (50, 'spinner'), (62, start)], ignored=1)
+        check(f'{place}: màn hình lạ 50s rồi vòng xoay 12s -> chạy tiếp, giờ chạy có tính vòng xoay', r,
+              r.outcome == 'ok' and counted(r, place) and r.bot.stats.paused_secs == 0)
+        r = run(place, [(0.0, 'lost'), (40, start), (45, 'spinner')], ignored=99)
+        check(f'{place}: thông báo 40s, thấy shop 5s rồi vòng xoay mãi -> một lần mất, dừng sau {limit:g}s', r,
+              LOST in r.outcome and nothing_counted(r) and limit <= r.waited < limit + 1.5)
+        r = run(place, [(0.0, 'lost'), (3, 'spinner'), (4.5, 'lost'), (10, start)], ignored=1)
+        check(f'{place}: vòng xoay giữa hai lần thông báo -> 5s giữa hai lần bấm có tính vòng xoay', r,
+              r.outcome == 'ok' and all(shop.CONNECTION_TAP_EVERY <= gap < shop.CONNECTION_TAP_EVERY + 0.5 for gap in r.game.gaps('message'))
+              and len(r.game.times('message')) == 2)
+        r = run(place, [(0.3, 'spinner')], stop_at=20.0)
+        check(f'{place}: bấm Dừng lúc vòng xoay, chưa Confirm -> dừng ngay', r,
+              r.outcome.startswith('StopRequested') and len(r.game.taps) == 1 and nothing_counted(r) and 20 <= r.waited < 21)
+        r = run(place, [(0.5, 'spinner'), (1240, start)], ignored=1, hidden=(10, 1210))
+        check(f'{place}: thu nhỏ 20 phút lúc vòng xoay -> không tính vào {limit:g}s, chạy tiếp', r, r.outcome == 'ok' and counted(r, place))
+        r = run(place, [(0.5, 'spinner')], ignored=1, hidden=(10, 1210))
+        check(f'{place}: thu nhỏ 20 phút lúc vòng xoay, vòng xoay mãi -> dừng khi thấy đủ {limit:g}s', r,
+              LOST in r.outcome and 1200 + limit <= r.waited < 1200 + limit + 2)
+
+        def before_tap(bot, act=PLACES[place][0]):
+            bot.win.play([(0.0, 'spinner'), (5.0, 'lost'), (8.0, start)])
+            act(bot)
+        r = Run(before_tap, start, look=SLOW_LOOK)
+        out.append((f'{place}: vòng xoay rồi thông báo ngay trước khi bấm -> chỉ bấm thông báo, quét lại',
+                    r.outcome.startswith('ShopWasAway') and {(n, name) for n, _, name in r.game.taps} == {('message', 'lost')}, str(r)))
+
+    class StoppedGame(Game):
+        def capture(self):
+            if self.captures == 9:
+                self.bot.stop()
+            return super().capture()
+    r = Run(lambda bot: bot._run(), 'spinner', kind=StoppedGame, look=SLOW_LOOK)
+    out.append(('mở tool lúc vòng xoay rồi bấm Dừng -> dừng ngay, không báo lỗi', r.reason == 'Stopped by user.' and r.secs < 6, f'{r.reason[:60]} {r}'))
+    return out
+
+
 def main():
     i18n.set_language('en')
     load_frames()
@@ -632,8 +763,8 @@ def main():
         for adb in (False, True):
             results += tap_cases(place, adb)
         results += cover_cases(place)
-    return report(results + away_cases() + reconnect_cases() + odd_picture_cases() + stop_cases() + spend_cases() + popup_open_again_cases() + opening_cases()
-                  + scan_cases() + frozen_cases() + scroll_cases())
+    return report(results + minimized_cases() + away_cases() + reconnect_cases() + odd_picture_cases() + stop_cases() + spend_cases() + popup_open_again_cases() + opening_cases()
+                  + spinner_cases() + scan_cases() + frozen_cases() + scroll_cases())
 
 
 if __name__ == '__main__':

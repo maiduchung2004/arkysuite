@@ -6,6 +6,11 @@ import kotlin.math.max
 import kotlin.math.min
 
 object ColorChecks {
+    private val LOADING_TIPS_Y = intArrayOf(233, 291)
+    private val LOADING_FLANKS_Y = intArrayOf(232, 298)
+    private const val LOADING_TIP = 13
+    private const val LOADING_FLANK = 26
+
     fun connectionBand(img: Img, layout: ShopLayout, xOffset: Int = 0): Boolean {
         require(img.channels == 3)
         val x0 = (layout.CONN_X.first + xOffset).coerceIn(0, img.width)
@@ -51,6 +56,23 @@ object ColorChecks {
             for (i in (y * img.width + x0) * cn until end) if ((d[i].toInt() and 0xFF) >= 115) return false
         }
         return true
+    }
+
+    /** The spinner of a game that waits for its server: a white diamond turning on its upright axis, so its two tips stay in
+     *  place, and beside the tips the dimmed screen is dark (a bright scene lights both places). */
+    fun connectionLoading(img: Img): Boolean {
+        val mid = img.width / 2
+        if (img.channels != 3 || mid < LOADING_FLANK || img.height < LOADING_TIPS_Y.last() + LOADING_TIP) return false
+        fun count(x0: Int, y0: Int, rows: Int, test: (Int) -> Boolean): Int {
+            var n = 0
+            for (y in y0 until y0 + rows) for (x in x0 until x0 + LOADING_TIP) if (test((y * img.width + x) * 3)) n++
+            return n
+        }
+        fun value(i: Int) = img.data[i].toInt() and 0xFF
+        return LOADING_TIPS_Y.all { y -> count(mid - 6, y, LOADING_TIP) { i -> (0..2).all { value(i + it) >= 200 } } >= 8 } &&
+            LOADING_FLANKS_Y.all { y ->
+                listOf(mid - LOADING_FLANK, mid + 14).all { x -> count(x, y, 8) { i -> (0..2).any { value(i + it) >= 130 } } <= 3 }
+            }
     }
 
     fun redMinusBlue(img: Img, rows: Int): FImg {

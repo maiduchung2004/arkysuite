@@ -1,8 +1,6 @@
 package io.github.maiduchung2004.arkysuite
 
 import android.content.Context
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.InsetDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.SpannableStringBuilder
@@ -10,7 +8,6 @@ import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.ForegroundColorSpan
 import android.util.TypedValue
-import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
@@ -75,7 +72,7 @@ internal class NoticeStrip(private val a: MainActivity, bars: Int) {
         setPadding(Ui.dp(a, 16f), 0, Ui.dp(a, 16f), 0)
         Ui.padForInsets(this, bars, left = true, right = true)
         addView(line, Ui.weight())
-        addView(viewButton())
+        addView(Ui.stripButton(a, R.string.btn_view, R.color.arky_fg) { shown?.let(::showDetails) })
     }
     val view = LinearLayout(a).apply {
         orientation = LinearLayout.VERTICAL
@@ -85,24 +82,6 @@ internal class NoticeStrip(private val a: MainActivity, bars: Int) {
     }
     private val renderAtEnd = Runnable { render() }
     private val fetchAgain = Runnable { fetchIfDue() }
-
-    private fun viewButton() = TextView(a).apply {
-        setText(R.string.btn_view)
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-        setTextColor(Ui.color(a, R.color.arky_fg))
-        typeface = Ui.medium
-        val inset = Ui.dp(a, 10f)
-        background = InsetDrawable(GradientDrawable().apply {
-            cornerRadius = Ui.PILL
-            setStroke(Ui.dp(a, 1f), Ui.color(a, R.color.arky_fg))
-        }, 0, inset, 0, inset)
-        val side = Ui.dp(a, 24f)
-        val vertical = Ui.dp(a, 4f) + inset
-        setPadding(side, vertical, side, vertical)
-        minHeight = Ui.dp(a, 48f)
-        gravity = Gravity.CENTER
-        setOnClickListener { shown?.let(::showDetails) }
-    }
 
     fun resume() {
         NoticeFeed.onFetchEnd = {

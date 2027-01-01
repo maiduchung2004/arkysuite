@@ -44,9 +44,11 @@ from adb_game import restore_emulator                                    # noqa:
 import history_ui                                                        # noqa: E402
 from base_frame import BASE_H, BASE_W                                     # noqa: E402
 from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa: E402
-from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, WhiteIcon,  # noqa: E402
-                      is_picture_frozen, prepare_emulator, recover_frozen_capture, wake_frozen_window)
+from bot_base import (IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, WhiteIcon, is_picture_frozen,  # noqa: E402
+                      prepare_emulator, wake_frozen_window)
 from run_log import RunLog                                                # noqa: E402
+from run_waits import (ANSWER_WAIT, CONNECTION_TAP_EVERY, CONNECTION_WAIT, SAME_LOSS, STILL_WAIT, TAPS,  # noqa: E402
+                       UNKNOWN_WAIT, RunWaits)
 from steam_window import (CONNECTION_TAP, capture_blocked, connection_error, is_elevated,  # noqa: E402
                           process_elevated, wake_window_no_focus)
 import tap_random                                                         # noqa: E402
@@ -185,28 +187,24 @@ STORY_SPREAD = (8, 6)
 SKIP_TEXT_REGION = ((310, 215, 650, 270), 'C')
 SKIP_BUTTONS_REGION = ((300, 310, 660, 380), 'C')
 SKIP_CONFIRM = ((560, 345), 'C')
-CONNECTION_WAIT = 60.0
-CONNECTION_TAP_EVERY = 5.0
 
 SCREEN_THRESHOLD = 0.75
 COVERED_BRIGHT = 0.7
-ANSWER_WAIT = 3.0
-TAPS = 3
-COVERED_LIMIT = 15.0
+ELSEWHERE_WAIT = 15.0
 TITLE_REREAD = 3.0
 ANSWERING_SCREENS = ('skip', 'story_skip', 'tutorial', 'popup', 'tap_close', 'defeat', 'retry_popup', 'map', 'camp_topic',
                      'clear', 'mvp', 'area_select')
 TEAM_ENTRY_SCREENS = ('explore', 'battle', 'story_skip', 'skip', 'tutorial', 'tap_close')
-SETTLE = {'mvp': 0.8}
+SETTLE = {'mvp': 1.5}
 SETTLE_DEFAULT = 0.3
+SETTLE_POPUP = 0.6
+NPC_TALK_SETTLE = 3.0  # the NPC's own speech box takes no tap for about 3 s after the bubble shows
 GONE_HOLD = 0.75
 FADE_WAIT = 1.5
 CLEAR_FIRST = 2.1
 LOOP_SLEEP = 0.1
 BATTLE_SLEEP = 0.8
 LONGEST_REST = 1.0
-UNKNOWN_LIMIT = 60.0
-STATIC_LIMIT = 30.0
 STILL_DIFF = 2.0
 JUNCTION_STABLE = 0.6
 JUNCTION_STABLE_SINGLE = 1.8
@@ -214,10 +212,6 @@ JUNCTION_WAIT = 4.0
 MOVE_HOLD = 0.4
 CLICK_MOVE_DELAY = 0.05
 CLICK_HOLD = 0.10
-MIN_CONTENT_W = 720
-POINTER_STILL = 1.0
-POINTER_TIMEOUT = 10.0
-LONG_WAIT = 2.0
 MIN_SHARP_W = 960
 TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
 TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
@@ -1098,16 +1092,18 @@ class StartPressed:
     tapped_at: float
     taps: int = 1
     offered: Shown = field(default_factory=Shown)
-    covered: Shown = field(default_factory=Shown)
     screen: str | None = None
 
     def start_over(self, now):
-        self.tapped_at, self.offered, self.covered, self.screen = now, Shown(), Shown(), None
+        self.tapped_at, self.offered, self.screen = now, Shown(), None
 
 
 class Loss:
-    def __init__(self, now):
-        self.since = self.tapped_at = self.looked_at = now
+    """`since`, `tapped_at` in loss_time(), `looked_at` in game_time()."""
+
+    def __init__(self, now, looked_at):
+        self.since = self.tapped_at = now
+        self.looked_at = looked_at
         self.clear = 0.0
 
     def look(self, now, in_sight):
@@ -1116,12 +1112,13 @@ class Loss:
         self.looked_at = now
 
 
-class LabyrinthBot(RunLog):
+class LabyrinthBot(RunWaits, RunLog):
+    t, BotError, StopRequested = staticmethod(t), BotError, StopRequested
     # Read only by log lines.
     _seen, _seen_at = 'nothing', 0.0
-    _image, _pictured_at = None, 0.0
     _last_tap, _open_tap, _unanswered, _held = None, None, None, None
     _noted = None
+    elsewhere_secs = 0.0    # how long the last action waited over another screen before it gave up
     _morale_unread = False
     way_sign = ''
 
@@ -1166,15 +1163,8 @@ class LabyrinthBot(RunLog):
         self.route = routes.RouteTracker(routes.ROUTES[(RELEASE_LABYRINTH, RELEASE_AREA)])
         self.result = None
         self.outcome = None
-        self._cursor = None
-        self._cursor_moved = 0.0
         self._pause = threading.Event()
-        self.paused = False
-        self.paused_secs = 0.0
-        self.pause_start = None
-        self.waiting = False
         self.started = None
-        self._tap_img = None
         self._still_wake_at = -WAKE_COOLDOWN
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
         os.makedirs(LOGS, exist_ok=True)
@@ -1186,7 +1176,7 @@ class LabyrinthBot(RunLog):
         s = self.vision.screen(img)
         if s != self._seen:
             tap, before = self._open_tap, self._seen_at
-            self._open_tap, self._seen, self._seen_at = None, s, self._pictured_at
+            self._open_tap, self._seen, self._seen_at = None, s, self._picture_at
             self.trace(lambda: f'screen {self._screen_name(s, img)} ' + (
                 f'{(self._seen_at - tap[1]) * 1000:.0f} ms after {tap[0]}' if tap
                 else f'after {(self._seen_at - before) * 1000:.0f} ms'))
@@ -1253,59 +1243,8 @@ class LabyrinthBot(RunLog):
                               for n, (score, bright) in best))
         self.trace(text)
 
-    def failure(self, key, img, tag, **kw):
-        """The error to raise, with the stop picture saved."""
-        return BotError(t(key, **kw) + t('image', path=self.save_debug(img, tag)), key)
-
     def stop(self):
         self._stop.set()
-
-    @property
-    def stopping(self):
-        return self._stop.is_set()
-
-    def request_pause(self):
-        if not self._pause.is_set():
-            self._pause.set()
-            self.log(t('log_pause_requested'))
-
-    def resume(self):
-        self._pause.clear()
-
-    @property
-    def pause_requested(self):
-        return self._pause.is_set()
-
-    def elapsed(self):
-        if self.started is None:
-            return 0.0
-        now = time.time()
-        paused = self.paused_secs + (now - self.pause_start if self.pause_start else 0.0)
-        return now - self.started.timestamp() - paused
-
-    def _game_time(self):
-        return time.time() - self.paused_secs
-
-    def pause_point(self):
-        if not self._pause.is_set() or self.stopping:
-            return False
-        self.paused, self.pause_start = True, time.time()
-        self.log(t('log_paused'), 'warn')
-        self.on_update(self)
-        try:
-            while self._pause.is_set():
-                self.check_stop()
-                time.sleep(0.1)
-        finally:
-            self.paused_secs += time.time() - self.pause_start
-            self.paused, self.pause_start = False, None
-            self.on_update(self)
-        self.log(t('log_resumed'))
-        return True
-
-    def check_stop(self):
-        if self.stopping:
-            raise StopRequested()
 
     def save_debug(self, img, tag):
         path = os.path.join(LOGS, f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png')
@@ -1313,23 +1252,15 @@ class LabyrinthBot(RunLog):
             imwrite(path, img)
         return path
 
-    def wait_restored(self):
-        self.waiting, self.pause_start = True, time.time()
-        self.log(t('log_wait_minimized'), 'warn')
-        self.on_update(self)
-        try:
-            while self.win.alive() and self.win.minimized():
-                self.check_stop()
-                time.sleep(0.2)
-        finally:
-            self.paused_secs += time.time() - self.pause_start
-            self.waiting, self.pause_start = False, None
-            self.on_update(self)
-        self.log(t('log_restored'))
-        self._stop.wait(1.0)
+    def _restore_emulator(self, on_done):
+        restore_emulator(self.win, on_done)
+
+    @property
+    def loss_since(self):
+        return self.loss.since if self.loss else None
 
     def grab(self):
-        img = self.picture()
+        img = super().grab()
         if self.watching:
             self.watch_connection(img)
         return img
@@ -1342,11 +1273,11 @@ class LabyrinthBot(RunLog):
                 if known or not self.in_battle:
                     self.watch_loss(known or self.assign_since is not None)
             return
-        now, loss = self._game_time(), self.loss
+        now, loss = self.loss_time(), self.loss
         self.message_since = self.message_since or now
         shown = now - self.message_since
         if loss:
-            loss.look(now, False)
+            loss.look(self.game_time(), False)
             loss.clear = 0.0
         if shown < LOOP_SLEEP:
             return
@@ -1360,8 +1291,8 @@ class LabyrinthBot(RunLog):
                               look=self.picture):
                 self.message_since = None
                 return
-            self.loss = loss or Loss(self._game_time())
-            self.loss.tapped_at = self._game_time()
+            self.loss = loss or Loss(self.loss_time(), self.game_time())
+            self.loss.tapped_at = self.loss_time()
         elif shown < GONE_HOLD:
             return
         if not self.disconnected:
@@ -1370,12 +1301,12 @@ class LabyrinthBot(RunLog):
         raise ConnectionLost()
 
     def watch_loss(self, in_sight):
-        self.loss.look(self._game_time(), in_sight)
-        if self.loss.clear >= COVERED_LIMIT:
+        self.loss.look(self.game_time(), in_sight)
+        if self.loss.clear >= SAME_LOSS:
             self.loss = None
 
     def start_afresh(self):
-        now = self._game_time()
+        now = self.game_time()
         self.stand = Stand(None, now)
         self.portal_taps = self.way_taps = self.map_looks = 0
         self.way_resumed = self.pending_move
@@ -1384,70 +1315,13 @@ class LabyrinthBot(RunLog):
         if self.loading:
             self.loading.start_over(now)
 
-    def picture(self, timeout=15.0):
-        deadline = time.time() + timeout
-        missed = None
-        while True:
-            self.check_stop()
-            if not self.win.alive():
-                raise stop_error('err_game_closed')
-            if self.win.minimized():
-                if self.cfg.auto_restore:
-                    if getattr(self.win, 'via_adb', False):
-                        restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
-                    else:
-                        self.win.restore_no_focus()
-                        self._stop.wait(1.0)
-                        if not self.win.minimized():
-                            self.log(t('log_auto_restored'), 'warn')
-                if self.win.minimized():
-                    self.wait_restored()
-                deadline = time.time() + timeout
-                continue
-            img = self.win.capture()
-            if img is not None:
-                self._image, self._pictured_at = img, time.time()
-                if missed:
-                    self.trace(lambda: f'picture back after {self._pictured_at - missed:.1f} s')
-                width = self.win.content_width()
-                if width < MIN_CONTENT_W:
-                    self.trace(lambda: f'game width={width} limit={MIN_CONTENT_W}')
-                    raise stop_error('err_small', min=MIN_CONTENT_W)
-                self._diag_buf.remember(img)
-                return img
-            if missed is None:
-                missed = time.time()
-                self.trace(lambda: 'no picture: ' + ' '.join(
-                    f'{name}={getattr(self.win, name)()}' for name in ('alive', 'minimized', 'offscreen', 'content_width')
-                    if hasattr(self.win, name)))
-            if time.time() > deadline:
-                raise stop_error('err_no_capture')
-            time.sleep(0.3)
-
-    def wait_pointer(self):
-        since = time.time()
-        pos = self.win.cursor_on_game()
-        if pos != self._cursor:
-            self._cursor, self._cursor_moved = pos, time.time()
-        while self._cursor is not None and time.time() - self._cursor_moved < POINTER_STILL:
-            self.check_stop()
-            if time.time() - since > POINTER_TIMEOUT:
-                raise stop_error('err_pointer')
-            time.sleep(0.05)
-            pos = self.win.cursor_on_game()
-            if pos != self._cursor:
-                self._cursor, self._cursor_moved = pos, time.time()
-        if time.time() - since > LONG_WAIT:
-            self.trace(lambda: f'waited {time.time() - since:.1f} s for the mouse to rest on the game')
-
     def click(self, at, check, what, strict=True, spread=TAP_OFFSET, look=None, nth=0, most=TAPS, why=None):
         """Taps only if `check(frame)` passes on a frame captured right before. Stop pressed at any time before the
         button goes down also prevents the tap. `at`: a base frame point, or a (point, anchor) constant shifted by the
         layout of that frame. `nth`, `most`, `why` are for the log: number of this tap, its limit, and a function that
         says why the check failed."""
-        self.wait_pointer()
-        img = (look or self.grab)()
         name = what.removeprefix('what_')
+        img = self.picture_for_tap(name, check, look)
         if not check(img):
             self._held_back(name, why or (lambda: f'check failed, screen={self._seen or "unknown"}'))
             if not strict:
@@ -1456,7 +1330,7 @@ class LabyrinthBot(RunLog):
         bx, by = point(img, at) if isinstance(at[1], str) else at
         if self.cfg.tap_offset:
             bx, by = tap_random.jitter(bx, by, spread)
-        age = time.time() - self._pictured_at
+        age = time.time() - self._picture_at
         self._tap_img = img
         hold = tap_random.hold_s(self.cfg.tap_delay, shop=False)
         if hold is not None:
@@ -1464,22 +1338,14 @@ class LabyrinthBot(RunLog):
         else:
             self.win.click(bx, by, before_down=self.check_stop)
         self._tapped(name, bx, by, age, nth, most)
+        if look is None:
+            self.tapped_button(name)
         return True
 
     def pause(self, base):
         wait = tap_random.delay_s(self.cfg.tap_delay, shop=False, base=base)
         if wait > 0:
             self._stop.wait(wait)
-
-    def wait_for(self, cond, timeout, interval=0.1):
-        deadline = self._game_time() + timeout
-        while True:
-            img = self.grab()
-            if cond(img):
-                return img
-            if self._game_time() > deadline:
-                return None
-            time.sleep(interval)
 
     def covered_by_window(self, img):
         return self.see(img) == 'popup' and self.vision.popup(img) == 'other'
@@ -1488,34 +1354,16 @@ class LabyrinthBot(RunLog):
         s = None if self.covered_by_window(img) else self.see(img)
         return None if s == 'connection' else s
 
-    def covered_too_long(self, img):
-        self.trace(f'covered for {COVERED_LIMIT:.0f} s')
-        if self.covered_by_window(img):
-            self.unknown_popup(img)
-
-    def _recover_if_frozen(self, what, recovered):
-        frozen, _ = is_picture_frozen(self.win, self._tap_img, self._image)
-        if not frozen:
-            return 'not_frozen', None
-        if recovered:
-            raise self.failure('err_picture_frozen', self._image, 'picture_frozen', secs=f'{FROZEN_WAIT:.0f}')
-        resumed, img, _ = recover_frozen_capture(
-            self.win, self._tap_img, self.cfg.auto_restore, self.grab, self._stop.wait, self._game_time,
-            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self.check_stop)
-        if not resumed:
-            raise self.failure('err_picture_frozen', img, 'picture_frozen', secs=f'{FROZEN_WAIT:.0f}')
-        return 'resumed', img
-
     def wait_answer(self, offered, answered, overdue=None, unanswered=None, started=None):
-        started = started or self._game_time()
-        shown, covered, recovered = Shown(), Shown(), False
+        started = started or self.game_time()
+        shown, elsewhere, recovered = Shown(), Shown(), False
         while True:
             img = self.grab()
             if answered(img):
                 return img
-            now = self._game_time()
+            now = self.game_time()
             here = offered(img)
-            if shown.look(now, here) >= ANSWER_WAIT:
+            if shown.look(now, here) and self.waited(shown.since) >= ANSWER_WAIT:
                 if self._last_tap:
                     name, tapped_at, nth, most = self._last_tap
                     self.no_answer(name, time.time() - tapped_at, nth, most)
@@ -1527,10 +1375,12 @@ class LabyrinthBot(RunLog):
                         shown = Shown()
                         continue
                 return unanswered and unanswered(img)
-            if covered.look(now, not here) >= COVERED_LIMIT:
-                return self.covered_too_long(img)
-            if now - started >= UNKNOWN_LIMIT:
-                self.trace(f'neither answered nor still for {UNKNOWN_LIMIT:.0f} s')
+            if elsewhere.look(now, not here) >= ELSEWHERE_WAIT:
+                self.trace(f'another screen for {ELSEWHERE_WAIT:.0f} s')
+                self.elsewhere_secs = ELSEWHERE_WAIT
+                return None
+            if now - started >= UNKNOWN_WAIT:
+                self.trace(f'neither answered nor still for {UNKNOWN_WAIT:.0f} s')
                 return overdue and overdue(img)
             time.sleep(0.1)
 
@@ -1538,13 +1388,13 @@ class LabyrinthBot(RunLog):
         """True once `still` stays false for `hold` s or another known screen shows; False if true after ANSWER_WAIT s.
         `tapped_on`: screen at the tap; that screen (a fading popup) does not count as another one.
         `since`: `still` has been false since then; if it turns true again, return False at once."""
-        deadline = since or self._game_time() + ANSWER_WAIT
-        while since is not None or self._game_time() < deadline:
+        tapped = self.game_time()
+        while since is not None or self.waited(tapped) < ANSWER_WAIT:
             img = self.grab()
             if still(img):
                 since = None
             else:
-                now = self._game_time()
+                now = self.game_time()
                 since = since or now
                 s = self.known_screen(img)
                 if s not in (None, 'explore', tapped_on) or now - since >= hold:
@@ -1571,18 +1421,18 @@ class LabyrinthBot(RunLog):
             if self.click(at, click_check, what, strict=False, spread=spread, nth=taps + 1):
                 if not taps and on_tap:
                     on_tap()
-                taps, tapped_at = taps + 1, self._game_time()
+                taps, tapped_at = taps + 1, self.game_time()
                 left = self.gone(still, hold, seen['screen'])
             elif not taps or seen['still']:
                 return False
-            elif self._game_time() - tapped_at >= UNKNOWN_LIMIT:
+            elif self.game_time() - tapped_at >= UNKNOWN_WAIT:
                 break
             else:
-                left = self.gone(still, hold, seen['screen'], since=self._game_time())
+                left = self.gone(still, hold, seen['screen'], since=self.game_time())
             if left:
                 return True
             name = what.removeprefix('what_')
-            self.no_answer(name, self._game_time() - tapped_at, taps)
+            self.no_answer(name, self.game_time() - tapped_at, taps)
             state, fresh = self._recover_if_frozen(name, recovered)
             if state == 'resumed':
                 recovered = True
@@ -1604,11 +1454,10 @@ class LabyrinthBot(RunLog):
         replayed Area the mission shows grey without one."""
         is_clear, stand, recovered = self.on_screen('clear'), self.stand, False
         while True:
-            left = stand.at + (ANSWER_WAIT if stand.taps else CLEAR_FIRST) - self._game_time()
-            if self.wait_for(lambda im: not is_clear(im), left) is not None:
+            if self.wait_for(lambda im: not is_clear(im), ANSWER_WAIT if stand.taps else CLEAR_FIRST, stand.at) is not None:
                 return
             if stand.taps:
-                self.no_answer('clear', self._game_time() - stand.at, stand.taps)
+                self.no_answer('clear', self.game_time() - stand.at, stand.taps)
                 state, fresh = self._recover_if_frozen('clear', recovered)
                 if state == 'resumed':
                     recovered = True
@@ -1618,20 +1467,19 @@ class LabyrinthBot(RunLog):
                 self.stop_on_screen('clear', self.grab())
             self.pause(0)
             if self.click(CLEAR_TAP, is_clear, 'clear', strict=False, nth=stand.taps + 1):
-                stand.tapped(self._game_time())
+                stand.tapped(self.game_time())
 
     def close_popups(self, img):
         v, stand, recovered = self.vision, self.stand, False
         is_popup = self.on_screen('tap_close')
         at = v.tap_close_point(img) if stand.place else None
         if at and max(abs(a - b) for a, b in zip(at, stand.place)) > 8:
-            stand.start_over(self._game_time())
+            stand.start_over(self.game_time())
         while True:
-            left = stand.at + ANSWER_WAIT - self._game_time()
             if stand.taps:
-                if self.wait_for(lambda im: not is_popup(im), left) is not None:
+                if self.wait_for(lambda im: not is_popup(im), ANSWER_WAIT, stand.at) is not None:
                     return
-                self.no_answer('Tap to close', self._game_time() - stand.at, stand.taps)
+                self.no_answer('Tap to close', self.game_time() - stand.at, stand.taps)
                 state, fresh = self._recover_if_frozen('Tap to close', recovered)
                 if state == 'resumed':
                     recovered = True
@@ -1639,22 +1487,22 @@ class LabyrinthBot(RunLog):
                         return
             if stand.taps >= TAPS or self.stands_too_long():
                 self.stop_on_screen('tap_close', self.grab())
-            self.pause(SETTLE_DEFAULT)
+            self.pause(SETTLE_DEFAULT if stand.taps else SETTLE_POPUP)
             img = self.grab()
             at = v.tap_close_point(img) if is_popup(img) else None
             if at is None:
                 return
             if self.click(at, is_popup, 'Tap to close', strict=False, nth=stand.taps + 1):
-                stand.tapped(self._game_time(), at)
+                stand.tapped(self.game_time(), at)
 
     def stands_too_long(self):
-        return self._game_time() - self.stand.since > UNKNOWN_LIMIT
+        return self.game_time() - self.stand.since > UNKNOWN_WAIT
 
     def stop_on_screen(self, screen, img):
         key = {'clear': 'err_clear_stuck', 'tap_close': 'err_popup_stuck'}.get(screen)
         if key:
             raise self.failure(key, img, f'stuck_{screen}')
-        raise self.failure('err_static', img, f'stuck_{screen}', secs=f'{UNKNOWN_LIMIT:.0f}')
+        raise self.failure('err_static', img, f'stuck_{screen}', secs=f'{UNKNOWN_WAIT:.0f}')
 
     def read_morale(self):
         """The morale box animates when the number changes: two reads in a row must match."""
@@ -1703,22 +1551,22 @@ class LabyrinthBot(RunLog):
     def stable_compass(self, options):
         """Returns the latest (frame, buttons, stable?)."""
         v = self.vision
-        since = self._game_time()
+        since = self.game_time()
         deadline = since + JUNCTION_WAIT
         while True:
             self._stop.wait(0.15)
             img = self.grab()
             now = v.compass(img) if self.see(img) == 'explore' else {}
             if set(now) != set(options):
-                options, since = now, self._game_time()
+                options, since = now, self.game_time()
             need = JUNCTION_STABLE_SINGLE if len(options) == 1 else JUNCTION_STABLE
-            if options and self._game_time() - since >= need:
+            if options and self.game_time() - since >= need:
                 return img, options, True
-            if self._game_time() > deadline:
+            if self.game_time() > deadline:
                 return img, options, False
 
     def junction_unsettled(self, img):
-        raise self.failure('err_junction_unsettled', img, 'stuck_junction', secs=f'{UNKNOWN_LIMIT:.0f}')
+        raise self.failure('err_junction_unsettled', img, 'stuck_junction', secs=f'{UNKNOWN_WAIT:.0f}')
 
     def route_unexpected(self, img, ways, expected):
         raise self.failure('err_route_unexpected', img, 'route_unexpected', dirs=routes.dirs_text(ways), expected=expected)
@@ -1730,8 +1578,8 @@ class LabyrinthBot(RunLog):
             if not self.unsettled_since:
                 self.trace(f'direction buttons not settled in {JUNCTION_WAIT:.0f} s, last look: '
                            f'{"".join(options) or "none"}')
-            self.unsettled_since = self.unsettled_since or self._game_time()
-            if self._game_time() - self.unsettled_since > UNKNOWN_LIMIT:
+            self.unsettled_since = self.unsettled_since or self.game_time()
+            if self.game_time() - self.unsettled_since > UNKNOWN_WAIT:
                 self.junction_unsettled(img)
             return
         self.unsettled_since = None
@@ -1792,10 +1640,10 @@ class LabyrinthBot(RunLog):
 
     def skipped_tap(self, what):
         """A skipped tap (pre-tap check failed) does not count as a tap. Returns True once the same target has been
-        skipped for more than UNKNOWN_LIMIT s in a row."""
+        skipped for more than UNKNOWN_WAIT s in a row."""
         if self.skip_since is None or self.skip_since[0] != what:
-            self.skip_since = (what, self._game_time())
-        return self._game_time() - self.skip_since[1] > UNKNOWN_LIMIT
+            self.skip_since = (what, self.game_time())
+        return self.game_time() - self.skip_since[1] > UNKNOWN_WAIT
 
     def talk(self, bubble):
         v, route = self.vision, self.route
@@ -1810,7 +1658,8 @@ class LabyrinthBot(RunLog):
             why[:] = ['bubble gone' if now is None else f'bubble moved ({now[0] - x:+.0f}, {now[1] - y:+.0f})']
             return now is not None and abs(now[0] - x) <= 8 and abs(now[1] - y) <= 8
 
-        self.pause(SETTLE_DEFAULT)
+        waited = route.talk_tries or self.skip_since and self.skip_since[0] == (route.step.npc or 'NPC')
+        self.pause(SETTLE_DEFAULT if waited else NPC_TALK_SETTLE)
         if not self.click((x + NPC_TAP_DX, min(BASE_H - 30, y + NPC_TAP_DY)), same_bubble, route.step.npc or 'NPC',
                           strict=False, spread=(6, 6), nth=route.talk_tries + 1, most=routes.TALK_TRIES,
                           why=lambda: why[0]):
@@ -1825,7 +1674,7 @@ class LabyrinthBot(RunLog):
         self.wait_answer(same_bubble, lambda im: self.known_screen(im) is not None and not same_bubble(im))
 
     def resumed_move(self, options):
-        self.way_resumed, self.way_tapped_at = False, self._game_time()
+        self.way_resumed, self.way_tapped_at = False, self.game_time()
         moved = self.moved(options, self.way_before)
         if moved == 'battle':
             self.way_resumed = self.way_unsure = True
@@ -1853,19 +1702,19 @@ class LabyrinthBot(RunLog):
                         self.junction_unsettled(self.grab())
                     return
                 self.skip_since = None
-                self.way_taps, self.way_tapped_at = self.way_taps + 1, self._game_time()
+                self.way_taps, self.way_tapped_at = self.way_taps + 1, self.game_time()
             self.pending_move, self.way_unsure, self.way_before = True, False, before
             moved = self.moved(options, before)
             if moved is None:
                 return
             if moved:
                 if moved != 'battle':
-                    self.trace(f'team moved {(self._game_time() - self.way_tapped_at) * 1000:.0f} ms after {d}: '
+                    self.trace(f'team moved {(self.game_time() - self.way_tapped_at) * 1000:.0f} ms after {d}: '
                                f'{self.way_sign}')
                     self._open_tap = None
                 self.advance_route()
                 return
-            self.no_answer(d, self._game_time() - self.way_tapped_at, self.way_taps)
+            self.no_answer(d, self.game_time() - self.way_tapped_at, self.way_taps)
             state, _ = self._recover_if_frozen(d, False)
             if state == 'resumed':
                 continue
@@ -1882,15 +1731,15 @@ class LabyrinthBot(RunLog):
 
     def moved(self, options, before):
         """True: moved (compass gone for MOVE_HOLD s, or morale changed); 'battle'; False: compass still shown after
-        ANSWER_WAIT s; None: another screen, or covered over COVERED_LIMIT s.
-        Stops if the compass keeps flickering more than UNKNOWN_LIMIT s after the tap."""
+        ANSWER_WAIT s; None: another screen, or covered over ELSEWHERE_WAIT s.
+        Stops if the compass keeps flickering more than UNKNOWN_WAIT s after the tap."""
         v = self.vision
         walking_since = None
         standing, covered = Shown(), Shown()
         while True:
             img = self.grab()
             s = self.known_screen(img)
-            now = self._game_time()
+            now = self.game_time()
             if s == 'battle':
                 return 'battle'
             if s not in (None, 'explore'):
@@ -1906,11 +1755,12 @@ class LabyrinthBot(RunLog):
                 if walking_since and now - walking_since >= MOVE_HOLD:
                     self.way_sign = 'direction buttons gone'
                     return True
-            if standing.look(now, bool(compass)) >= ANSWER_WAIT:
+            if standing.look(now, bool(compass)) and self.waited(standing.since) >= ANSWER_WAIT:
                 return False
-            if covered.look(now, s is None) >= COVERED_LIMIT:
-                return self.covered_too_long(img)
-            if now - self.way_tapped_at >= UNKNOWN_LIMIT:
+            if covered.look(now, s is None) >= ELSEWHERE_WAIT:
+                self.elsewhere_secs = ELSEWHERE_WAIT
+                return None
+            if now - self.way_tapped_at >= UNKNOWN_WAIT:
                 self.junction_unsettled(img)
             time.sleep(0.05)
 
@@ -1947,7 +1797,7 @@ class LabyrinthBot(RunLog):
                     self.portal_unsettled(self.grab())
                 return
             self.skip_since = None
-            self.portal_taps, self.portal_tapped_at, self.portal_stood = self.portal_taps + 1, self._game_time(), False
+            self.portal_taps, self.portal_tapped_at, self.portal_stood = self.portal_taps + 1, self.game_time(), False
             self.step(t('log_object', what=t('obj_lbl_portal')))
         self.wait_answer(lambda im: v.portal_label(im) is not None, self.on_other_screen('explore'),
                          self.portal_unsettled, self.portal_unanswered, self.portal_tapped_at)
@@ -1956,13 +1806,13 @@ class LabyrinthBot(RunLog):
         self.portal_stood = True
 
     def portal_unsettled(self, img):
-        raise self.failure('err_target_moving', img, 'stuck', what=t('obj_lbl_portal'), secs=f'{UNKNOWN_LIMIT:.0f}')
+        raise self.failure('err_target_moving', img, 'stuck', what=t('obj_lbl_portal'), secs=f'{UNKNOWN_WAIT:.0f}')
 
     def handle_defeat(self, img):
         v = self.vision
         if self.retried and self.wait_for(lambda im: self.see(im) != 'defeat', FADE_WAIT) is not None:
             return
-        self.defeat_since = self.defeat_since or self._game_time()
+        self.defeat_since = self.defeat_since or self.game_time()
         free = v.retry_free(img)
         self.trace_new('retry', (free, self.defeat_since), lambda: (
             f'Retry {"free" if free else "not free"}: {self._score("retry_free")} limit={SCREEN_THRESHOLD}, '
@@ -1974,8 +1824,8 @@ class LabyrinthBot(RunLog):
             self.leave()
             if self.leaving and not leaving and not self.retried:
                 self.save_debug(img, 'retry_not_free')
-        if self.defeat_since and self._game_time() - self.defeat_since > STATIC_LIMIT:
-            raise self.failure('err_static', img, 'stuck_defeat', secs=f'{STATIC_LIMIT:.0f}')
+        if self.defeat_since and self.game_time() - self.defeat_since > UNKNOWN_WAIT:
+            raise self.failure('err_static', img, 'stuck_defeat', secs=f'{UNKNOWN_WAIT:.0f}')
 
     def retry(self):
         v = self.vision
@@ -2016,10 +1866,10 @@ class LabyrinthBot(RunLog):
             self.act(RETRY_POP_CANCEL, still, 'Cancel', spread=RETRY_POP_CANCEL_SPREAD)
             raise self.failure('err_retry_not_free', img, 'retry_not_free')
 
-        if self.confirm_taps and self._game_time() - self.confirm_tapped_at < ANSWER_WAIT:
+        if self.confirm_taps and self.waited(self.confirm_tapped_at) < ANSWER_WAIT:
             return
         if self.confirm_taps:
-            self.no_answer('Confirm (Free)', self._game_time() - self.confirm_tapped_at, self.confirm_taps)
+            self.no_answer('Confirm (Free)', self.game_time() - self.confirm_tapped_at, self.confirm_taps)
             state, img = self._recover_if_frozen('Confirm (Free)', False)
             if state == 'resumed' and not still(img):
                 return
@@ -2029,7 +1879,7 @@ class LabyrinthBot(RunLog):
         if not self.click(RETRY_POP_CONFIRM, lambda im: still(im) and v.retry_pop_free(im), 'Confirm (Free)',
                           strict=False, spread=RETRY_POP_CONFIRM_SPREAD, nth=self.confirm_taps + 1):
             return
-        self.confirm_taps, self.confirm_tapped_at = self.confirm_taps + 1, self._game_time()
+        self.confirm_taps, self.confirm_tapped_at = self.confirm_taps + 1, self.game_time()
         self.question_gone_since = None
         after = self.wait_for(lambda im: not still(im), ANSWER_WAIT)
         if after is None or self.known_screen(after) is None:
@@ -2049,8 +1899,8 @@ class LabyrinthBot(RunLog):
         elif s is not None:
             self.free_retry_used()
         else:
-            self.question_gone_since = self.question_gone_since or self._game_time()
-            if self._game_time() - self.question_gone_since >= GONE_HOLD:
+            self.question_gone_since = self.question_gone_since or self.game_time()
+            if self.game_time() - self.question_gone_since >= GONE_HOLD:
                 self.free_retry_used()
 
     def head_for_exit(self, img):
@@ -2143,14 +1993,14 @@ class LabyrinthBot(RunLog):
         return tapped
 
     def entry_auto_on(self):
-        deadline = self._game_time() + ENTRY_TOPBAR_WAIT
-        while self._game_time() < deadline and not self.vision.topbar_ok(self.grab()):
+        deadline = self.game_time() + ENTRY_TOPBAR_WAIT
+        while self.game_time() < deadline and not self.vision.topbar_ok(self.grab()):
             self._stop.wait(0.2)
             self.check_stop()
         for _ in range(2):
             if not self.set_auto(True):
                 break
-        self.auto_checked = self._game_time()
+        self.auto_checked = self.game_time()
 
     def handle_camp(self, s, img):
         v = self.vision
@@ -2158,9 +2008,9 @@ class LabyrinthBot(RunLog):
         if s == 'camp_scene':
             bubbles = v.camp_bubbles(img)
             if not bubbles:
-                self.camp_empty_since = self.camp_empty_since or self._game_time()
-                if self._game_time() - self.camp_empty_since > STATIC_LIMIT:
-                    raise self.failure('err_camp_no_talk', img, 'camp_no_talk', secs=f'{STATIC_LIMIT:.0f}')
+                self.camp_empty_since = self.camp_empty_since or self.game_time()
+                if self.game_time() - self.camp_empty_since > STILL_WAIT:
+                    raise self.failure('err_camp_no_talk', img, 'camp_no_talk', secs=f'{STILL_WAIT:.0f}')
                 return
             self.camp_empty_since = None
             left = [b for b in bubbles if all(abs(b[0] - x) > 25 for x in self.camp_skipped)]
@@ -2222,7 +2072,7 @@ class LabyrinthBot(RunLog):
                 self.vision.team_power_key(img) if screen == 'team' else None)
 
     def _verified_offer(self, img, screen):
-        deadline = self._game_time() + TITLE_REREAD
+        deadline = self.game_time() + TITLE_REREAD
         while True:
             try:
                 self._require_labyrinth(img, screen)
@@ -2233,7 +2083,7 @@ class LabyrinthBot(RunLog):
             except LabyrinthMismatch:
                 raise
             except BotError:
-                if self._game_time() > deadline:
+                if self.game_time() > deadline:
                     raise
             self._stop.wait(0.3)
             self.check_stop()
@@ -2292,7 +2142,7 @@ class LabyrinthBot(RunLog):
 
         self.click(TEAM_START, check, 'Start', nth=1)
         self.entered, self.entry_check = True, True
-        self.loading = StartPressed(tapped[0], self._game_time())
+        self.loading = StartPressed(tapped[0], self.game_time())
         self.log(t('log_wait_entry'))
 
     def _start_offered(self, live):
@@ -2301,14 +2151,13 @@ class LabyrinthBot(RunLog):
                 and same_key(self.vision.team_power_key(live), offer[2], TEAM_POWER_DIFF))
 
     def _wait_entry(self, img, s):
-        start, now = self.loading, self._game_time()
+        start, now = self.loading, self.game_time()
         start.screen = s
-        covered = start.covered.look(now, s == 'popup')
         offered = self._start_offered(img)
         shown = start.offered.look(now, offered)
         waited = now - start.tapped_at
-        if offered and waited < UNKNOWN_LIMIT:
-            if shown < ANSWER_WAIT:
+        if waited < UNKNOWN_WAIT:
+            if not shown or self.waited(start.offered.since) < ANSWER_WAIT:
                 return
             self.no_answer('Start', waited, start.taps)
             state, fresh = self._recover_if_frozen('Start', False)
@@ -2317,10 +2166,8 @@ class LabyrinthBot(RunLog):
             if start.taps < TAPS:
                 self.pause(0)
                 if self.click(TEAM_START, self._start_offered, 'Start', strict=False, nth=start.taps + 1):
-                    start.taps, start.tapped_at, start.offered = start.taps + 1, self._game_time(), Shown()
+                    start.taps, start.tapped_at, start.offered = start.taps + 1, self.game_time(), Shown()
                 return
-        elif not offered and waited < STATIC_LIMIT and covered < COVERED_LIMIT:
-            return
         raise self.failure('err_team_entry_timeout', img, 'entry')
 
     def _mark_activity(self):
@@ -2349,17 +2196,17 @@ class LabyrinthBot(RunLog):
         raise Finished('done_exit', battles=self.battles, morale=self.morale)
 
     def _loop(self):
-        deadline = self._game_time() + TITLE_REREAD
+        deadline = self.game_time() + TITLE_REREAD
         while True:
             img = self.grab()
             first = self.see(img)
             if first in ('area_select', 'team', 'auto_assign'):
                 break
-            if self._game_time() > deadline:
+            if self.game_time() > deadline:
                 raise self.failure('err_not_ready', img, 'not_ready')
             self._stop.wait(0.3)
         if first != 'auto_assign':
-            deadline = self._game_time() + TITLE_REREAD
+            deadline = self.game_time() + TITLE_REREAD
             while True:
                 try:
                     self._require_labyrinth(img, first)
@@ -2367,7 +2214,7 @@ class LabyrinthBot(RunLog):
                 except LabyrinthMismatch:
                     raise
                 except BotError:
-                    if self._game_time() > deadline:
+                    if self.game_time() > deadline:
                         raise
                 self._stop.wait(0.3)
                 self.check_stop()
@@ -2393,9 +2240,8 @@ class LabyrinthBot(RunLog):
 
     def _play(self):
         v = self.vision
-        clock = self._game_time
+        clock = self.game_time
         away = self.paused_secs
-        window_shown = Shown()
         ref, raw_ref, still_since, known_at = None, None, clock(), clock()
         explore_since = None
         tutorial_at, tutorial_shown, tutorial_taps = None, Shown(), 0
@@ -2409,7 +2255,6 @@ class LabyrinthBot(RunLog):
             s = None if message else s
             strange = self.covered_by_window(img)
             known = s is not None and not strange
-            window_secs = window_shown.look(clock(), strange)
             if known and s != self.stand.screen:
                 self.stand = Stand(s, clock())
             self.stand.look(clock(), known)
@@ -2495,7 +2340,7 @@ class LabyrinthBot(RunLog):
                                   strict=False, spread=STORY_SPREAD, nth=tutorial_taps + 1):
                         tutorial_at, tutorial_shown, tutorial_taps = clock(), Shown(), tutorial_taps + 1
             elif strange:
-                if window_secs >= COVERED_LIMIT:
+                if clock() - known_at > UNKNOWN_WAIT:
                     self.unknown_popup(img)
             elif s == 'popup':
                 self.handle_popup(img)
@@ -2506,6 +2351,7 @@ class LabyrinthBot(RunLog):
                 elif clock() - self.assign_since > AUTO_ASSIGN_WAIT:
                     raise self.failure('err_assign_timeout', img, 'auto_assign', secs=f'{AUTO_ASSIGN_WAIT:.0f}')
             elif self.assign_since is not None and s is None:
+                known_at = clock()
                 if clock() - self.assign_since > AUTO_ASSIGN_WAIT:
                     raise self.failure('err_assign_timeout', img, 'auto_assign', secs=f'{AUTO_ASSIGN_WAIT:.0f}')
             elif s == 'tap_close':
@@ -2566,8 +2412,8 @@ class LabyrinthBot(RunLog):
                     self.tap_portal(img)
                 else:
                     explore_since = explore_since or clock()
-                    if clock() - explore_since > UNKNOWN_LIMIT:
-                        raise self.failure('err_static', img, 'stuck_explore', secs=f'{UNKNOWN_LIMIT:.0f}')
+                    if clock() - explore_since > UNKNOWN_WAIT:
+                        raise self.failure('err_static', img, 'stuck_explore', secs=f'{UNKNOWN_WAIT:.0f}')
             elif s == 'map':
                 self.handle_map(img)
             elif s in ('camp_scene', 'camp_topic', 'camp_dialog'):
@@ -2589,11 +2435,10 @@ class LabyrinthBot(RunLog):
                     raise self.failure('err_team_again', img, 'team_again')
                 self._press_start(img)
             elif self.disconnected:
-                waited, limit = (still_since, STATIC_LIMIT) if self.in_battle else (self.loss.since, CONNECTION_WAIT)
-                if clock() - waited > limit:
+                if clock() - still_since > STILL_WAIT if self.in_battle else self.loss_time() - self.loss.since > CONNECTION_WAIT:
                     self.no_connection(img)
             else:
-                if tutorial_at is not None and clock() - tutorial_at > STATIC_LIMIT:
+                if tutorial_at is not None and clock() - tutorial_at > STILL_WAIT:
                     self.unknown_popup(img)
                 if clock() - still_since >= IDLE_FROZEN_CHECK and clock() - self._still_wake_at >= WAKE_COOLDOWN:
                     frozen, reason = is_picture_frozen(self.win, raw_ref, img)
@@ -2601,12 +2446,13 @@ class LabyrinthBot(RunLog):
                         woke = wake_frozen_window(self.win, self.cfg.auto_restore, reason, self.log, t('log_auto_woke'))
                         if woke or reason is None:
                             self._still_wake_at = clock()
-                if clock() - still_since > STATIC_LIMIT:
-                    raise self.failure('err_static', img, 'unknown_screen', secs=f'{STATIC_LIMIT:.0f}')
-                if not self.in_battle and clock() - known_at > UNKNOWN_LIMIT:
-                    raise self.failure('err_unknown_screen', img, 'unknown_screen', secs=f'{UNKNOWN_LIMIT:.0f}')
+                if self.in_battle:
+                    known_at = still_since
+                if clock() - known_at > UNKNOWN_WAIT:
+                    raise self.failure('err_static' if self.in_battle else 'err_unknown_screen', img, 'unknown_screen',
+                                       secs=f'{UNKNOWN_WAIT:.0f}')
             if known:
-                known_at = clock()
+                known_at, self.elsewhere_secs = clock() - self.elsewhere_secs, 0.0
             self._stop.wait(BATTLE_SLEEP if s == 'battle' else LOOP_SLEEP)
 
     def _run(self):

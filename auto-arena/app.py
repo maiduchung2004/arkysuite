@@ -12,7 +12,7 @@ import sys
 from threading import Event, Thread
 from time import monotonic
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 import traceback
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / 'shared'))
@@ -39,6 +39,7 @@ from hub_link import EmbeddedRoot, TOOL_SIZE, TapRight, VERSION, single_instance
 from lang import detect
 from numfmt import NO_DATA, compact_number, number
 from opt_in import default_dir, load_json, save_json
+import message_box as messagebox
 import report
 from run_log import LogView, RunLog
 import history_ui
@@ -411,6 +412,7 @@ class App:
         self.style = ttk.Style(root)
         self.style.theme_use('clam')
         self.skin = Skin(root, self.style)
+        messagebox.setup(root, lambda: (self.skin.colors, self.language))
         px = self.skin.px
         self.skin.apply(PALETTES[self.theme])
         root.title(TITLE)
@@ -1889,6 +1891,8 @@ class App:
                 ),
                 on_wait=lambda waiting: self.events.put(('status', WAITING if waiting else FIGHTING)),
                 hero_filter=active_filter,
+                on_minimized=lambda: log.log(
+                    translate(language, 'The game is minimized: the run waits until you open it again.'), 'warn'),
             )
             elapsed = monotonic() - started
             message = REASONS.get(result.stop_reason, 'The game screen could not be verified')

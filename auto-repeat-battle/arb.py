@@ -23,9 +23,11 @@ import win32api
 from i18n import t
 from adb_game import restore_emulator
 import history_ui
-from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, WhiteIcon,
-                      is_picture_frozen, prepare_emulator, recover_frozen_capture, wake_frozen_window)
+from bot_base import (IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, WhiteIcon, is_picture_frozen,
+                      prepare_emulator, wake_frozen_window)
 from run_log import RunLog
+from run_waits import (ANSWER_WAIT, CONNECTION_TAP_EVERY, CONNECTION_WAIT, LONG_WAIT, SAME_LOSS, STILL_WAIT, TAPS,
+                       UNKNOWN_WAIT, RunWaits)
 import steam_window
 import tap_random
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, MIN_SHARP_W, imread, imwrite, keep_awake  # noqa: F401
@@ -143,18 +145,15 @@ FRIENDLY_DIR_REGIONS = {
 FRIENDLY_DIR_THRESHOLD = 0.72
 FRIENDLY_DIR_RED_PX = 20
 FRIENDLY_DIR_SPREAD = (12, 12)
-CONNECTION_WAIT = 60.0
-CONNECTION_TAP_EVERY = 5.0
 
 SCREEN_THRESHOLD = 0.75
 ICON_THRESHOLD = 0.80
 COVERED_BRIGHT = 0.7
 BORDER_ON = 140
-ANSWER_WAIT = 3.0
-TAPS = 3
-SETTLE = {'result': 0.8}
-SETTLE_RESULT_TO_STAGE = 1.0
-SETTLE_DEFAULT = 0.10
+# Seconds before the first tap on a screen: the game shows a screen before it takes taps. Skip takes them at once.
+SETTLE = {'result': 1.5, 'skip': 0.1, 'story_skip': 0.1}
+SETTLE_POPUP = 0.6
+SETTLE_DEFAULT = 0.3
 GONE_HOLD = 0.6
 GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8, 'skip': 0.3, 'story_skip': 0.3}
 STORY_TEAM_LEFT_HOLD = 2.0
@@ -162,21 +161,14 @@ CLEAR_FIRST = 0.35
 POPUP_MOVED = 6
 LOOP_SLEEP = 0.1
 BATTLE_SLEEP = 0.8
-UNKNOWN_LIMIT = 60.0
-STATIC_LIMIT = 30.0
 STILL_DIFF = 2.0
-COVERED_LIMIT = 15.0
 BETWEEN_BATTLES = ('ready', 'story_team', 'try_again', 'supporter', 'stage', 'quick')
-MIN_CONTENT_W = 720
-POINTER_STILL = 1.0
-POINTER_TIMEOUT = 10.0
 ENERGY_PER_LEIF = 80
 TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
 TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
 TAP_OFFSET = tap_random.TAP_OFFSET
 HISTORY = os.path.join(LOGS, 'history.csv')
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
-LOG_WAIT = 2.0
 LOG_UNKNOWN = 1.0
 DIAG = os.path.join(LOGS, 'diag')
 DIAG_KEEP_RUNS = 5
@@ -721,10 +713,10 @@ def has_stage_below(img, left_offset=0):
     return stage_below_score(img, left_offset) >= STAGE_BELOW_THRESHOLD
 
 
-class RepeatBot(RunLog):
+class RepeatBot(RunWaits, RunLog):
+    t, BotError, StopRequested = staticmethod(t), BotError, StopRequested
     _seen, _seen_at, _unknown_since = 'start', 0.0, None
     _tapped, _tap_at, _held = None, 0.0, ('', 0.0)
-    _picture_at, _no_picture_since = 0.0, None
 
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
                  on_activity=None, on_crash=None):
@@ -743,23 +735,13 @@ class RepeatBot(RunLog):
         self.leif_used = 0
         self.result = None
         self.outcome = None
-        self._cursor = None
-        self._cursor_moved = 0.0
         self._pause = threading.Event()
-        self.paused = False
-        self.paused_secs = 0.0
-        self.pause_start = None
-        self.waiting = False
         self.waiting_reason = ''
-        self._shift = 0.0
         self.started = None
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
         self._recent = self._diag_buf.recent
-        self._slow_logged_at = 0.0
         self._reconnected_at = None
         self._last_check = None
-        self._last_img = None
-        self._tap_img = None
         self._battle_wake_at = -WAKE_COOLDOWN
         self._purchase_unproven = False
         os.makedirs(LOGS, exist_ok=True)
@@ -806,29 +788,12 @@ class RepeatBot(RunLog):
     def _held_back(self, what, why):
         """The main loop may refuse the same tap many times a second: only the first one has a line."""
         now = time.time()
-        if what != self._held[0] or now - self._held[1] >= LOG_WAIT:
+        if what != self._held[0] or now - self._held[1] >= LONG_WAIT:
             self.trace(lambda: f'tap {what} held back: {why() if callable(why) else why}')
         self._held = what, now
 
-    def _waited(self, since, what):
-        secs = time.time() - since
-        if secs >= LOG_WAIT:
-            self.trace(f'waited {secs:.1f} s for {what}')
-
-    def _window_text(self):
-        looks = ((name, getattr(self.win, name, None)) for name in ('minimized', 'offscreen', 'content_width'))
-        return ' '.join(f'{name}={look()}' for name, look in looks if look)
-
-    def _capture(self):
-        self._picture_at = time.time()
-        img = self.win.capture()
-        if img is None and self._no_picture_since is None:
-            self._no_picture_since = self._picture_at
-            self.trace(lambda: f'no picture: {self._window_text()}')
-        elif img is not None and self._no_picture_since is not None:
-            self.trace(f'picture back after {time.time() - self._no_picture_since:.1f} s')
-            self._no_picture_since = None
-        return img
+    def _restore_emulator(self, on_done):
+        restore_emulator(self.win, on_done)
 
     def _auto_text(self):
         score, white = self.vision.auto_seen
@@ -837,54 +802,6 @@ class RepeatBot(RunLog):
     def stop(self):
         self._stop.set()
 
-    @property
-    def stopping(self):
-        return self._stop.is_set()
-
-    def request_pause(self):
-        """Pauses at the next safe point: between battles, just before a tap, never mid-battle."""
-        if not self._pause.is_set():
-            self._pause.set()
-            self.log(t('log_pause_requested'))
-
-    def resume(self):
-        self._pause.clear()
-
-    @property
-    def pause_requested(self):
-        return self._pause.is_set()
-
-    def elapsed(self):
-        if self.started is None:
-            return 0.0
-        now = time.time()
-        paused = self.paused_secs + (now - self.pause_start if self.pause_start else 0.0)
-        return now - self.started.timestamp() - paused
-
-    def _game_time(self):
-        return time.time() - self.paused_secs
-
-    def pause_point(self):
-        if not self._pause.is_set() or self.stopping:
-            return False
-        self.paused, self.pause_start = True, time.time()
-        self.log(t('log_paused'), 'warn')
-        self.on_update(self)
-        try:
-            while self._pause.is_set():
-                self.check_stop()
-                time.sleep(0.1)
-        finally:
-            self._waited(self.pause_start, 'Resume')
-            self.paused_secs += time.time() - self.pause_start
-            self.paused, self.pause_start = False, None
-            self.on_update(self)
-        self.log(t('log_resumed'))
-        return True
-
-    def _remember(self, img):
-        self._diag_buf.remember(img)
-
     def dump_recent(self):
         return self._diag_buf.dump(os.path.join(DIAG, f'run_{self.run_id}'), DIAG, DIAG_KEEP_RUNS)
 
@@ -892,10 +809,6 @@ class RepeatBot(RunLog):
         """A player often presses Stop because something looks wrong. A folder of another kind, so that these never
         push out the pictures of failed runs."""
         self._diag_buf.dump(os.path.join(DIAG, f'stopped_{self.run_id}'), DIAG, DIAG_KEEP_RUNS, STOPPED_FRAMES)
-
-    def check_stop(self):
-        if self.stopping:
-            raise StopRequested()
 
     def save_debug(self, img, tag):
         path = os.path.join(LOGS, f'{datetime.now():%Y%m%d_%H%M%S}_{tag}.png')
@@ -908,40 +821,18 @@ class RepeatBot(RunLog):
             self.trace(lambda: f'[diag] {tag} frame={img.shape[1]}x{img.shape[0]}{raw_part} {self.vision.diagnose(img)}')
         return path
 
-    def wait_restored(self):
-        """Minimised game: wait with no limit (F8 / Stop still work). The wait counts as a pause: not in the run time,
-        minute limit or per-battle limit."""
-        self.waiting, self.waiting_reason, self.pause_start = True, 'minimized', time.time()
-        self.log(t('log_wait_minimized'), 'warn')
-        self.on_update(self)
-        try:
-            while self.win.alive() and self.win.minimized():
-                self.check_stop()
-                time.sleep(0.2)
-        finally:
-            self._waited(self.pause_start, 'the game window to be restored')
-            waited = time.time() - self.pause_start
-            self.paused_secs += waited
-            self._shift += waited
-            self.waiting, self.waiting_reason, self.pause_start = False, '', None
-            self.on_update(self)
-        self.log(t('log_restored'))
-        self._stop.wait(1.0)
-
     def wait_story_team(self):
-        """Never tap Start Quest for the user (the team could be wrong): alert and wait for them.
-        The wait does not count as run time."""
-        self.waiting, self.waiting_reason, self.pause_start = True, 'story_team', time.time()
+        """Never tap Start Quest for the user (the team could be wrong): alert and wait for them."""
+        self.waiting_reason = 'story_team'
         self.log(t('log_story_team_wait'), 'warn')
-        self.on_update(self)
         left_since = now = None
-        try:
+        with self.player_time('waiting', 'the player to start the Story Team battle'):
             while True:
                 self.check_stop()
                 if not self.win.alive():
                     raise BotError(t('err_game_closed'), 'err_game_closed')
                 if not self.win.minimized():
-                    im = self._capture()
+                    im = self.win.capture()
                     now = self.vision.screen(im) if im is not None else None
                     if im is not None and now != 'story_team':
                         if now in ('skip', 'story_skip', 'clear', 'result', 'stage', 'try_again'):
@@ -952,13 +843,8 @@ class RepeatBot(RunLog):
                     else:
                         left_since = None
                 time.sleep(0.25)
-        finally:
-            self._waited(self.pause_start, f'the player to start the Story Team battle, last screen {now or "unknown"}')
-            waited = time.time() - self.pause_start
-            self.paused_secs += waited
-            self._shift += waited
-            self.waiting, self.waiting_reason, self.pause_start = False, '', None
-            self.on_update(self)
+            self.waiting_reason = ''
+        self.trace(f'last screen of the Story Team wait: {now or "unknown"}')
         self.log(t('log_story_team_resumed'))
         return self.vision.screen(self.grab())
 
@@ -982,63 +868,6 @@ class RepeatBot(RunLog):
             if self.vision.screen(img) != 'story_team':
                 return False
             looks, was_full = looks + 1, full
-
-    def grab(self, timeout=15.0):
-        deadline = time.time() + timeout
-        while True:
-            self.check_stop()
-            if not self.win.alive():
-                raise BotError(t('err_game_closed'), 'err_game_closed')
-            if self.win.minimized():
-                if self.cfg.auto_restore:
-                    if self.adb:
-                        restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
-                    else:
-                        self.win.restore_no_focus()
-                        self._stop.wait(1.0)
-                        if not self.win.minimized():
-                            self.log(t('log_auto_restored'), 'warn')
-                if self.win.minimized():
-                    self.wait_restored()
-                deadline = time.time() + timeout
-                continue
-            t0 = time.perf_counter()
-            img = self._capture()
-            dt_ms = (time.perf_counter() - t0) * 1000.0
-            if dt_ms > 500.0:
-                now = time.monotonic()
-                if now - self._slow_logged_at >= 5.0:
-                    self._slow_logged_at = now
-                    self.trace(f'[slow] capture={dt_ms:.0f}ms')
-            if img is not None:
-                if self.win.content_width() < MIN_CONTENT_W:
-                    self.trace(lambda: f'game too small: {self._window_text()} limit={MIN_CONTENT_W}')
-                    raise BotError(t('err_small', min=MIN_CONTENT_W), 'err_small')
-                self._remember(img)
-                self._last_img = img
-                return img
-            if time.time() > deadline:
-                self._waited(self._no_picture_since, 'a picture')
-                raise BotError(t('err_no_capture'), 'err_no_capture')
-            time.sleep(0.3)
-
-    def wait_pointer(self):
-        if self.adb:
-            return
-        since = time.time()
-        pos = self.win.cursor_on_game()
-        if pos != self._cursor:
-            self._cursor, self._cursor_moved = pos, time.time()
-        while self._cursor is not None and time.time() - self._cursor_moved < POINTER_STILL:
-            self.check_stop()
-            if time.time() - since > POINTER_TIMEOUT:
-                self._waited(since, 'the pointer to rest')
-                raise BotError(t('err_pointer'), 'err_pointer')
-            time.sleep(0.03)
-            pos = self.win.cursor_on_game()
-            if pos != self._cursor:
-                self._cursor, self._cursor_moved = pos, time.time()
-        self._waited(since, 'the pointer to rest')
 
     def tap_battle_auto(self, point):
         self.wait_pointer()
@@ -1070,8 +899,7 @@ class RepeatBot(RunLog):
         else returns False. Stop pressed at any time before the button goes down also prevents the tap. `on_send()` runs
         only when the tap is about to be sent. For the log: `what` is the English name of the button, `nth` the number of
         the try (0: no limit on tries), `why` the reason when `check` fails (text or function)."""
-        self.wait_pointer()
-        img = self._last_check = self.grab()
+        img = self._last_check = self.picture_for_tap(what, check)
         if not check(img):
             self._held_back(what, why)
             return False
@@ -1091,6 +919,8 @@ class RepeatBot(RunLog):
         else:
             self.win.click(bx, by, before_down=before_down)
         self._tapped, self._tap_at, self._held = what, sent_at, ('', 0.0)
+        if what != 'Reconnect':
+            self.tapped_button(what)
         self.trace(lambda: f'tap {what} ({bx:.0f}, {by:.0f}){f" try {nth}/{TAPS}" if nth else ""} '
                            f'picture={(sent_at - self._picture_at) * 1000:.0f} ms: sent')
         return True
@@ -1099,25 +929,6 @@ class RepeatBot(RunLog):
         wait = tap_random.delay_s(self.cfg.tap_delay, shop=False, base=base)
         if wait > 0:
             self._stop.wait(wait)
-
-    def nap(self, interval):
-        """An ADB capture (screencap 0.15-0.45 s) already counts toward the wait, so only the rest of `interval` is
-        slept; the Steam window sleeps the full `interval`."""
-        if self.adb:
-            interval -= getattr(self.win, 'last_capture_ms', 0.0) / 1000.0
-            if interval <= 0:
-                return
-        time.sleep(interval)
-
-    def wait_for(self, cond, timeout, interval=0.1):
-        deadline = self._game_time() + timeout
-        while True:
-            img = self.grab()
-            if cond(img):
-                return img
-            if self._game_time() > deadline:
-                return None
-            self.nap(interval)
 
     def leif_limit_reached(self):
         return self.cfg.max_leif > 0 and self.leif_used >= self.cfg.max_leif
@@ -1134,21 +945,6 @@ class RepeatBot(RunLog):
             return PopupLeft()
         return BotError(t('err_screen_changed', what=what) + t('image', path=self.save_debug(self._last_check, 'screen_changed')),
                         'err_screen_changed')
-
-    def _recover_if_frozen(self, what, recovered):
-        frozen, _ = is_picture_frozen(self.win, self._tap_img, self._last_img)
-        if not frozen:
-            return 'not_frozen', None
-        if recovered:
-            raise BotError(t('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}')
-                           + t('image', path=self.save_debug(self._last_img, 'picture_frozen')), 'err_picture_frozen')
-        resumed, img, _ = recover_frozen_capture(
-            self.win, self._tap_img, self.cfg.auto_restore, self.grab, self._stop.wait, self._game_time,
-            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self.check_stop)
-        if not resumed:
-            raise BotError(t('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}')
-                           + t('image', path=self.save_debug(img, 'picture_frozen')), 'err_picture_frozen')
-        return 'resumed', img
 
     def click_in_popup(self, point, check, what, done, shown=None):
         """`what` is the English name for the log, `shown` the name in the message for the player."""
@@ -1182,30 +978,28 @@ class RepeatBot(RunLog):
             if not self.click(self._pt(CONNECTION_TAP, 'C', img), self.vision.is_connection_error, 'Reconnect'):
                 return False
             self._reconnected_at = time.time()
+            if self.loss_since is None:
+                self.loss_since = self.loss_time()
         return True
 
     def _connection_lost(self, img, since):
-        return BotError(t('err_connection', secs=f'{time.time() - since:.0f}')
-                        + t('image', path=self.save_debug(img, 'connection')), 'err_connection')
+        return self.failure('err_connection', img, 'connection', secs=f'{self.loss_time() - since:.0f}')
 
     def wait_for_purchase(self, is_offered):
-        tapped = offered_since = self._game_time()
-        covered_since = None
+        tapped = offered_since = self.game_time()
         while True:
             img = self.grab()
             s = self._look(img)
             if s in BETWEEN_BATTLES:
                 return BuyAnswer.PROVEN
-            now = self._game_time()
+            now = self.game_time()
             offered = s == 'energy_popup' and is_offered(img)
-            covered = not offered and s in ('energy_popup', 'covered')
             offered_since = (offered_since or now) if offered else None
-            covered_since = (covered_since or now) if covered else None
-            if offered and now - offered_since >= ANSWER_WAIT:
+            if offered and self.waited(offered_since) >= ANSWER_WAIT:
                 return BuyAnswer.STILL_OFFERED
-            if covered and now - covered_since >= COVERED_LIMIT or now - tapped >= UNKNOWN_LIMIT:
-                self.trace(lambda: f'waited {now - tapped:.1f} s for the stage after Buy: last screen {s or "unknown"}, popup covered '
-                                   f'or changed for {now - covered_since if covered else 0:.1f} s, {self._diag_buf.still()}')
+            if now - tapped >= UNKNOWN_WAIT:
+                self.trace(lambda: f'waited {now - tapped:.1f} s for the stage after Buy: last screen {s or "unknown"}, '
+                                   f'{self._diag_buf.still()}')
                 return BuyAnswer.NOT_PROVEN
             if s == 'connection':
                 self.reconnect(img)
@@ -1290,9 +1084,8 @@ class RepeatBot(RunLog):
         hold = GONE_HOLD_STATE.get(state, GONE_HOLD)
         if self.adb:
             self._stop.wait(0.08)
-        deadline = self._game_time() + ANSWER_WAIT
-        since = None
-        while self._game_time() < deadline:
+        tapped, since = self.game_time(), None
+        while self.waited(tapped) < ANSWER_WAIT:
             im = self.grab()
             if self.vision.is_screen(im, state):
                 since = None
@@ -1305,9 +1098,10 @@ class RepeatBot(RunLog):
                 self._note_screen(now)
                 return True
             else:
-                since = since or time.time()
-                if time.time() - since >= hold:
-                    self._note_screen(None, state in ('ready', 'story_team'), since)
+                since = since or self.game_time()
+                gone = self.game_time() - since
+                if gone >= hold:
+                    self._note_screen(None, state in ('ready', 'story_team'), time.time() - gone)
                     return True
             time.sleep(0.05 if self.adb else 0.03)
         return since is not None
@@ -1372,7 +1166,7 @@ class RepeatBot(RunLog):
 
         recovered = False
         for tap in range(1, TAPS + 1):
-            self.pause(SETTLE_DEFAULT)
+            self.pause(SETTLE_POPUP if tap == 1 else 0)
             if not self.click(lambda _img: tapped, place, 'Tap to close', nth=tap):
                 return
             if self.wait_for(is_closed, ANSWER_WAIT) is not None:
@@ -1453,42 +1247,40 @@ class RepeatBot(RunLog):
             self.log(t('log_time_limit', mins=f'{self.cfg.max_minutes:g}'))
         in_battle, battle_started, clear_seen = False, 0.0, False
         battle_auto_at, battle_auto_streak, battle_auto_off = 0.0, 0, None
-        ref, raw_ref, still_since, covered_since = None, None, time.time(), None
-        known_at = time.time()
+        clock, away = self.game_time, self.paused_secs
+        ref, raw_ref, still_since, covered_since = None, None, clock(), None
+        known_at = clock()
         conn_lost, conn_since, conn_seen_at, message_since = False, None, None, None
         while True:
+            self.loss_since = conn_since if conn_lost or conn_since and clock() - conn_seen_at < SAME_LOSS else None
             img = self.grab()
-            shift, self._shift = self._shift, 0.0
-            if shift:
-                still_since, known_at, battle_started = still_since + shift, known_at + shift, battle_started + shift
-                covered_since = covered_since and covered_since + shift
-                message_since = message_since and message_since + shift
-                if conn_lost:
-                    conn_since, conn_seen_at = conn_since + shift, conn_seen_at + shift
-                ref = None
+            if self.paused_secs != away:
+                if conn_since and not conn_lost:
+                    conn_seen_at -= self.paused_secs - away
+                away, ref = self.paused_secs, None
             s = v.screen(img)
             self._note_screen(s, in_battle and not clear_seen)
-            if s is not None:
-                known_at = time.time()
-            if s == 'covered':
-                covered_since = covered_since or time.time()
+            if s not in (None, 'covered'):
+                known_at = clock()
+            if s == 'covered' or s is None and not in_battle:
+                covered_since = covered_since or clock()
             else:
                 if conn_since and covered_since:
-                    conn_seen_at += time.time() - covered_since
+                    conn_seen_at += clock() - covered_since
                 covered_since = None
-            message_since = (message_since or time.time()) if s == 'connection' else None
+            message_since = (message_since or self.loss_time()) if s == 'connection' else None
             if conn_lost and s not in (None, 'covered', 'connection'):
                 conn_lost = False
-                self._waited(conn_since, 'the connection')
+                self._waited(self.loss_time() - conn_since, 'the connection')
                 self.log(t('log_reconnected'))
             if s is not None:
-                ref, still_since = None, time.time()
+                ref, still_since = None, clock()
             if s == 'connection':
-                seen_at = time.time()
-                if conn_since and not conn_lost and seen_at - conn_seen_at >= COVERED_LIMIT:
+                seen_at = clock()
+                if conn_since and not conn_lost and seen_at - conn_seen_at >= SAME_LOSS:
                     conn_since = None
                 first_seen = conn_since or message_since
-                if seen_at - first_seen >= CONNECTION_WAIT:
+                if self.loss_time() - first_seen >= CONNECTION_WAIT:
                     raise self._connection_lost(img, first_seen)
                 if self.reconnect(img):
                     conn_since, conn_seen_at = first_seen, seen_at
@@ -1509,20 +1301,20 @@ class RepeatBot(RunLog):
                 if self._story_team_ready(img):
                     self._end_if_done()
                     if self.pause_point():
-                        ref, still_since, known_at = None, time.time(), time.time()
+                        ref, still_since, known_at = None, clock(), clock()
                         continue
                     self.step(t('log_story_team_full'))
                     started = self.act(self._pt(START_BTN, 'R', img), 'story_team', 'Start')
-                    in_battle, battle_started, clear_seen = True, time.time() - self._shift, False
+                    in_battle, battle_started, clear_seen = True, clock(), False
                     self._battle_reported = False
                     if started:
                         self.step(t('log_started', n=self.runs_done + 1, total=self.total_text()))
                 else:
                     now = self.wait_story_team()
                     if now in (None, 'covered', 'connection', 'skip', 'story_skip', 'clear', 'result'):
-                        in_battle, battle_started, clear_seen = True, time.time() - self._shift, (now in ('clear', 'result'))
+                        in_battle, battle_started, clear_seen = True, clock(), (now in ('clear', 'result'))
                         self._battle_reported = False
-                ref, still_since, known_at = None, time.time(), time.time()
+                ref, still_since, known_at = None, clock(), clock()
             elif s == 'tap_close':
                 self.close_popup()
             elif s == 'rank_up':
@@ -1564,11 +1356,11 @@ class RepeatBot(RunLog):
                     need_next, stage_entered, story_skipped = True, False, False
                 self._end_if_done()
                 if self.pause_point():
-                    ref, still_since, known_at = None, time.time(), time.time()
+                    ref, still_since, known_at = None, clock(), clock()
                     continue
                 if s == 'ready':
                     started = self.act(self._pt(START_BTN, 'R', img), 'ready', 'Start')
-                    in_battle, battle_started, clear_seen = True, time.time() - self._shift, False
+                    in_battle, battle_started, clear_seen = True, clock(), False
                     self._battle_reported = False
                     if started:
                         self.step(t('log_started', n=self.runs_done + 1, total=self.total_text()))
@@ -1637,45 +1429,41 @@ class RepeatBot(RunLog):
                     if story_mode:
                         need_next, stage_entered, story_skipped = True, False, False
                     self.log(t('log_won', n=self.runs_done, total=self.total_text(),
-                               secs=f'{time.time() - battle_started:.0f}'))
+                               secs=f'{clock() - battle_started:.0f}'))
                     self.on_update(self)
-                to_stage = story_mode or self.done()
-                self.act(self._pt(RESULT_CONFIRM, 'R', img), 'result', 'Confirm',
-                         settle=SETTLE_RESULT_TO_STAGE if to_stage else None)
+                self.act(self._pt(RESULT_CONFIRM, 'R', img), 'result', 'Confirm')
             elif conn_lost and not (in_battle and s is None):
-                if time.time() - conn_since >= CONNECTION_WAIT:
+                if self.loss_time() - conn_since >= CONNECTION_WAIT:
                     raise self._connection_lost(img, conn_since)
             elif s == 'covered':
-                if time.time() - covered_since > COVERED_LIMIT:
-                    raise BotError(t('err_unknown_popup', secs=f'{COVERED_LIMIT:.0f}')
-                                   + t('image', path=self.save_debug(img, 'unknown_popup')), 'err_unknown_popup')
+                if clock() - known_at > UNKNOWN_WAIT:
+                    raise self.failure('err_unknown_popup', img, 'unknown_popup', secs=f'{UNKNOWN_WAIT:.0f}')
             else:
                 small = small_gray(img)
                 moved = ref is not None and np.abs(small - ref).mean() > STILL_DIFF
                 if ref is None or moved:
-                    ref, raw_ref, still_since = small, img, time.time()
-                if time.time() - still_since >= IDLE_FROZEN_CHECK and time.time() - self._battle_wake_at >= WAKE_COOLDOWN:
+                    ref, raw_ref, still_since = small, img, clock()
+                if clock() - still_since >= IDLE_FROZEN_CHECK and clock() - self._battle_wake_at >= WAKE_COOLDOWN:
                     frozen, reason = is_picture_frozen(self.win, raw_ref, img)
                     if frozen:
                         woke = wake_frozen_window(self.win, self.cfg.auto_restore, reason, self.log, t('log_auto_woke'))
                         if woke or reason is None:
-                            self._battle_wake_at = time.time()
+                            self._battle_wake_at = clock()
                 if conn_lost:
-                    if time.time() - still_since > STATIC_LIMIT:
+                    if clock() - still_since > STILL_WAIT:
                         raise self._connection_lost(img, conn_since)
-                    if moved and time.time() - conn_seen_at >= COVERED_LIMIT:
+                    if moved and clock() - conn_seen_at >= SAME_LOSS:
                         conn_lost = False
-                        self._waited(conn_since, 'the connection')
+                        self._waited(self.loss_time() - conn_since, 'the connection')
                         self.log(t('log_reconnected'))
-                if time.time() - still_since > STATIC_LIMIT:
-                    raise BotError(t('err_static', secs=f'{STATIC_LIMIT:.0f}')
-                                   + t('image', path=self.save_debug(img, 'unknown_screen')), 'err_static')
-                if not in_battle and time.time() - known_at > UNKNOWN_LIMIT:
-                    raise BotError(t('err_unknown_screen', secs=f'{UNKNOWN_LIMIT:.0f}')
-                                   + t('image', path=self.save_debug(img, 'unknown_screen')), 'err_unknown_screen')
+                if in_battle:
+                    known_at = still_since
+                if clock() - known_at > UNKNOWN_WAIT:
+                    raise self.failure('err_static' if in_battle else 'err_unknown_screen', img, 'unknown_screen',
+                                       secs=f'{UNKNOWN_WAIT:.0f}')
                 auto_wait = BATTLE_AUTO_AGAIN if battle_auto_streak else BATTLE_AUTO_EVERY
-                if in_battle and not conn_lost and self.cfg.auto_always_on and time.time() - battle_auto_at >= auto_wait:
-                    battle_auto_at = time.time()
+                if in_battle and not conn_lost and self.cfg.auto_always_on and clock() - battle_auto_at >= auto_wait:
+                    battle_auto_at = clock()
                     pt = v.battle_auto_off_point(img)
                     if (pt is not None) is not battle_auto_off:
                         battle_auto_off = pt is not None
@@ -1689,7 +1477,7 @@ class RepeatBot(RunLog):
                             battle_auto_streak = 0
                     else:
                         battle_auto_streak = 0
-                if in_battle and time.time() - battle_started - self._shift > self.cfg.battle_timeout_min * 60:
+                if in_battle and clock() - battle_started > self.cfg.battle_timeout_min * 60:
                     raise BotError(t('err_battle_timeout', mins=f'{self.cfg.battle_timeout_min:g}')
                                    + t('image', path=self.save_debug(img, 'battle_timeout')), 'err_battle_timeout')
             if s is not None:

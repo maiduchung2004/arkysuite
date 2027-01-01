@@ -354,13 +354,13 @@ class ArenaAppTest(unittest.TestCase):
         self.assertEqual(len(list(self.app.logs.glob('run_*.log'))), 4)
         self.assertTrue(bool(self.app.undo_btn.winfo_manager()))
         # External change to history.csv blocks undo
-        with patch('tkinter.messagebox.showerror') as show_err:
+        with patch('message_box.showerror') as show_err:
             self.app.history_path.write_text('started,minutes\n', encoding='utf-8')
             self.app.undo_btn.invoke()
             show_err.assert_called_once()
         # Locked history.csv shows err_history_locked
         with patch('app.history_ui.delete_csv_history_all', side_effect=PermissionError), \
-                patch('tkinter.messagebox.showerror') as show_err:
+                patch('message_box.showerror') as show_err:
             self.app.delete_history_rows([{'started': '2026-12-28 12:01:00'}])
             show_err.assert_called_once()
             self.assertEqual(show_err.call_args.args[1], self.app.t('err_history_locked'))
@@ -484,7 +484,7 @@ class ArenaAppTest(unittest.TestCase):
 
     def test_report_error_writes_app_error_log(self):
         with patch('app.report.ask_after_error', return_value=False), \
-                patch('tkinter.messagebox.showerror') as show_err:
+                patch('message_box.showerror') as show_err:
             app_module.report_error(RuntimeError, RuntimeError('boom'), None)
         err_log = self.app.logs / 'app_error.log'
         self.assertTrue(err_log.exists())

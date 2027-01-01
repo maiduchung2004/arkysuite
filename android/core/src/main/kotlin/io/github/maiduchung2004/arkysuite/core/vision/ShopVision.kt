@@ -8,6 +8,7 @@ interface ShopVision {
     fun shopMark(img: Img): Pair<Double, Double>
     fun isShop(img: Img): Boolean
     fun isShopCovered(img: Img): Boolean
+    fun isLoading(img: Img): Boolean
     fun isConnectionError(img: Img): Boolean
     fun isBuyPopup(img: Img): Boolean
     fun isRefreshPopup(img: Img): Boolean

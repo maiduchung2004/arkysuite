@@ -78,8 +78,8 @@ TEXTS = {
     'idea_box': {'en': 'Your feedback', 'vi': 'Góp ý của bạn'},
     'attach': {'en': 'Attach the report file', 'vi': 'Gửi kèm file báo lỗi'},
     'run_label': {'en': 'Run', 'vi': 'Lần chạy'},
-    'attach_note': {'en': 'logs, settings, device info; user and computer names hidden',
-                    'vi': 'log, cài đặt, thông tin máy; đã che tên người dùng, tên máy'},
+    'attach_note': {'en': 'logs, settings, device info (names hidden)',
+                    'vi': 'log, cài đặt, thông tin máy (đã che tên)'},
     'details_show': {'en': 'Show ▸', 'vi': 'Xem ▸'},
     'details_hide': {'en': 'Hide ▾', 'vi': 'Ẩn ▾'},
     'file_pictures': {'en': 'Add game screenshots', 'vi': 'Kèm ảnh chụp game'},
@@ -100,9 +100,8 @@ TEXTS = {
                    'vi': 'Phần chữ đã được nhận. Gửi lại sẽ gửi đúng file này.'},
     'contact': {'en': 'Email for a reply (optional)', 'vi': 'Email để tác giả trả lời (không bắt buộc)'},
     'nickname': {'en': 'Leaderboard nickname (optional)', 'vi': 'Biệt danh trên BXH (không bắt buộc)'},
-    'private_note': {'en': 'Only the developer reads it; it is not public. The version and device info are sent with it, no '
-                           'need to write them.',
-                     'vi': 'Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi.'},
+    'private_note': {'en': 'Only the developer reads it. Version and device info are sent.',
+                     'vi': 'Chỉ tác giả đọc được. Phiên bản và thông tin máy tự gửi kèm.'},
     'private_note_idea': {'en': 'Only the developer reads it; it is not public.',
                           'vi': 'Chỉ tác giả đọc được, không công khai.'},
     'send': {'en': 'Send', 'vi': 'Gửi'},
@@ -1128,11 +1127,13 @@ class _Scroll:
             self.view('moveto', first + (event.y - y) / max(1, self.canvas.winfo_height()))
 
 
-def _round_button(owner, parent, name, label, command, main, chars=0):
+def _round_button(owner, parent, name, label, command, main, chars=0, danger=False):
     from rounded import RoundButton
     c = owner.c
     if main:
         look = {'fill': c['gold'], 'fore': c['gold_fg'], 'hot': c['gold_hover']}
+    elif danger:
+        look = {'fill': c['bad'], 'fore': c['accent_fg']}
     else:
         look = {'fill': c['panel'], 'fore': c['fg'], 'edge': c['border'], 'hot': c['hover'], 'ring': c['accent']}
     button = RoundButton(parent, label, (FONT, 10), command, owner.px, chars=chars,
@@ -1466,7 +1467,7 @@ class ReportWindow:
                     if w.get('1.0', 'end-1c'):
                         tip.place_forget()
                     else:
-                        tip.place(in_=w, x=left, y=top)
+                        tip.place(in_=w, x=left, y=top, bordermode='outside')  # 'inside' adds the text padding again
             w.bind('<<Modified>>', changed)
             w.bind('<Tab>', lambda e: w.tk_focusNext().focus_set() or 'break')
             w.bind('<Shift-Tab>', lambda e: w.tk_focusPrev().focus_set() or 'break')

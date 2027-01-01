@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import _common as c  # noqa: E402
 import forge  # noqa: E402
 import i18n  # noqa: E402
+import run_waits  # noqa: E402
 from forge import ForgeBot, Settings  # noqa: E402
 from i18n import t  # noqa: E402
 
@@ -25,8 +26,6 @@ forge.PANEL_HOLD = 0.5
 forge.PANEL_MAX_WAIT = 3.0
 forge.ANSWER_WAIT = 0.8
 forge.CONNECTION_TAP_EVERY = 0.8
-forge.COVERED_WAIT = 3.5
-forge.STILL_WAIT = 1.5
 forge.UNKNOWN_WAIT = 4.5
 forge.CONNECTION_WAIT = 2.0
 forge.CHALLENGE_WAIT = 3.0
@@ -1150,9 +1149,9 @@ check('look again: known popup replaces the forge right before the first tap -> 
 win = LookWindow('unknown', None)
 t0 = time.time()
 bot, logs = run(win, timeout=10, **ONLY_SELL)
-check('look again: unknown popup stays -> no tap, stop after COVERED_WAIT (unknown popup)',
+check('look again: unknown popup stays -> no tap, stop after UNKNOWN_WAIT (unknown popup)',
       acts(win) == [] and bot.outcome == 'failed' and t('err_unknown_popup') in bot.result
-      and time.time() - t0 >= forge.COVERED_WAIT, f'{acts(win)} {bot.result}')
+      and time.time() - t0 >= forge.UNKNOWN_WAIT, f'{acts(win)} {bot.result}')
 
 for lit in (False, 'mid'):
     win = FakeWindow(dots=4, lit=lit)
@@ -1508,8 +1507,8 @@ check('request: popup already open under the reward banner at the start -> waits
       acts(win) == ['tap_close'] and not win.banner_taps and win.state == 'main' and bot.outcome == 'stopped'
       and not logged(logs, UNKNOWN_POPUP) and clean(win),
       f'{acts(win)} banner_taps={win.banner_taps} {bot.outcome} {bot.result}')
-saved_wait = forge.COVERED_WAIT
-forge.COVERED_WAIT = 1.5
+saved_wait = forge.UNKNOWN_WAIT
+forge.UNKNOWN_WAIT = 1.5
 try:
     fresh_settings()
     win = FakeWindow(request=True, request_dots=PC_DOTS, complete_after=(True,), banner_for=30.0, drop_close_taps=1)
@@ -1524,7 +1523,7 @@ try:
           not win.taps and bot.outcome == 'failed' and UNKNOWN_POPUP in (bot.result or ''),
           f'{acts(win)} {bot.outcome} {bot.result}')
 finally:
-    forge.COVERED_WAIT = saved_wait
+    forge.UNKNOWN_WAIT = saved_wait
 
 
 class CoolLog(dict):
@@ -1785,17 +1784,10 @@ bot, logs = run(win, timeout=10, upgrade=False)
 check('dialog over Storage after Sell All -> stop, no Tap to close', acts(win) == ['storage', 'sell_all']
       and bot.outcome == 'failed' and bot.sold == 0, f'{acts(win)} {bot.result}')
 
-saved_wait = forge.CHALLENGE_WAIT
-forge.CHALLENGE_WAIT = 2 * forge.COVERED_WAIT + 2.0
-try:
-    win = FakeWindow(dots=4, lit=True, challenge_result='unknown', after_challenge=60)
-    t0 = time.time()
-    bot, logs = run(win, timeout=15, upgrade=False)
-    check('unknown popup after Challenge -> stop before the grace ends', acts(win) == ['challenge_label', 'challenge_btn']
-          and bot.outcome == 'failed' and t('err_unknown_popup') in bot.result
-          and time.time() - t0 < forge.CHALLENGE_WAIT, f'{acts(win)} {bot.result} {time.time() - t0:.1f}s')
-finally:
-    forge.CHALLENGE_WAIT = saved_wait
+win = FakeWindow(dots=4, lit=True, challenge_result='unknown', after_challenge=60)
+bot, logs = run(win, timeout=15, upgrade=False)
+check('unknown popup after Challenge -> stop, nothing tapped', acts(win) == ['challenge_label', 'challenge_btn']
+      and bot.outcome == 'failed' and t('err_unknown_popup') in bot.result, f'{acts(win)} {bot.result}')
 
 win = FakeWindow(cards=[(1, 1)], popup_on={'upgrade_btn': ('levelup', 0)})
 bot, logs = run(win, until=lambda w, b: w.state == 'main' and b.upgrades >= 1, timeout=15)
@@ -2286,14 +2278,14 @@ def _poll(adb, capture_ms, use_settle=False):
         return frame
     bot.look, bot.see = look, lambda im: 'main'
     real_time = forge.time
-    forge.time = clock
+    forge.time = run_waits.time = clock
     try:
         if use_settle:
             bot.settle('main', (0, 0, 40, 40), timeout=3.0, hold=0.5)
         else:
             bot.wait_for(lambda im: False, 1.0)
     finally:
-        forge.time = real_time
+        forge.time = run_waits.time = real_time
     return clock.naps, clock.now - 1000.0
 
 

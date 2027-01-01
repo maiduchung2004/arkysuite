@@ -13,9 +13,28 @@
         <item name="colorOutlineVariant">@color/arky_border</item>
         <item name="colorSurfaceContainerHighest">@color/arky_bar</item>
         <item name="colorError">@color/err_red</item>
+        <item name="materialButtonStyle">@style/Widget.Arkysuite.Button</item>
+        <item name="materialButtonOutlinedStyle">@style/Widget.Arkysuite.Button.Outlined</item>
+        <item name="borderlessButtonStyle">@style/Widget.Arkysuite.Button.Text</item>
         <item name="checkboxStyle">@style/Widget.Arkysuite.CheckBox</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.Arkysuite.Dialog</item>
         <item name="android:popupMenuStyle">@style/Widget.Arkysuite.PopupMenu</item>
+    </style>
+
+    <style name="Widget.Arkysuite.Button" parent="Widget.Material3.Button">
+        <item name="cornerRadius">@dimen/corner_control</item>
+    </style>
+
+    <style name="Widget.Arkysuite.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
+        <item name="cornerRadius">@dimen/corner_control</item>
+    </style>
+
+    <style name="Widget.Arkysuite.Button.Text" parent="Widget.Material3.Button.TextButton">
+        <item name="cornerRadius">@dimen/corner_control</item>
+    </style>
+
+    <style name="Widget.Arkysuite.Button.Dialog" parent="Widget.Material3.Button.TextButton.Dialog.Flush">
+        <item name="cornerRadius">@dimen/corner_control</item>
     </style>
 
     <style name="Widget.Arkysuite.CheckBox" parent="Widget.Material3.CompoundButton.CheckBox">
@@ -31,6 +50,8 @@
 
     <style name="ThemeOverlay.Arkysuite.Dialog" parent="ThemeOverlay.Material3.Dialog.Alert">
         <item name="android:windowBackground">@drawable/bg_dialog</item>
+        <item name="buttonBarButtonStyle">@style/Widget.Arkysuite.Button.Dialog</item>
+        <item name="materialButtonStyle">@style/Widget.Arkysuite.Button.Dialog</item>
         <item name="colorSurface">@color/arky_card</item>
         <item name="colorOnSurface">@color/arky_fg</item>
     </style>

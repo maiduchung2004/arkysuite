@@ -59,9 +59,6 @@ object Ui {
     fun color(ctx: Context, resId: Int): Int = ContextCompat.getColor(ctx, resId)
     fun corner(ctx: Context, dimenId: Int): Float = ctx.resources.getDimension(dimenId)
 
-    /** GradientDrawable cuts it to half the height. */
-    const val PILL = 1000f
-
     fun tones(ctx: Context): Palette.Tones {
         return Palette.tones(Palette.Base(
             bg = color(ctx, R.color.arky_bg), card = color(ctx, R.color.arky_card), fg = color(ctx, R.color.arky_fg),
@@ -217,13 +214,36 @@ object Ui {
         } else 0x1F000000
     }
 
-    private fun circleRipple(v: View) {
+    private fun buttonMask(ctx: Context) = GradientDrawable().apply {
+        cornerRadius = corner(ctx, R.dimen.corner_control)
+        setColor(0xFFFFFFFF.toInt())
+    }
+
+    private fun iconRipple(v: View) {
         val ctx = v.context
-        val mask = InsetDrawable(GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(0xFFFFFFFF.toInt())
-        }, dp(ctx, 4f))
-        v.background = RippleDrawable(ColorStateList.valueOf(highlight(ctx)), null, mask)
+        v.background = RippleDrawable(ColorStateList.valueOf(highlight(ctx)), null, InsetDrawable(buttonMask(ctx), dp(ctx, 4f)))
+    }
+
+    /** The outlined button of the strips under the header; [inkRes] colours its text, line and pressed look. */
+    fun stripButton(ctx: Context, textRes: Int, inkRes: Int, onClick: () -> Unit): TextView = TextView(ctx).apply {
+        val ink = color(ctx, inkRes)
+        setText(textRes)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+        setTextColor(ink)
+        typeface = medium
+        val outline = GradientDrawable().apply {
+            cornerRadius = corner(ctx, R.dimen.corner_control)
+            setStroke(dp(ctx, 1f), ink)
+        }
+        val inset = dp(ctx, 10f)
+        background = RippleDrawable(ColorStateList.valueOf((ink and 0x00FFFFFF) or 0x33000000),
+            InsetDrawable(outline, 0, inset, 0, inset), InsetDrawable(buttonMask(ctx), 0, inset, 0, inset))
+        val side = dp(ctx, 24f)
+        val vertical = dp(ctx, 4f) + inset
+        setPadding(side, vertical, side, vertical)
+        minHeight = dp(ctx, 48f)
+        gravity = Gravity.CENTER
+        setOnClickListener { onClick() }
     }
 
     fun tappableCard(card: View, actionLabel: CharSequence?, onClick: () -> Unit) {
@@ -245,7 +265,7 @@ object Ui {
         this.contentDescription = contentDesc
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(ctx, 48f)
-        circleRipple(this)
+        iconRipple(this)
         val pad = dp(ctx, ICON_INSET_DP)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(sz, sz)
@@ -262,7 +282,7 @@ object Ui {
         contentDescription = ctx.getString(R.string.cd_info)
         scaleType = ImageView.ScaleType.FIT_CENTER
         val sz = dp(ctx, 48f)
-        circleRipple(this)
+        iconRipple(this)
         val pad = dp(ctx, 15f)
         setPadding(pad, pad, pad, pad)
         layoutParams = LinearLayout.LayoutParams(sz, sz).apply {

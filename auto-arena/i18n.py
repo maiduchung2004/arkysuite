@@ -105,6 +105,8 @@ TEXT = {
     'The last purchase was tapped but not verified, so it is not counted: {price} {currency}.':
         'Giao dịch cuối đã bấm nhưng chưa xác minh được nên chưa tính vào tổng: {price} {currency}.',
     'The game screen could not be verified': 'Chưa xác minh được màn hình game',
+    'Could not capture the game': 'Không chụp được màn hình game',
+    'The game is minimized: the run waits until you open it again.': 'Game đang thu nhỏ: lượt chạy chờ tới khi bạn mở lại.',
     'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}':
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}',
     'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}  Refreshes: {refreshes}':
@@ -133,6 +135,7 @@ REASONS = {
     'NO_OPPONENT': 'No eligible opponent left (refresh is not free)',
     'UNVERIFIED_HEROES': 'Unverified opponent hero portraits',
     'PURCHASE_UNPROVEN': 'Could not verify the purchase',
+    'NO_PICTURE': 'Could not capture the game',
 }
 
 

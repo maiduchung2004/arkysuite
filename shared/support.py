@@ -1,7 +1,7 @@
 import os
 import webbrowser
-from tkinter import messagebox
 
+import message_box as messagebox
 from flat_menu import FlatMenu, mix_color
 
 REPO_URL = 'https://github.com/maiduchung2004/arkysuite'

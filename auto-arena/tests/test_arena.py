@@ -9,7 +9,8 @@ from unittest.mock import patch
 import numpy as np
 import win32con
 
-from arena import Action, ArenaRun, FRIENDSHIP, Observation, Options, SKYSTONE
+from arena import Action, ArenaRun, FRIENDSHIP, Observation, Options, POPUP_SETTLE, RESULT_SETTLE, SETTLE, SKYSTONE
+from run_waits import ANSWER_WAIT, CONNECTION_WAIT, PICTURE_WAIT, UNKNOWN_WAIT
 from runner import run_arena
 from sources import BlueStacksArena, SteamArena
 
@@ -27,6 +28,18 @@ class Board:
         return self.name != other.name
 
 
+def look(test, run, seen):
+    """One picture; if it opens a screen, one more after the wait before the first tap. Tests of the popups that spend
+    Skystone or Gold show both pictures themselves."""
+    action = run.advance(seen, test.now)
+    wait = 0 if seen.screen in ('purchase_flags', 'popup_refresh_paid') else SETTLE.get(seen.screen, 0)
+    if wait and run.seen_at == test.now and not run.stop_reason:
+        test.assertIsNone(action)
+        test.now += wait + 0.001
+        action = run.advance(seen, test.now)
+    return action
+
+
 class ArenaRunTest(unittest.TestCase):
     def setUp(self):
         self.run = ArenaRun(Options(1, 120), 0)
@@ -34,12 +47,25 @@ class ArenaRunTest(unittest.TestCase):
 
     def frame(self, screen, *buttons, seconds=0.5, **numbers):
         self.now += seconds
-        return self.run.advance(Observation(screen, dict.fromkeys(buttons, POINT), **numbers), self.now)
+        return look(self, self.run, Observation(screen, dict.fromkeys(buttons, POINT), **numbers))
 
     def settled(self, *args, **numbers):
         self.assertIsNone(self.frame(*args, **numbers))
         self.assertIsNone(self.run.stop_reason)
         return self.frame(*args, seconds=0.7, **numbers)
+
+    def test_first_tap_waits_until_a_result_or_popup_takes_taps(self):
+        for screen, target, wait in (('victory', 'confirm_result', 1.5), ('defeat', 'confirm_result', 1.5),
+                                     ('friendship_up', 'close_friendship', 0.6), ('rank_up', 'confirm_rank_up', 0.6),
+                                     ('promotion_reward', 'close_promotion', 0.6)):
+            with self.subTest(screen=screen):
+                run = ArenaRun(Options(1, 120), 0)
+                if screen in (*run.RESULTS, 'friendship_up'):
+                    run.pending, run.sent_at, run.attempts = 'auto', 0, 1
+                seen = Observation(screen, {target: POINT})
+                self.assertIsNone(run.advance(seen, 1))
+                self.assertIsNone(run.advance(seen, 1 + wait - 0.01))
+                self.assertEqual(run.advance(seen, 1 + wait + 0.01), Action(target, POINT))
 
     def team(self):
         self.assertEqual(self.frame('npc_list', 'select_npc'), Action('select_npc', POINT))
@@ -69,13 +95,41 @@ class ArenaRunTest(unittest.TestCase):
         self.team()
         self.assertEqual(self.frame('npc_team_ready', 'start'), Action('start', POINT))
         self.assertIsNone(self.frame('npc_team_ready', 'start'))
-        self.assertEqual(self.frame('battle_auto_off', 'auto'), Action('auto', POINT))
+        looks = [self.frame('battle_auto_off', 'auto', seconds=0.3) for _ in range(6)]
+        self.assertEqual(looks, [None] * 4 + [Action('auto', POINT), None])
         self.assertTrue(self.run.activity)
-        self.assertIsNone(self.frame('battle_auto_off', 'auto'))
         self.assertEqual(self.frame('victory', 'confirm_result'), Action('confirm_result', POINT))
         self.assertIsNone(self.frame('victory', 'confirm_result'))
         self.assertIsNone(self.frame('npc_list', 'select_npc'))
         self.assertEqual((self.run.battles, self.run.wins, self.run.stop_reason), (1, 1, 'BATTLE_LIMIT'))
+
+    def into_battle(self):
+        self.run = ArenaRun(Options(1, None), 0)
+        self.team()
+        self.frame('npc_team_ready', 'start')
+
+    def test_auto_that_stays_off_gets_three_taps_and_then_ends_the_run(self):
+        self.into_battle()
+        at = []
+        while not self.run.stop_reason:
+            if self.frame('battle_auto_off', 'auto', seconds=0.3):
+                at.append(self.now)
+        self.assertEqual((len(at), self.run.stop_reason), (3, 'NO_ANSWER'))
+        for earlier, later in zip(at, at[1:] + [self.now]):
+            self.assertAlmostEqual(later - earlier, 2.7, delta=0.25)
+
+    def test_turning_auto_button_is_never_tapped(self):
+        self.into_battle()
+        for looks in (1, 2, 3, 4) * 200:  # while AUTO is on, single pictures look off
+            for screen in ['battle_auto_off'] * looks + ['unknown']:
+                self.assertIsNone(self.frame(screen, 'auto', seconds=0.2))
+        self.assertIsNone(self.run.stop_reason)
+        self.assertEqual(self.frame('victory', 'confirm_result'), Action('confirm_result', POINT))
+
+    def test_many_quick_looks_do_not_shorten_the_wait_for_auto(self):
+        self.into_battle()
+        looks = [self.frame('battle_auto_off', 'auto', seconds=0.05) for _ in range(12)]
+        self.assertEqual(looks, [None] * 12)
 
     def test_quick_mode_waits_for_visual_confirmation(self):
         self.run = ArenaRun(Options(1, 120, quick_battle=True), 0)
@@ -90,7 +144,7 @@ class ArenaRunTest(unittest.TestCase):
     def test_purchase_default_off(self):
         self.team()
         self.frame('npc_team_ready', 'start')
-        self.assertIsNone(self.frame('purchase_flags', 'buy_flags', price=30, currency=SKYSTONE, skystone=100))
+        self.assertIsNone(self.settled('purchase_flags', 'buy_flags', price=30, currency=SKYSTONE, skystone=100))
         self.assertEqual(self.run.stop_reason, 'OUT_OF_FLAGS')
 
     def test_purchase_is_counted_only_when_balance_and_flags_prove_it(self):
@@ -104,7 +158,7 @@ class ArenaRunTest(unittest.TestCase):
         self.assertEqual(self.run.purchases, 0)
         self.assertEqual(self.frame('npc_team_ready', 'start', flags=5, skystone=70), Action('start', POINT))
         self.assertEqual(self.run.purchases, 1)
-        self.assertIsNone(self.frame('purchase_flags', 'buy_flags', price=30, currency=SKYSTONE, skystone=70))
+        self.assertIsNone(self.settled('purchase_flags', 'buy_flags', price=30, currency=SKYSTONE, skystone=70))
         self.assertEqual(self.run.stop_reason, 'OUT_OF_FLAGS')
 
     def test_blank_purchase_limit_still_checks_opt_in_and_balance(self):
@@ -155,7 +209,7 @@ class ArenaRunTest(unittest.TestCase):
                          Action('buy_flags', POINT))
         self.assertEqual(self.frame('npc_team_ready', 'start', flags=5, skystone=70), Action('start', POINT))
         self.assertEqual(self.run.purchases, 2)
-        self.assertIsNone(self.frame('purchase_flags', 'buy_flags', price=100, currency=FRIENDSHIP, skystone=70))
+        self.assertIsNone(self.settled('purchase_flags', 'buy_flags', price=100, currency=FRIENDSHIP, skystone=70))
         self.assertEqual(self.run.stop_reason, 'OUT_OF_FLAGS')
 
     def test_buy_waits_until_the_popup_is_open(self):
@@ -202,9 +256,11 @@ class DriverTest(unittest.TestCase):
     def test_dispatches_verified_plan_and_records_activity_once(self):
         class Clock:
             now = 0
+            waits = []
 
             def wait(self, seconds):
                 self.now += seconds
+                self.waits.append(seconds)
 
             def is_set(self):
                 return False
@@ -214,9 +270,8 @@ class DriverTest(unittest.TestCase):
                 self.frames = iter((
                     ('npc_selected', 'challenge'),
                     ('npc_team_ready', 'start'),
-                    ('battle_auto_off', 'auto'),
-                    ('battle_auto_off', 'auto'),
-                    ('victory', 'confirm_result'),
+                    *[('battle_auto_off', 'auto')] * 10,
+                    *[('victory', 'confirm_result')] * 7,
                     ('npc_list', 'select_npc'),
                 ))
                 self.taps = []
@@ -245,6 +300,8 @@ class DriverTest(unittest.TestCase):
         run = run_arena(Vision(), source, Options(1, 120), clock, Log(),
                         lambda: activity.append(True), clock=lambda: clock.now)
         self.assertEqual(source.taps, [POINT] * 4)
+        self.assertEqual(len(set(clock.waits[2:8])), 6)  # the looks at AUTO are not in step with its turning
+        self.assertTrue(all(0.05 <= wait <= 0.4 for wait in clock.waits[2:8]), clock.waits)
         self.assertEqual(activity, [True])
         self.assertEqual(run.stop_reason, 'BATTLE_LIMIT')
 
@@ -328,7 +385,7 @@ class DriverTest(unittest.TestCase):
                     ('purchase_flags', {'buy_flags': POINT}, None, 100, (30, SKYSTONE)),
                     *[('purchase_flags', {'buy_flags': POINT}, None, 100, (30, SKYSTONE))] * 3,
                     ('npc_team_ready', {'start': POINT}, 5, 70, None),
-                    ('victory', {'confirm_result': POINT}, None, None, None),
+                    *[('victory', {'confirm_result': POINT}, None, None, None)] * 7,
                     ('npc_list', {'select_npc': POINT}, None, None, None),
                 ])
 
@@ -343,7 +400,7 @@ class DriverTest(unittest.TestCase):
                 pass
 
             def minimized(self):
-                return True
+                return False
 
         class Vision:
             def inspect(self, frame):
@@ -370,7 +427,7 @@ class DriverTest(unittest.TestCase):
         )
         self.assertEqual((run.purchases, run.unproven_purchase), (1, None))
         self.assertEqual(bought, [(1, 30, SKYSTONE)])
-        self.assertTrue(any(line == 'no picture: minimized=True' for line in lines), lines)
+        self.assertTrue(any(line == 'no picture: minimized=False' for line in lines), lines)
         self.assertTrue(any(line.startswith('picture back after ') for line in lines), lines)
         self.assertTrue(any('buy_flags: status=ok price=30 Skystone skystone before=100 after=70 flags=5 proof=number'
                             in line for line in lines), lines)
@@ -425,7 +482,7 @@ class BattleModeTest(unittest.TestCase):
         self.now += seconds
         if screen in ArenaRun.OPPONENTS:
             kwargs.setdefault('board', Board('A'))
-        return run.advance(Observation(screen, dict.fromkeys(buttons, POINT), **kwargs), self.now)
+        return look(self, run, Observation(screen, dict.fromkeys(buttons, POINT), **kwargs))
 
     def test_selects_eligible_slot_randomly_and_reselects_mismatch(self):
         seen = []
@@ -445,7 +502,8 @@ class BattleModeTest(unittest.TestCase):
             Action('challenge', POINT),
         )
         self.assertEqual(self.step(run, 'battle_team_ready', 'start'), Action('start', POINT))
-        self.assertEqual(self.step(run, 'battle_auto_off', 'auto'), Action('auto', POINT))
+        looks = [self.step(run, 'battle_auto_off', 'auto') for _ in range(5)]
+        self.assertEqual(looks, [None] * 4 + [Action('auto', POINT)])
         self.assertEqual(self.step(run, 'victory', 'confirm_result'), Action('confirm_result', POINT))
         self.assertIsNone(self.step(run, 'opponents', 'slot_0', 'slot_1', 'slot_2'))
         self.assertEqual((run.battles, run.wins, run.stop_reason), (1, 1, 'BATTLE_LIMIT'))
@@ -543,6 +601,55 @@ class BattleModeTest(unittest.TestCase):
         self.assertEqual(self.step(standalone, 'promotion_reward', 'close_promotion'), Action('close_promotion', POINT))
         self.assertEqual(self.step(standalone, 'rank_up', 'confirm_rank_up'), Action('confirm_rank_up', POINT))
         self.assertEqual(self.step(standalone, 'opponents', 'slot_0'), Action('slot_0', POINT))
+
+    def fight(self, battles=1):
+        run = ArenaRun(Options(battles, 600), self.now)
+        self.step(run, 'npc_list', 'select_npc')
+        self.step(run, 'npc_selected', 'challenge', selected_slot=2)
+        self.step(run, 'npc_team_ready', 'start')
+        self.step(run, 'battle_auto_off', 'auto')
+        return run
+
+    def test_friendship_popup_is_closed_and_the_result_confirmed_again(self):
+        run = self.fight()
+        close, confirm = Action('close_friendship', POINT), Action('confirm_result', POINT)
+        self.assertEqual(self.step(run, 'victory', 'confirm_result'), confirm)
+        self.assertIsNone(self.step(run, 'covered'))
+        for _ in range(3):
+            self.assertEqual(self.step(run, 'friendship_up', 'close_friendship'), close)
+            self.assertIsNone(self.step(run, 'friendship_up', 'close_friendship', seconds=1))
+            self.assertIsNone(self.step(run, 'covered'))
+        self.assertEqual(self.step(run, 'friendship_up', 'close_friendship'), close)
+        self.assertEqual(self.step(run, 'victory', 'confirm_result'), confirm)
+        self.assertIsNone(self.step(run, 'npc_list', 'select_npc'))
+        self.assertEqual((run.battles, run.wins, run.stop_reason), (1, 1, 'BATTLE_LIMIT'))
+
+    def test_friendship_popup_seen_before_the_result_still_counts_the_battle(self):
+        for result, wins in (('victory', 1), ('defeat', 0)):
+            with self.subTest(result=result):
+                run = self.fight()
+                self.assertEqual(self.step(run, 'friendship_up', 'close_friendship'), Action('close_friendship', POINT))
+                self.assertEqual(run.battles, 0)
+                self.assertEqual(self.step(run, result, 'confirm_result'), Action('confirm_result', POINT))
+                self.assertEqual((run.battles, run.wins), (1, wins))
+
+    def test_friendship_popup_that_stays_gets_three_taps(self):
+        run = self.fight()
+        self.step(run, 'victory', 'confirm_result')
+        taps = [self.step(run, 'friendship_up', 'close_friendship') for _ in range(20)]
+        self.assertEqual([i for i, tap in enumerate(taps) if tap], [0, 5, 10])
+        self.assertEqual((run.battles, run.stop_reason), (1, 'NO_ANSWER'))
+
+    def test_blinking_friendship_popup_ends_the_run(self):
+        run = self.fight()
+        taps = 0
+        for _ in range(300):
+            for screen, button in (('victory', 'confirm_result'), ('friendship_up', 'close_friendship')):
+                if not run.stop_reason:
+                    tap = self.step(run, screen, button)
+                    taps += tap is not None and tap.name == 'close_friendship'
+        self.assertEqual((taps, run.battles), (4, 1))
+        self.assertIsNotNone(run.stop_reason)
 
     def test_defeat_skips_lost_slot_and_victory_clears_lost_set(self):
         seen = []
@@ -681,10 +788,12 @@ class BattleModeTest(unittest.TestCase):
                                           gold=50000, cooldown_minutes=5, board=Board('A')),
                               self.now, filter_result=empty_filter)
             self.assertEqual(act, expected)
-        act = run.advance(Observation('popup_refresh_paid', {'confirm_refresh_paid': POINT, 'cancel_refresh': POINT},
-                                      refresh_cost=5000, remaining_refreshes=1, break_streak=True),
-                          self.now, filter_result=empty_filter)
-        self.assertEqual(act, Action('cancel_refresh', POINT))
+        for wait, expected in ((0, None), (POPUP_SETTLE + 0.001, Action('cancel_refresh', POINT))):
+            self.now += wait
+            act = run.advance(Observation('popup_refresh_paid', {'confirm_refresh_paid': POINT, 'cancel_refresh': POINT},
+                                          refresh_cost=5000, remaining_refreshes=1, break_streak=True),
+                              self.now, filter_result=empty_filter)
+            self.assertEqual(act, expected)
         act = run.advance(Observation('opponents', {'slot_0': POINT, 'slot_1': POINT, 'refresh_paid': POINT},
                                       gold=50000, cooldown_minutes=5, board=Board('A')),
                           self.now, filter_result=empty_filter)
@@ -783,7 +892,7 @@ class BattleModeTest(unittest.TestCase):
                 for name, limit in limits.items():
                     times = [at for at, tap in sent if tap == name]
                     self.assertLessEqual(len(times), limit)
-                    self.assertGreaterEqual(min([b - a for a, b in zip(times, times[1:])], default=3), 3, sent)
+                    self.assertGreaterEqual(min([b - a for a, b in zip(times, times[1:])], default=ANSWER_WAIT), ANSWER_WAIT, sent)
                 self.assertEqual({tap for _, tap in sent}, set(limits))
                 self.assertIn(3, [sum(tap == name for _, tap in sent) for name in limits])
 
@@ -849,8 +958,11 @@ class BattleModeTest(unittest.TestCase):
                 action = run.advance(Observation(screen, {name: POINT}, selected_slot=0 if screen == 'opponents_selected' else None,
                                                  board=board and Board(board)), self.now,
                                      filter_result=SimpleNamespace(eligible_slots=frozenset({0}), has_unconfirmed=False))
-                if name != 'slot_0':
+                if name not in ('slot_0', 'auto', 'confirm_result'):
                     self.assertEqual(action.name, name)
+            self.now += RESULT_SETTLE
+            action = run.advance(Observation('victory', {'confirm_result': POINT}), self.now)
+            self.assertEqual(action.name, 'confirm_result')
             return run
 
         # The old list stays: no Gold is spent on it, its waiting and free path go on, and nothing stops.
@@ -870,6 +982,9 @@ class BattleModeTest(unittest.TestCase):
         # After a free Refresh from the old list two lists are due: the first to show counts it, but is not the last.
         run = won_run()
         self.assertEqual([look('A', 'refresh_free') for _ in range(2)], [None, 'refresh_free'])
+        action = run.advance(Observation('popup_refresh_free', {'confirm_refresh': POINT}), self.now)
+        self.assertIsNone(action)
+        self.now += POPUP_SETTLE + 0.001
         action = run.advance(Observation('popup_refresh_free', {'confirm_refresh': POINT}), self.now)
         self.assertEqual(action, Action('confirm_refresh', POINT))
         self.assertEqual({look('B', 'refresh_paid') for _ in range(20)}, {None})
@@ -1002,6 +1117,8 @@ class FakeArena:
         def seen(screen, *names, **fields):
             return Observation(screen, {name: self.POINTS[name] for name in names}, **fields)
 
+        if _image is None:
+            return seen('unknown')
         if self.screen == 'list':
             self.pictures += 1
             names = ['slot_0', 'slot_1', 'slot_2', 'refresh_free' if self.free else 'refresh_paid']
@@ -1081,6 +1198,199 @@ class FakeArena:
             elif name == 'challenge':
                 out.append((index, slot))
         return out
+
+
+class SpinnerTest(unittest.TestCase):
+    """The spinner of the server (`secs` s from `tap` on) taps nothing and stops every limit; it ends a run after 60 s."""
+
+    def play(self, tap, secs, message=0.0, **setup):
+        test = self
+
+        class Game(FakeArena):
+            since = None
+
+            def click(self, x, y, before_down=None):
+                if self.since is not None and self.now - self.since < message + secs:
+                    test.fail(f'tap under the spinner at {self.now}')
+                super().click(x, y, before_down)
+                if self.since is None and self.taps[-1][0] == tap:
+                    self.since = self.now
+
+            def inspect(self, image):
+                if self.since is not None and self.now - self.since < message + secs:
+                    return Observation('connection_lost' if self.now - self.since < message else 'server_spinner', {})
+                return super().inspect(image)
+
+        game = Game([{1}, {2}], results='w', end=400.0, **setup)
+        run = run_arena(game, game, Options(None, None, None, mode='battle', filter_heroes=('hero',)), game, game,
+                        lambda: None, clock=lambda: game.now, hero_filter=game)
+        return run, game
+
+    def test_a_short_spinner_costs_neither_a_tap_nor_the_run(self):
+        _, normal = self.play(None, 0.0)
+        for tap in ('slot_1', 'challenge', 'start', 'auto', 'confirm_result'):
+            for secs in (1.0, 20.0, CONNECTION_WAIT - 2.0):
+                with self.subTest(tap=tap, secs=secs):
+                    run, game = self.play(tap, secs)
+                    self.assertEqual((game.taps, run.stop_reason), (normal.taps, 'STOPPED'))
+                    self.assertTrue(any(line.startswith('spinner of the server gone after ') for line in game.lines))
+
+    def test_a_spinner_for_60_seconds_is_a_lost_connection(self):
+        for tap in ('challenge', 'auto'):
+            with self.subTest(tap=tap):
+                run, game = self.play(tap, 300.0)
+                self.assertEqual(run.stop_reason, 'CONNECTION_LOST')
+                self.assertAlmostEqual(game.now - game.since, CONNECTION_WAIT, delta=1.0)
+
+    def play_late_answer(self, name, spins, answer, cover=0.0):
+        """The first tap on `name` works `answer` s later; `spins(secs since that tap)`: the spinner is in sight. Then the
+        screen is covered until `cover`."""
+        class Game(FakeArena):
+            waits = first = None
+
+            def click(self, x, y, before_down=None):
+                tapped = self.ACTIONS[x - 10]
+                if tapped == name and (self.first is None or self.waits):
+                    self.taps.append((tapped, self.index))
+                    self.first, self.waits = self.first or self.now, (x, y)
+                else:
+                    super().click(x, y, before_down)
+
+            def capture(self):
+                if self.waits and self.now - self.first >= answer:
+                    at, self.waits, taps = self.waits, None, len(self.taps)
+                    super().click(*at)
+                    del self.taps[taps:]
+                return super().capture()
+
+            def inspect(self, image):
+                if self.waits and spins(self.now - self.first):
+                    return Observation('server_spinner', {})
+                if self.waits and 3.0 < self.now - self.first < cover:
+                    return Observation('covered', {})
+                return super().inspect(image)
+
+        free = 'refresh' in name and 'paid' not in name
+        boards = [set(), {2}, {2}] if 'refresh' in name else [{1}, {2}]
+        game = Game(boards, results='w', end=600.0, free=free, break_streak=(0,) if name == 'cancel_refresh' else ())
+        options = Options(None, None, None, mode='battle', filter_heroes=('hero',), buy_refresh_gold=not free,
+                          keep_streak=name == 'cancel_refresh')
+        run = run_arena(game, game, options, game, game, lambda: None, clock=lambda: game.now, hero_filter=game)
+        return run, game
+
+    def test_an_answer_soon_after_the_spinner_gets_no_second_tap(self):
+        for name in FakeArena.ACTIONS[1:]:
+            if name in ('slot_2', 'auto'):
+                continue
+            def taps(game):
+                return [(tapped.rstrip('012'), index) for tapped, index in game.taps]
+            _, normal = self.play_late_answer(name, lambda at: False, 0.0)
+            self.assertIn(name, dict(normal.taps))
+            for start in (0.8, 2.0, 2.4):
+                for cover in (0.0, 11.0):
+                    with self.subTest(tap=name, start=start, cover=cover):
+                        run, game = self.play_late_answer(name, lambda at: start <= at < 10.0, max(10.0, cover) + 2.2, cover)
+                        self.assertEqual((taps(game), run.stop_reason), (taps(normal), 'STOPPED'))
+                        self.assertEqual((run.free_refreshes, run.gold_refreshes),
+                                         (int(name in ('refresh_free', 'confirm_refresh')), int('paid' in name)))
+
+    def test_a_covered_screen_before_the_spinner_costs_no_try(self):
+        for name in ('slot_1', 'challenge', 'confirm_result'):
+            with self.subTest(tap=name):
+                run, game = self.play_late_answer(name, lambda at: 11.0 <= at < 16.0, 500.0, cover=11.0)
+                self.assertEqual((game.count(name), run.stop_reason), (3, 'NO_ANSWER'))
+
+    def test_a_blinking_spinner_ends_the_run_without_a_second_tap(self):
+        for name in ('slot_1', 'challenge', 'confirm_result', 'refresh_free', 'confirm_refresh', 'refresh_paid', 'confirm_refresh_paid'):
+            with self.subTest(tap=name):
+                run, game = self.play_late_answer(name, lambda at: at >= 0.5 and at % 2 < 1, 1e9)
+                self.assertEqual(game.count(name), 1, game.taps)
+                self.assertIn(run.stop_reason, ('NO_ANSWER', 'PURCHASE_UNPROVEN'))
+                self.assertLess(game.now, 2 * CONNECTION_WAIT)
+
+    def play_away(self, minimized):
+        class Game(FakeArena):
+            def away(self):
+                return 1.0 <= self.now < 301.0
+
+            def minimized(self):
+                return minimized and self.away()
+
+            def capture(self):
+                return None if self.away() else super().capture()
+
+        game = Game([{1}, {2}], results='w', end=600.0)
+        notices = []
+        run = run_arena(game, game, Options(None, None, None, mode='battle', filter_heroes=('hero',)), game, game,
+                        lambda: None, clock=lambda: game.now, hero_filter=game, on_minimized=lambda: notices.append(game.now))
+        return run, game, notices
+
+    def test_a_minimized_game_is_waited_for_without_a_limit(self):
+        run, game, notices = self.play_away(True)
+        self.assertEqual((run.stop_reason, len(notices)), ('STOPPED', 1))
+        self.assertGreater(len(game.taps), len(self.play_away(False)[1].taps))
+
+    def play_scenes(self, scenes, away=(0.0, 0.0)):
+        """scenes: [(until, screen)], then the usual game."""
+        class Game(FakeArena):
+            def minimized(self):
+                return away[0] <= self.now < away[1]
+
+            def capture(self):
+                return None if self.minimized() else super().capture()
+
+            def inspect(self, image):
+                shown = next((screen for until, screen in scenes if self.now < until), None)
+                return Observation(shown, {'connection_retry': (0, 0)} if shown == 'connection_lost' else {}) \
+                    if shown else super().inspect(image)
+
+            def click(self, x, y, before_down=None):
+                if x:
+                    super().click(x, y, before_down)
+                else:
+                    self.retried.append(self.now)
+
+        game = Game([{1}, {2}], results='w', end=900.0)
+        game.retried = []
+        run = run_arena(game, game, Options(None, None, None, mode='battle', filter_heroes=('hero',)), game, game,
+                        lambda: None, clock=lambda: game.now, hero_filter=game)
+        return run, game
+
+    def test_minimized_time_is_no_spinner_time(self):
+        for until in (303.0, 310.0):
+            for message in (0.0, 3.0):
+                with self.subTest(until=until, message=message):
+                    run, _ = self.play_scenes([(message, 'connection_lost'), (until, 'server_spinner'), (until + 2, 'connection_lost')],
+                                              away=(5.0, 303.0))
+                    self.assertEqual(run.stop_reason, 'STOPPED')
+
+    def test_the_spinner_counts_into_the_5_seconds_between_two_taps(self):
+        _, game = self.play_scenes([(2.0, 'connection_lost'), (10.0, 'server_spinner'), (12.0, 'connection_lost')])
+        self.assertEqual([round(at) for at in game.retried], [0, 10])
+
+    def test_no_picture_for_15_seconds_stops(self):
+        run, game, notices = self.play_away(False)
+        self.assertEqual((run.stop_reason, notices), ('NO_PICTURE', []))
+        self.assertAlmostEqual(game.now, 1.0 + PICTURE_WAIT, delta=1.0)
+
+    def test_message_and_spinner_share_the_60_seconds(self):
+        run, game = self.play('challenge', 300.0, message=30.0)
+        self.assertEqual(run.stop_reason, 'CONNECTION_LOST')
+        self.assertAlmostEqual(game.now - game.since, CONNECTION_WAIT, delta=1.0)
+
+    def test_a_covered_screen_waits_60_seconds_then_the_tap_gets_its_whole_wait_again(self):
+        for secs, reason in ((UNKNOWN_WAIT - 5.0, None), (UNKNOWN_WAIT + 5.0, 'COVERED_LIMIT')):
+            with self.subTest(secs=secs):
+                run = ArenaRun(Options(1, None), 0)
+                self.assertEqual(run.advance(Observation('npc_list', {'select_npc': POINT}), 0.25), Action('select_npc', POINT))
+                now = 0.25
+                while now < secs and not run.stop_reason:
+                    now += 0.25
+                    self.assertIsNone(run.advance(Observation('covered', {}), now))
+                self.assertEqual(run.stop_reason, reason)
+                if not reason:
+                    self.assertIsNone(run.advance(Observation('unknown', {}), now + 0.25))
+                    self.assertIsNone(run.stop_reason)
 
 
 class BoardChainTest(unittest.TestCase):
@@ -1208,8 +1518,10 @@ class BoardChainTest(unittest.TestCase):
         look('opponents', 'slot_1', board=Board('A'))
         look('opponents_selected', 'challenge', board=Board('A'), selected_slot=1)
         look('battle_team_ready', 'start')
-        look('battle_auto_off', 'auto')
+        for _ in range(5):
+            look('battle_auto_off', 'auto')
         look('defeat', 'confirm_result', seconds=5)
+        look('defeat', 'confirm_result', seconds=RESULT_SETTLE)
         for _ in range(60):
             look('opponents', 'slot_1', board=Board('A'))
         self.assertEqual(taps, ['slot_1', 'challenge', 'start', 'auto', 'confirm_result'])
@@ -1240,9 +1552,9 @@ class BoardChainTest(unittest.TestCase):
         run.lists_due, run.board_before = 1, Board('A')
         taps = []
         for i in range(1, 80):
-            action = run.advance(Observation('opponents', {'slot_1': POINT}, board=Board('A' if i < 29 else 'B')), i / 4)
+            action = run.advance(Observation('opponents', {'slot_1': POINT}, board=Board('A' if i < 24 else 'B')), i / 4)
             taps += [i / 4] if action else []
-        self.assertEqual((taps, run.stop_reason), ([0.25, 3.25, 6.25, 9.25, 12.25, 15.25], 'NO_ANSWER'))
+        self.assertEqual((taps, run.stop_reason), ([0.25, 2.75, 5.25, 7.75, 10.25, 12.75], 'NO_ANSWER'))
 
         # A list with nothing to compare is proven new only after 9 s: the taps already made on it still count.
         run = ArenaRun(Options(None, None, None, mode='battle', allowed_slots=(1,)), 0)
@@ -1250,7 +1562,7 @@ class BoardChainTest(unittest.TestCase):
         for i in range(1, 80):
             action = run.advance(Observation('opponents', {'slot_1': POINT}, board=Board('A')), i / 4)
             taps += [i / 4] if action else []
-        self.assertEqual((taps, run.stop_reason), ([0.25, 3.25, 6.25], 'NO_ANSWER'))
+        self.assertEqual((taps, run.stop_reason), ([0.25, 2.75, 5.25], 'NO_ANSWER'))
 
     def test_one_odd_picture_never_chooses_again_or_refreshes(self):
         for rows in ({1}, {0, 1, 2}):
@@ -1381,8 +1693,9 @@ class BoardChainTest(unittest.TestCase):
                 self.assertEqual({line for line in game.lines if 'cancelled' in line}, {f'popup_refresh_paid: cancelled, {why}'})
         run = ArenaRun(Options(None, None, mode='battle', buy_refresh_gold=True, max_refresh_gold=1), 0)
         run.pending, run.gold_before, run.gold_refreshes = 'refresh_paid', 50000, 1
-        run.advance(Observation('popup_refresh_paid', {'confirm_refresh_paid': POINT, 'cancel_refresh': POINT},
-                                refresh_cost=5000, remaining_refreshes=9), 1)
+        for now in (1, 1.001 + POPUP_SETTLE):
+            run.advance(Observation('popup_refresh_paid', {'confirm_refresh_paid': POINT, 'cancel_refresh': POINT},
+                                    refresh_cost=5000, remaining_refreshes=9), now)
         self.assertEqual((run.pending, run.notes), ('cancel_refresh', ['popup_refresh_paid: cancelled, limit of 1 reached']))
         for options in ({**self.GOLD, 'max_refresh_gold': 0}, {'buy_refresh_gold': False}):
             self.assertEqual(self.play([set()], options=options)[1].taps, [])
@@ -1475,7 +1788,7 @@ class StopBeforeTheButtonTest(unittest.TestCase):
                   ('npc_team_quick', ['quick_match'], {}), ('purchase_flags', ['buy_flags'], {'price': 30, 'currency': SKYSTONE, 'skystone': 100}),
                   ('npc_team_quick', ['quick_match'], {'flags': 5, 'skystone': 70}), ('purchase_quick_match', ['cancel_quick_match'], {}),
                   ('npc_team_ready', ['start'], {}), ('battle_auto_off', ['auto'], {}), ('victory', ['confirm_result'], {}),
-                  ('promotion_reward', ['close_promotion'], {}), ('rank_up', ['confirm_rank_up'], {}),
+                  ('friendship_up', ['close_friendship'], {}), ('promotion_reward', ['close_promotion'], {}), ('rank_up', ['confirm_rank_up'], {}),
                   ('connection_lost', ['connection_retry'], {})]
         battle = {'mode': 'battle', 'buy_refresh_gold': True, 'max_refresh_gold': None}
         games = ((lambda: Script(script), {'quick_battle': True, 'buy_flag_skystone': True}),
@@ -1504,7 +1817,7 @@ class StopBeforeTheButtonTest(unittest.TestCase):
                         self.assertEqual((run.purchases, run.gold_refreshes),
                                          (int('buy_flags' in taps[:i]), int('confirm_refresh_paid' in taps[:i])))
         self.assertEqual(names, {'select_npc', 'quick_toggle', 'quick_match', 'buy_flags', 'cancel_quick_match', 'close_promotion',
-                                 'confirm_rank_up', 'connection_retry', 'slot_1', *FakeArena.ACTIONS[3:]})
+                                 'close_friendship', 'confirm_rank_up', 'connection_retry', 'slot_1', *FakeArena.ACTIONS[3:]})
 
 
 if __name__ == '__main__':

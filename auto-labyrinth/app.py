@@ -9,7 +9,7 @@ import tkinter as tk
 import traceback
 from dataclasses import asdict
 from datetime import datetime
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
 if SHARED not in sys.path:
@@ -31,13 +31,15 @@ from steam_window import auto_size, check_admin as check_steam_admin
 import error_reports
 import i18n
 import laby
+import message_box as messagebox
 import report
 import history_ui
 import run_records
 from run_log import LogView
+from run_waits import MIN_CONTENT_W
 import usage_stats
 from i18n import t
-from laby import (DATA, LOGS, MIN_CONTENT_W, MIN_SHARP_W, GameWindow, LabyrinthBot,
+from laby import (DATA, LOGS, MIN_SHARP_W, GameWindow, LabyrinthBot,
                   Recorder, Settings, delete_history, read_history, restore_history)
 from laby_ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, FIELD_GAP, INFO_GAP, LINK_GAP, PALETTES, THEME_ICON, TITLE_GAP,
                            CollapsibleSection, IconBar, Skin, Tip, apply_base_styles, dark_title_bar,
@@ -120,6 +122,7 @@ class App:
             root.geometry(f'+{self.cfg.app_pos[0]}+{self.cfg.app_pos[1]}')
         self.style = ttk.Style(root)
         self.skin = Skin(root, self.style)
+        messagebox.setup(root, lambda: (self.skin.colors, i18n.get_language()))
         self._min_size = tuple(self.skin.px(n) for n in TOOL_SIZE)
         self.style.theme_use('clam')
         self.skin.apply(PALETTES[self.cfg.theme])

@@ -7,6 +7,7 @@ import os
 import sys
 import tempfile
 import tkinter as tk
+import types
 import winsound
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -1145,8 +1146,8 @@ class Skin:
             s.layout(f'{key}.Pill.TLabel', [(f'{key}.pill', {'sticky': 'nswe', 'children': [
                 ('Label.padding', {'sticky': 'nswe', 'children': [('Label.label', {'sticky': 'nswe'})]})]})])
 
-        def ring(name, image, border, states=('focus', 'user1'), pad=1):
-            s.element_create(name, 'image', im['none'], (*states, '!disabled', im[image]), border=border, padding=pad,
+        def ring(name, image, border, pad=1):
+            s.element_create(name, 'image', im['none'], ('focus', 'user1', '!disabled', im[image]), border=border, padding=pad,
                              width=0, height=0, sticky='nsew')
         ring('Round.focus', 'label_ring', lr)
         ring('Info.focus', 'info_ring', ir, pad=max(1, px(INFO_PAD - 1)))
@@ -1159,10 +1160,9 @@ class Skin:
                              ('disabled', im[f'{name}btn_disabled']), ('pressed', im[f'{name}btn_pressed']),
                              ('active', im[f'{name}btn_hover']), border=radii[name], padding=px(2), width=0,
                              height=0, sticky='nsew')
-            for prefix, states in (('', ('focus', 'user1')), ('Dlg.', ('focus',))):
-                ring(f'{prefix}{name}Pill.focus', f'{name}ring', radii[name] - px(2), states)
-                s.layout(f'{prefix}{name}TButton', [(f'{name}Pill.button', {
-                    'sticky': 'nsew', 'children': label(f'{prefix}{name}Pill.focus')})])
+            ring(f'{name}Pill.focus', f'{name}ring', radii[name] - px(2))
+            s.layout(f'{name}TButton', [(f'{name}Pill.button', {
+                'sticky': 'nsew', 'children': label(f'{name}Pill.focus')})])
         s.element_create('Icon.button', 'image', im['none'], ('disabled', im['none']), ('pressed', im['Icon.btn_pressed']),
                          ('active', im['Icon.btn_hover']), border=radii['Icon.'], padding=px(2), width=0, height=0,
                          sticky='nsew')
@@ -1214,59 +1214,120 @@ class Skin:
 def confirm(widget, colors, title, message, action, cancel, danger=True):
     """Cancel is preselected; Esc and closing the window also cancel. Returns True only for the main button."""
     return _dialog(widget, colors, title, message, colors['muted'], 360,
-                   [(cancel, 'Dlg.TButton'), (action, 'Dlg.Danger.TButton' if danger else 'Dlg.TButton')]) == action
+                   [(cancel, 'plain'), (action, 'danger' if danger else 'main')]) == action
 
 
 def show_help(widget, colors, title, message, lang):
     from report import text
-    _dialog(widget, colors, title, message, colors['fg'], 440, [(text('close', lang), 'Dlg.TButton')])
+    _dialog(widget, colors, title, message, colors['fg'], 440, [(text('close', lang), 'plain')])
 
 
 def _dialog(widget, colors, title, message, message_color, wrap, buttons):
-    """buttons: [(label, style)], right to left; the first one is preselected. Waits, then returns the label pressed,
-    or None after Esc or closing the window."""
-    from report import ReportWindow
+    """Waits, then returns the label pressed, or None after Esc or closing the window."""
+    win, answer = open_dialog(widget, colors, title, message, message_color, wrap, buttons)
+    wait_dialog(win)
+    return answer[0] if answer else None
+
+
+def open_dialog(widget, colors, title, message, message_color, wrap, buttons, alert=False):
+    """buttons: [(label, 'main' | 'danger' | 'plain')], right to left; the first one is preselected.
+    alert: a box that can open during a run. It plays the Windows sound and, like a Windows message box, blocks only its
+    owner window (the Hub for an embedded tool), so Stop on the tracker still works.
+    Returns (window, list that gets the label pressed)."""
+    from report import ReportWindow, _round_button
     c, owner = colors, widget.winfo_toplevel()
     scale = owner.winfo_fpixels('1i') / 96
 
     def px(n):
         return max(1, round(n * scale))
+    try:
+        before = owner.grab_current()
+    except (KeyError, tk.TclError):  # an open dropdown list has no Python widget
+        before = None
     win = tk.Toplevel(owner, bg=c['bg'], padx=px(20), pady=px(16))
-    win.withdraw()
-    win.title(title)
-    win.resizable(False, False)
-    win.transient(owner)
-    answer = []
+    try:
+        win.withdraw()
+        win.title(title)
+        win.resizable(False, False)
+        win.grab_before, win.blocked = before, None
+        user32, outer = ctypes.windll.user32, _outer_window(owner)
+        shown = user32.IsWindowVisible(owner.winfo_id()) and not user32.IsIconic(outer)  # Tk does not see a hidden Hub
+        if shown:
+            win.transient(owner)
+        else:  # Windows hides a transient window together with its hidden or minimized owner
+            win.attributes('-topmost', True)
+        answer = []
 
-    def choose(label):
-        answer.append(label)
+        def close():
+            _unblock(win)  # before the box goes, or Windows brings another program to the front
+            win.destroy()
+
+        def choose(label):
+            answer.append(label)
+            close()
+        tk.Label(win, text=title, bg=c['bg'], fg=c['fg'], font=font_px(FONT_STRONG, scale), anchor='w',
+                 justify='left', wraplength=px(wrap)).pack(fill='x')
+        tk.Label(win, text=message, bg=c['bg'], fg=message_color, font=font_px(FONT_BODY, scale), wraplength=px(wrap),
+                 anchor='w', justify='left').pack(fill='x', pady=(px(8), px(16)))
+        row = tk.Frame(win, bg=c['bg'])
+        row.pack(fill='x')
+        look, made = types.SimpleNamespace(c=c, px=px, widgets={}), []
+        for label, kind in buttons:
+            button = _round_button(look, row, label, label, lambda label=label: choose(label), kind == 'main', chars=8,
+                                   danger=kind == 'danger')
+            button.pack(side='right', padx=(0, px(8) if made else 0))
+            for key in ('<Return>', '<KP_Enter>'):
+                button.bind(key, lambda e, b=button: b.invoke())
+            made.append(button)
+        win.bind('<Escape>', lambda e: close())
+        win.protocol('WM_DELETE_WINDOW', close)
+        dark_title_bar(win, c['bg'] == PALETTES['dark']['bg'])
+        win.update_idletasks()
+        w, h = win.winfo_reqwidth(), win.winfo_reqheight()
+        left, top, right, bottom = ReportWindow.work_area(owner)
+        if shown:
+            x = owner.winfo_rootx() + (owner.winfo_width() - w) // 2
+            y = owner.winfo_rooty() + (owner.winfo_height() - h) // 3
+        else:
+            x, y = (left + right - w) // 2, (top + bottom - h) // 3
+        x, y = max(left, min(x, right - w)), max(top, min(y, bottom - h - px(40)))
+        win.geometry(f'+{x}+{y}')
+        win.deiconify()
+        if alert:
+            winsound.MessageBeep()
+        made[0].focus_set()
+        if alert and user32.IsWindowEnabled(outer):
+            win.blocked = outer
+            user32.EnableWindow(outer, False)
+        if not alert or before is not None:
+            win.grab_set()
+    except Exception:
+        _unblock(win)
         win.destroy()
-    tk.Label(win, text=title, bg=c['bg'], fg=c['fg'], font=font_px(FONT_STRONG, scale), anchor='w',
-             justify='left').pack(fill='x')
-    tk.Label(win, text=message, bg=c['bg'], fg=message_color, font=font_px(FONT_BODY, scale), wraplength=px(wrap),
-             anchor='w', justify='left').pack(fill='x', pady=(px(8), px(16)))
-    row = ttk.Frame(win)
-    row.pack(fill='x')
-    made = []
-    for label, style in buttons:
-        button = ttk.Button(row, text=label, command=lambda label=label: choose(label), style=style)
-        button.pack(side='right', padx=(0, px(8) if made else 0))
-        button.bind('<Return>', lambda e, b=button: b.invoke())
-        made.append(button)
-    win.bind('<Escape>', lambda e: win.destroy())
-    dark_title_bar(win, c['bg'] == PALETTES['dark']['bg'])
-    win.update_idletasks()
-    w, h = win.winfo_reqwidth(), win.winfo_reqheight()
-    x = owner.winfo_rootx() + (owner.winfo_width() - w) // 2
-    y = owner.winfo_rooty() + (owner.winfo_height() - h) // 3
-    left, top, right, bottom = ReportWindow.work_area(owner)
-    x, y = max(left, min(x, right - w)), max(top, min(y, bottom - h - px(40)))
-    win.geometry(f'+{x}+{y}')
-    win.deiconify()
-    made[0].focus_set()
-    win.grab_set()
-    owner.wait_window(win)
-    return answer[0] if answer else None
+        raise
+    return win, answer
+
+
+def _outer_window(widget):
+    return ctypes.windll.user32.GetAncestor(widget.winfo_id(), 2)
+
+
+def _unblock(win):
+    outer, win.blocked = getattr(win, 'blocked', None), None
+    if outer:
+        ctypes.windll.user32.EnableWindow(outer, True)
+
+
+def wait_dialog(win):
+    """Gives the grab back to the window that had it. The tool may close while the dialog is open."""
+    try:
+        win.wait_window()
+        if win.grab_before is not None and win.grab_before.winfo_viewable():
+            win.grab_before.grab_set()
+    except tk.TclError:
+        pass
+    finally:
+        _unblock(win)
 
 
 class Tip:

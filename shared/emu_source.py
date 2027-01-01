@@ -5,8 +5,9 @@ import threading
 import time
 import webbrowser
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
+import message_box as messagebox
 import report
 from adb_game import BLUESTACKS_CONF, WINDOW_CAPTURE, AdbGame, detect_emulators, enable_bluestacks_adb
 from ui_style import ADV_FIELD_W, BTN_GAP, Placeholder, title_note_bottom_pad

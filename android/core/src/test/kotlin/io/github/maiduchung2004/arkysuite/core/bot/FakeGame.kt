@@ -43,6 +43,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
     var popup: Popup? = null
     var connErr = false
     var covered = false
+    var spinner = false
     var notShop = false
     var goldUnreadable = false
     var stoneUnreadable = false
@@ -275,6 +276,7 @@ class FakeGame(items: List<Item?> = List(6) { null }, var gold: Long = 10_000_00
         override fun shopMark(img: Img): Pair<Double, Double> =
             if (isShop(img)) Pair(0.9, 1.0) else if (isShopCovered(img)) Pair(0.9, 0.4) else Pair(0.2, 0.2)
         override fun isShop(img: Img): Boolean = snap(img).let { shopVisible(it) && it.popup == null && !it.covered && !it.conn }
+        override fun isLoading(img: Img): Boolean = snap(img).covered && spinner
         override fun isShopCovered(img: Img): Boolean = snap(img).let { shopVisible(it) && (it.popup != null || it.covered || it.conn) }
         override fun isConnectionError(img: Img): Boolean = snap(img).conn
         override fun isBuyPopup(img: Img): Boolean = snap(img).let { !it.conn && it.popup is Popup.Buy }

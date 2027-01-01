@@ -7,7 +7,9 @@ import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
 import io.github.maiduchung2004.arkysuite.core.bot.FakeClock
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
+import io.github.maiduchung2004.arkysuite.core.bot.spinning
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.bot.Tapper
@@ -510,7 +512,7 @@ class BattleBotTest {
             assertEquals("autoOn $autoOn", StopReason.BATTLE_FAILED, bot.run())
             assertTrue("${f.diagTags}", "stuck_ready" in f.diagTags)
             val start = f.layout.ptR(BattleLayout.START_BTN)
-            assertEquals(BattleBot.TAPS, f.taps.size)
+            assertEquals(RunWaits.TAPS, f.taps.size)
             assertTrue("${f.taps}", f.taps.all {
                 abs(it.x - start.first) <= BattleLayout.TAP_OFFSET.first + 1 &&
                     abs(it.y - start.second) <= BattleLayout.TAP_OFFSET.second + 1
@@ -697,11 +699,11 @@ class BattleBotTest {
             }
             val bot = BattleBot(f.io, BattleSettings(runs = 1, buyLeif = false), vision = f.vision)
             assertEquals(StopReason.BATTLE_ENERGY, bot.run())
-            assertEquals(BattleBot.TAPS, f.taps.size)
+            assertEquals(RunWaits.TAPS, f.taps.size)
             val spent = f.clock.t - tappedAt
             if (nap == null) assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isEmpty())
             else assertTrue("grab $grabMs: ${f.sleeps}", f.sleeps.isNotEmpty() && f.sleeps.all { it == nap })
-            assertTrue("grab $grabMs: $spent ms", spent >= BattleBot.ANSWER_WAIT && spent <= BattleBot.ANSWER_WAIT + 600L)
+            assertTrue("grab $grabMs: $spent ms", spent >= RunWaits.ANSWER_WAIT && spent <= RunWaits.ANSWER_WAIT + 600L)
         }
     }
 
@@ -722,12 +724,12 @@ class BattleBotTest {
         }
         val bot1 = BattleBot(f1.io, BattleSettings(runs = 1), vision = f1.vision)
         assertEquals(StopReason.BATTLE_DONE, bot1.run())
-        val expectedSlices = (BattleBot.BATTLE_SLEEP / BattleBot.WAIT_SLICE).toInt()
+        val expectedSlices = (BattleBot.BATTLE_SLEEP / RunWaits.WAIT_SLICE).toInt()
         assertEquals(800L, BattleBot.BATTLE_SLEEP)
-        val battleSleeps = f1.sleeps.dropWhile { it != BattleBot.WAIT_SLICE }
+        val battleSleeps = f1.sleeps.dropWhile { it != RunWaits.WAIT_SLICE }
         assertTrue("Expected $expectedSlices wait slices during battle, got $battleSleeps", battleSleeps.size >= expectedSlices)
         assertTrue("Expected WAIT_SLICE chunks, got ${battleSleeps.take(expectedSlices)}",
-            battleSleeps.take(expectedSlices).all { it == BattleBot.WAIT_SLICE })
+            battleSleeps.take(expectedSlices).all { it == RunWaits.WAIT_SLICE })
 
         val f2 = FakeBattle(BattleScreen.READY)
         lateinit var bot2: BattleBot
@@ -739,12 +741,12 @@ class BattleBotTest {
             }
         }
         f2.onSleep = { ms ->
-            if (f2.screen == null && ms == BattleBot.WAIT_SLICE && ++inBattleSleeps == 2) bot2.stopNow()
+            if (f2.screen == null && ms == RunWaits.WAIT_SLICE && ++inBattleSleeps == 2) bot2.stopNow()
         }
         bot2 = BattleBot(f2.io, BattleSettings(runs = 1), vision = f2.vision)
         assertEquals(StopReason.USER, bot2.run())
         assertEquals(2, inBattleSleeps)
-        assertEquals(listOf(BattleBot.WAIT_SLICE, BattleBot.WAIT_SLICE), f2.sleeps.filter { it == BattleBot.WAIT_SLICE })
+        assertEquals(listOf(RunWaits.WAIT_SLICE, RunWaits.WAIT_SLICE), f2.sleeps.filter { it == RunWaits.WAIT_SLICE })
 
         val f3 = FakeBattle(BattleScreen.READY)
         var battleStartMs = Long.MAX_VALUE
@@ -802,7 +804,7 @@ class BattleBotTest {
         val f = FakeBattle(BattleScreen.READY)
         assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
         val lines = f.traces()
-        assertEquals("$lines", (1..3).map { "no answer to Start in 3.0 s, try $it/3, picture still for 0.0 s" }, lines.filter { it.startsWith("no answer to ") })
+        assertEquals("$lines", (1..3).map { "no answer to Start in 2.5 s, try $it/3, picture still for 0.0 s" }, lines.filter { it.startsWith("no answer to ") })
         assertEquals("$lines", 3, lines.count { it.startsWith("tap Start ") })
         val stop = lines.single { it.startsWith("stop ") }
         assertTrue(stop, stop.startsWith("stop code=${StopReason.BATTLE_FAILED.key} screen=ready last tap=Start ") && "in battle=false cause=stuck_ready" in stop)
@@ -824,7 +826,7 @@ class BattleBotTest {
         BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
         val still = f.traces().filter { it.startsWith("no answer to Start ") }.map { it.substringAfter("still for ").substringBefore(" s").toDouble() }
         assertEquals("$still", 3, still.size)
-        for ((n, seconds) in still.withIndex()) assertTrue("$still", seconds >= (BattleBot.ANSWER_WAIT / 1000.0 - 0.1) * (n + 1))
+        for ((n, seconds) in still.withIndex()) assertTrue("$still", seconds >= (RunWaits.ANSWER_WAIT / 1000.0 - 0.1) * (n + 1))
     }
 
     @Test
@@ -914,7 +916,7 @@ class BattleBotTest {
     fun rewardPopupThatStays_failsAfterThreeTaps() {
         val f = popups(Int.MAX_VALUE)
         assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, vision = f.vision).run())
-        assertEquals(BattleBot.TAPS, f.taps.size)
+        assertEquals(RunWaits.TAPS, f.taps.size)
         assertEquals(0, f.logs.count { it.key == "log_battle_popup_closed" })
         assertTrue("${f.diagTags}", "popup_stuck" in f.diagTags)
     }
@@ -932,7 +934,7 @@ class BattleBotTest {
         }
         BattleBot(f.io, shortRun, vision = f.vision).run()
         assertEquals(1, f.logs.count { it.key == "wait_touch" })
-        assertTrue(tappedAt - touchedAt >= BattleBot.POINTER_STILL)
+        assertTrue(tappedAt - touchedAt >= RunWaits.POINTER_STILL)
     }
 
     private fun teamLooks(looks: String): FakeBattle {
@@ -1107,7 +1109,7 @@ class BattleBotTest {
 
         fun tap(tap: TapRecord) {
             val needs = when (tap.state) {
-                BattleScreen.RESULT -> 1_000L
+                BattleScreen.RESULT -> 1_500L
                 BattleScreen.TAP_CLOSE -> 500L
                 else -> 300L
             }
@@ -1248,12 +1250,12 @@ class BattleBotTest {
         return Purchase(f, stats, reason, buyAt, f.clock.t)
     }
 
-    private fun assertApart(times: List<Long>, ms: Long = BattleBot.ANSWER_WAIT) =
+    private fun assertApart(times: List<Long>, ms: Long = RunWaits.ANSWER_WAIT) =
         times.zipWithNext().forEach { (a, b) -> assertTrue("$times", b - a in ms..ms + 700L) }
 
     @Test
     fun purchase_isTappedUntilItWorks_andCountedOnce() {
-        for (worksAt in 1..BattleBot.TAPS) {
+        for (worksAt in 1..RunWaits.TAPS) {
             val p = purchase { f, tap -> if (tap == worksAt) f.screen = BattleScreen.READY }
             assertEquals(StopReason.USER, p.reason)
             assertEquals(worksAt, p.buyAt.size)
@@ -1268,8 +1270,8 @@ class BattleBotTest {
         val p = purchase { _, _ -> }
         assertEquals(StopReason.BATTLE_FAILED, p.reason)
         assertTrue("${p.f.diagTags}", "after_buy" in p.f.diagTags)
-        assertEquals(BattleBot.TAPS, p.buyAt.size)
-        assertEquals(BattleBot.TAPS, p.f.taps.size)
+        assertEquals(RunWaits.TAPS, p.buyAt.size)
+        assertEquals(RunWaits.TAPS, p.f.taps.size)
         assertApart(p.buyAt + p.endedAt)
         assertEquals(0, p.stats.leif)
         assertEquals(1, p.f.logs.count { it.key == "log_battle_leif_unproven" })
@@ -1285,7 +1287,7 @@ class BattleBotTest {
                 assertEquals("$busy $after", StopReason.USER, p.reason)
                 assertEquals("$busy $after", 1, p.stats.leif)
                 assertEquals("$busy $after", if (after == BattleScreen.READY) 1 else 2, p.buyAt.size)
-                assertApart(p.buyAt, ms + BattleBot.ANSWER_WAIT)
+                assertApart(p.buyAt, ms + RunWaits.ANSWER_WAIT)
                 assertEquals("$busy $after", if (busy == BattleScreen.CONNECTION) 8 else 0,
                     p.f.taps.count { it.state == BattleScreen.CONNECTION })
             }
@@ -1297,7 +1299,7 @@ class BattleBotTest {
         val p = purchase { f, _ -> f.leifSelected = false }
         assertEquals(StopReason.BATTLE_FAILED, p.reason)
         assertEquals(1, p.f.taps.size)
-        assertTrue(p.endedAt - p.buyAt[0] in BattleBot.COVERED_LIMIT..BattleBot.COVERED_LIMIT + 600L)
+        assertTrue(p.endedAt - p.buyAt[0] in RunWaits.UNKNOWN_WAIT..RunWaits.UNKNOWN_WAIT + 600L)
     }
 
     @Test
@@ -1340,7 +1342,7 @@ class BattleBotTest {
 
     @Test
     fun purchase_givesUpWhenTheGameStaysBusy() {
-        val limits = listOf(BattleScreen.COVERED to BattleBot.COVERED_LIMIT, null to BattleBot.UNKNOWN_LIMIT, BattleScreen.CONNECTION to BattleBot.UNKNOWN_LIMIT)
+        val limits = listOf(BattleScreen.COVERED to RunWaits.UNKNOWN_WAIT, null to RunWaits.UNKNOWN_WAIT, BattleScreen.CONNECTION to RunWaits.UNKNOWN_WAIT)
         for ((busy, ms) in limits) {
             val p = purchase { f, _ -> f.screen = busy }
             assertEquals("$busy", StopReason.BATTLE_FAILED, p.reason)
@@ -1365,7 +1367,7 @@ class BattleBotTest {
 
     @Test
     fun energyPopup_LeifBoxAndCancelAreTappedAgain() {
-        for (ignored in 0 until BattleBot.TAPS) {
+        for (ignored in 0 until RunWaits.TAPS) {
             val f = FakeBattle(BattleScreen.ENERGY_POPUP)
             f.leifSelected = false
             var leifTaps = 0
@@ -1388,7 +1390,7 @@ class BattleBotTest {
         f.leifSelected = false
         assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(buyLeif = true), vision = f.vision).run())
         assertTrue("${f.diagTags}", "leif_select" in f.diagTags)
-        assertEquals(BattleBot.TAPS, f.tapsNear(BattleLayout.PE_LEIF_OPTION).size)
+        assertEquals(RunWaits.TAPS, f.tapsNear(BattleLayout.PE_LEIF_OPTION).size)
         assertTrue(f.taps.none { abs(it.x - BattleLayout.PE_BUY.first) < 5 })
     }
 
@@ -1415,7 +1417,7 @@ class BattleBotTest {
             BattleScreen.RESULT to BattleScreen.TAP_CLOSE,
             BattleScreen.TAP_CLOSE to BattleScreen.TRY_AGAIN,
         )
-        for (ignored in 0 until BattleBot.TAPS) {
+        for (ignored in 0 until RunWaits.TAPS) {
             val f = FakeBattle(BattleScreen.READY)
             val times = HashMap<BattleScreen, ArrayList<Long>>()
             var ticks = 0
@@ -1441,19 +1443,19 @@ class BattleBotTest {
             var isDone = false
             f.onTap = { tap ->
                 if (tap.state == leaving) {
-                    if (f.taps.count { it.state == leaving } == BattleBot.TAPS) lastTapAt = f.clock.t
+                    if (f.taps.count { it.state == leaving } == RunWaits.TAPS) lastTapAt = f.clock.t
                 } else if (tap.state == BattleScreen.READY) f.screen = BattleScreen.CLEAR
                 else f.screen = BattleScreen.INVENTORY_FULL
             }
             f.onTick = {
-                if (!isDone && f.clock.t - lastTapAt >= BattleBot.ANSWER_WAIT - 200L) {
+                if (!isDone && f.clock.t - lastTapAt >= RunWaits.ANSWER_WAIT - 200L) {
                     isDone = true
                     f.screen = BattleScreen.INVENTORY_FULL
                 }
             }
             assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 5), vision = f.vision).run())
             assertEquals("$leaving", listOf("inventory_full", "dump:error"), f.diagTags)
-            assertEquals("$leaving", BattleBot.TAPS, f.taps.count { it.state == leaving })
+            assertEquals("$leaving", RunWaits.TAPS, f.taps.count { it.state == leaving })
         }
     }
 
@@ -1472,8 +1474,8 @@ class BattleBotTest {
     }
 
     @Test
-    fun unknownWindow_isWaitedFor15Seconds() {
-        val (back, reason) = busyBeforeStart(BattleScreen.COVERED, 14_000L, BattleScreen.READY)
+    fun unknownWindow_isWaitedFor60Seconds() {
+        val (back, reason) = busyBeforeStart(BattleScreen.COVERED, 58_000L, BattleScreen.READY)
         assertEquals(StopReason.USER, reason)
         assertEquals(1, back.taps.size)
         val since = FakeClock().t
@@ -1481,7 +1483,7 @@ class BattleBotTest {
         assertEquals(StopReason.BATTLE_UNKNOWN, failed)
         assertTrue("${stays.diagTags}", "unknown_popup" in stays.diagTags)
         assertTrue(stays.taps.isEmpty())
-        assertTrue("${stays.clock.t - since}", stays.clock.t - since in 15_000L..16_000L)
+        assertTrue("${stays.clock.t - since}", stays.clock.t - since in 60_000L..61_500L)
     }
 
     @Test
@@ -1594,6 +1596,166 @@ class BattleBotTest {
             val reason = BattleBot(f.io, BattleSettings(runs = 5), vision = f.vision).run()
             assertEquals("$shownMs $coveredMs ${f.diagTags}", StopReason.BATTLE_CONNECTION, reason)
             assertTrue("$shownMs $coveredMs ${f.clock.t - since}", f.clock.t - since in 60_000L..78_000L)
+        }
+    }
+
+    @Test
+    fun spinnerSharesTheMinuteOfTheOpenLoss() {
+        for (back in listOf(BattleScreen.CONNECTION, BattleScreen.STORY_TEAM)) {
+            val f = FakeBattle(BattleScreen.READY)
+            f.battleStep = 10
+            f.storyTeamEmpty = true
+            val since = f.clock.t
+            f.onTick = { if (f.pictures > 2) f.screen = if (f.clock.t - since < 20_000) BattleScreen.CONNECTION else back }
+            val io = f.io.spinning(since + 21_000, Long.MAX_VALUE)
+            assertEquals(StopReason.BATTLE_CONNECTION, BattleBot(io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertTrue("$back ${f.clock.t - since}", f.clock.t - since in 60_000L..61_500L)
+            assertTrue(f.taps.none { it.state != BattleScreen.CONNECTION })
+        }
+    }
+
+    @Test
+    fun spinnerAfterAnOpenLossAndTheWaitForTheTeam_hasItsOwnMinute() {
+        for (from in listOf(125_000L, 130_100L)) {
+            val f = FakeBattle(BattleScreen.READY)
+            f.battleStep = 10
+            f.storyTeamEmpty = true
+            val since = f.clock.t
+            f.onTap = { tap ->
+                when (tap.state) {
+                    BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                    BattleScreen.RESULT -> f.screen = BattleScreen.STAGE
+                    else -> {}
+                }
+            }
+            f.onTick = {
+                if (f.pictures > 2) when (f.clock.t - since) {
+                    in 0L until 5_000L -> f.screen = BattleScreen.CONNECTION
+                    in 5_000L until 130_000L -> f.screen = BattleScreen.STORY_TEAM
+                    in 130_000L until 200_000L -> f.screen = null
+                    else -> if (f.screen == null) f.screen = BattleScreen.CLEAR
+                }
+            }
+            val bot = BattleBot(f.io.spinning(since + from, since + from + 58_000), BattleSettings(runs = 1), vision = f.vision)
+            assertEquals("$from ${f.diagTags}", StopReason.BATTLE_DONE, bot.run())
+        }
+    }
+
+    /** A battle whose [screen] ignores every tap; the screen is [dark] and the spinner [turns] by the time since the first of them. */
+    private fun stubborn(screen: BattleScreen, delay: Boolean = false, dark: LongRange = LongRange.EMPTY,
+                         turns: (Long) -> Boolean): Triple<StopReason, List<Long>, Long> {
+        val f = FakeBattle(BattleScreen.READY)
+        f.grabMs = 40
+        val at = ArrayList<Long>()
+        f.onTick = {
+            if (f.pictures > 2) f.screen = if (at.isNotEmpty() && f.clock.t - at.first() in dark) BattleScreen.COVERED else screen
+        }
+        f.onTap = { at.add(f.clock.t) }
+        val io = f.io.spinning { t -> at.firstOrNull()?.let { turns(t - it) } == true }
+        val reason = BattleBot(io, BattleSettings(runs = 1, buyLeif = true, tapDelay = delay), vision = f.vision, random = Random(7)).run()
+        return Triple(reason, at.map { it - at.first() }, f.clock.t - at.first())
+    }
+
+    @Test
+    fun aDeadConnectionBehindUnknownPictures_endsAfterAMinute() {
+        val f = FakeBattle(BattleScreen.READY)
+        f.battleStep = 10
+        var lostAt = 0L
+        var tappedAt = 0L
+        f.onTap = { tappedAt = f.clock.t }
+        f.onTick = {
+            val since = f.clock.t - tappedAt
+            if (f.pictures > 2) {
+                if (lostAt == 0L) lostAt = f.clock.t
+                check(f.clock.t - lostAt < 300_000) { "the run did not end" }
+                f.screen = if (f.taps.isEmpty() || since > 16_300) BattleScreen.CONNECTION else if (since < 300) BattleScreen.TAP_CLOSE else null
+            }
+        }
+        assertEquals(StopReason.BATTLE_CONNECTION, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertTrue("${f.clock.t - lostAt}", f.clock.t - lostAt in 60_000L..80_000L)
+    }
+
+    @Test
+    fun noTapIsRepeatedRightAfterTheSpinnerThatFollowsReconnect() {
+        for (screen in listOf(BattleScreen.READY, BattleScreen.TRY_AGAIN)) {
+            val f = FakeBattle(BattleScreen.READY)
+            val at = ArrayList<Long>()
+            f.onTap = { if (it.state == screen) at.add(f.clock.t) }
+            fun since() = at.firstOrNull()?.let { f.clock.t - it } ?: 0L
+            fun isBack() = f.taps.any { it.state == BattleScreen.CONNECTION }
+            f.onTick = { if (f.pictures > 2) f.screen = if (since() >= 9_000 && !isBack()) BattleScreen.CONNECTION else screen }
+            val io = f.io.spinning { since() in 1_000L until 18_000L && (since() < 9_000 || isBack()) }
+            BattleBot(io, BattleSettings(runs = 1), vision = f.vision).run()
+            assertEquals(1, f.taps.count { it.state == BattleScreen.CONNECTION })
+            assertTrue("$screen $at", at.size > 1 && at[1] - at[0] >= 18_000 + RunWaits.ANSWER_WAIT)
+        }
+    }
+
+    private val answeringScreens = listOf(BattleScreen.ENERGY_POPUP, BattleScreen.READY, BattleScreen.STAGE, BattleScreen.RESULT,
+        BattleScreen.CLEAR, BattleScreen.TAP_CLOSE)
+
+    @Test
+    fun noTapIsRepeatedRightAfterTheSpinner() {
+        for (screen in answeringScreens) for (delay in listOf(false, true)) for (after in 100L..2_900L step 200) {
+            val (reason, at, _) = stubborn(screen, delay) { it in after until after + 10_000 }
+            val m = "$screen delay=$delay after=$after $at"
+            assertEquals(m, StopReason.BATTLE_FAILED, reason)
+            assertEquals(m, RunWaits.TAPS, at.size)
+            assertTrue(m, at.none { it in after + 200 until after + 10_000 + RunWaits.ANSWER_WAIT })
+        }
+    }
+
+    @Test
+    fun noTapIsRepeatedRightAfterTheSpinnerOverAScreenThatGotDark() {
+        for (screen in answeringScreens) for (after in 300L..2_100L step 200) {
+            val (_, at, _) = stubborn(screen, dark = after - 200..after) { it in after until after + 10_000 }
+            assertTrue("$screen after=$after $at", at.size > 1 && at.none { it in 1 until after + 10_000 + RunWaits.ANSWER_WAIT })
+        }
+    }
+
+    @Test
+    fun spinnersOneAfterAnother_doNotKeepAButtonForEver() {
+        for (screen in answeringScreens) {
+            val (reason, at, end) = stubborn(screen) { it >= 1_000 && (it - 1_000) % 3_000 < 1_000 }
+            assertEquals("$screen $at", StopReason.BATTLE_FAILED, reason)
+            assertEquals("$screen", 1, at.size)
+            assertTrue("$screen $end", end in 85_000L..110_000L)
+        }
+    }
+
+    @Test
+    fun gameThatLeavesUnderTheSpinner_startsTheWaitAgainWhenItIsBack() {
+        val f = FakeBattle(BattleScreen.READY)
+        val at = ArrayList<Long>()
+        f.onTap = { at.add(f.clock.t) }
+        f.onSleep = { f.gameOnTop = at.isEmpty() || f.clock.t - at.first() !in 3_000L until 8_000L }
+        val io = f.io.spinning { t -> at.isNotEmpty() && t - at.first() in 1_000L until 5_000L }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertTrue("$at", at.size == RunWaits.TAPS && at[1] - at[0] >= 8_000 + RunWaits.ANSWER_WAIT)
+    }
+
+    @Test
+    fun firstStopUnderTheSpinner_waitsOnlyForATappedBuy() {
+        for (screen in listOf(BattleScreen.READY, BattleScreen.ENERGY_POPUP)) for (ms in listOf(30_000L, Long.MAX_VALUE / 2)) {
+            val f = FakeBattle(screen)
+            val isBuy = screen == BattleScreen.ENERGY_POPUP
+            var at = Long.MAX_VALUE / 2
+            if (isBuy) f.onTick = { if (f.pictures > 2 && f.taps.isEmpty()) f.screen = screen }
+            f.screen = BattleScreen.READY.takeIf { isBuy } ?: screen
+            f.onTap = {
+                at = f.clock.t
+                f.screen = if (isBuy) BattleScreen.READY else null
+            }
+            var leif = 0
+            val bot = BattleBot(f.io.spinning { it - at in 0 until ms }, BattleSettings(runs = 2, buyLeif = true), { leif = it.leif }, f.vision)
+            f.onSleep = { if (f.clock.t - at > 5_000) bot.stop() }
+            val reason = bot.run()
+            val m = "$screen $ms $reason ${f.clock.t - at}"
+            assertEquals(m, 1, f.taps.size)
+            assertEquals(m, if (isBuy && ms > 30_000) StopReason.BATTLE_CONNECTION else StopReason.USER, reason)
+            assertEquals(m, if (isBuy && ms == 30_000L) 1 else 0, leif)
+            assertEquals(m, isBuy && ms > 30_000, f.logs.any { it.key == "log_battle_leif_unproven" })
+            assertTrue(m, f.clock.t - at in if (!isBuy) 5_000L..5_500L else if (ms > 30_000) 60_000L..61_000L else 30_000L..32_000L)
         }
     }
 
@@ -1715,14 +1877,14 @@ class BattleBotTest {
             f.onTap = { tap -> if (tap.state == BattleScreen.READY) tapsAt.add(f.clock.t) else f.screen = BattleScreen.INVENTORY_FULL }
             f.onTick = {
                 val at = f.clock.t - (tapsAt.lastOrNull() ?: Long.MAX_VALUE)
-                if (staysAway && tapsAt.size == BattleBot.TAPS) {
-                    if (at >= 9_000L) f.screen = BattleScreen.INVENTORY_FULL else if (at >= BattleBot.ANSWER_WAIT - 200L) f.screen = null
+                if (staysAway && tapsAt.size == RunWaits.TAPS) {
+                    if (at >= 9_000L) f.screen = BattleScreen.INVENTORY_FULL else if (at >= RunWaits.ANSWER_WAIT - 200L) f.screen = null
                 } else {
                     f.screen = if (at in 300L until 600L) null else BattleScreen.READY
                 }
             }
             assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
-            assertEquals("$tapsAt", BattleBot.TAPS, tapsAt.size)
+            assertEquals("$tapsAt", RunWaits.TAPS, tapsAt.size)
             assertTrue("${f.diagTags}", (if (staysAway) "inventory_full" else "stuck_ready") in f.diagTags)
         }
     }

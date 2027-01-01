@@ -7,6 +7,7 @@ import time
 import _common  # noqa: E402
 import arb  # noqa: E402
 import i18n  # noqa: E402
+import run_waits  # noqa: E402
 
 i18n.set_language('vi')
 from arb import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
@@ -197,7 +198,7 @@ class FakeGame:
 
 def play(runs=2, mode='story', press_stop_at=0, on_update=None, **game):
     clock = SteppedClock()
-    real_time, arb.time = arb.time, clock
+    real_time, arb.time, run_waits.time = arb.time, clock, clock
     try:
         win = FakeGame(clock, **game)
         bot = RepeatBot(win, Settings(runs=runs, mode=mode), on_log=lambda m, _l: None, vision=VISION,
@@ -205,7 +206,7 @@ def play(runs=2, mode='story', press_stop_at=0, on_update=None, **game):
         bot._stop = SteppedStop(clock, press_stop_at)
         bot._run()
     finally:
-        arb.time = real_time
+        arb.time = run_waits.time = real_time
     return bot, win
 
 
@@ -240,7 +241,7 @@ def team_looks(names, press_stop_at=0):
         taken.append(next(names))
         return PICTURES[taken[-1]]
 
-    real_time, arb.time = arb.time, clock
+    real_time, arb.time, run_waits.time = arb.time, clock, clock
     try:
         win = FakeGame(clock)
         win.capture = capture
@@ -252,7 +253,7 @@ def team_looks(names, press_stop_at=0):
         except arb.StopRequested:
             ready = 'stopped'
     finally:
-        arb.time = real_time
+        arb.time = run_waits.time = real_time
     return ready, len(taken), round(clock.now - started, 2)
 
 
@@ -331,7 +332,7 @@ def stage_checks(emulator):
     check('bàn đầu còn mờ khi bắt đầu', two, 2, moves_on=True, shows={0: [(0.05, 'dim')]})
     check('bàn mới còn mờ sau khi chuyển', three, 2, runs=3, stages=3, moves_on=True, shows={2: [(0.2, 'dim')]})
     check('rời màn khi đang chờ tên bàn rõ: chưa bấm Ready, quay lại mới bấm', two, 2, moves_on=True,
-          shows={0: [(0.05, 'dim'), (0.15, 'bright'), (1.5, 'gone')]})
+          shows={0: [(0.05, 'dim'), (arb.SETTLE_DEFAULT + 0.05, 'bright'), (1.5, 'gone')]})
     check('game bỏ qua cú Ready đầu: bấm lại như cũ dù màn mờ', ['Ready 0', *two], 1, moves_on=True, dead_ready_taps=1,
           shows={0: [(1.0, 'bright'), (4.0, 'dim')]})
     check('hết chương, bàn cuối còn mờ sau trận: đợi ngắn rồi vẫn đánh đủ số bàn', ['Ready 0', 'Ready 0'], 6, stages=1,
@@ -344,7 +345,7 @@ def stage_checks(emulator):
           ['Close', 'Ready 0'], 2, runs=2, screen='ready',
           shows={0: [(first_look + 0.05, 'bright'), (60.0, 'popup')]})
     check('người chơi tự bấm Ready, màn mờ dần khi tool chờ tên bàn rõ: sau trận vẫn đánh đủ số bàn',
-          ['Ready 0'], 7, shows={0: [(0.05, 'bright'), (0.3, 'dim')]}, player_taps_at=0.3)
+          ['Ready 0'], 7, shows={0: [(0.05, 'bright'), (arb.SETTLE_DEFAULT + 0.2, 'dim')]}, player_taps_at=arb.SETTLE_DEFAULT + 0.2)
     check('lặp bàn: không so tên bàn', ['Ready 0', 'Ready 0'], 0, mode='repeat',
           shows={0: [(0.05, 'dim')], 1: [(0.1, 'dim')]})
     check('tên bàn không bao giờ yên: khác nhau 3 lần thì vẫn bấm Ready', ['Ready 0'], 2, runs=1, flicker=True)
@@ -363,7 +364,7 @@ def entered_title_checks():
     checks = []
     for name, pictures, want_taps, want_title in cases:
         clock, names = SteppedClock(), iter(pictures)
-        real_time, arb.time = arb.time, clock
+        real_time, arb.time, run_waits.time = arb.time, clock, clock
         try:
             win = FakeGame(clock)
             win.capture = lambda: PICTURES[next(names)]
@@ -371,7 +372,7 @@ def entered_title_checks():
             bot._stop = SteppedStop(clock)
             title = bot.enter_stage(win.capture())
         finally:
-            arb.time = real_time
+            arb.time = run_waits.time = real_time
         got = win.taps, bool(np.array_equal(title, arb.stage_title_gray(PICTURES[want_title])))
         checks.append((f'tên bàn đã vào, {name}', got == (want_taps, True), got))
     return checks
@@ -388,7 +389,7 @@ def pointer_check():
     _, win = play(runs=1, shows={0: [(0.05, 'dim')]}, pointer=pointer)
     at = win.tap_times[0] - started[0]
     return [('người chơi rê chuột lúc tool chờ tên bàn rõ: chờ chuột yên 1 giây rồi mới bấm',
-             win.taps[0] == 'Ready 0' and at >= 0.6 + arb.POINTER_STILL - 0.05, f'{at:.2f} s')]
+             win.taps[0] == 'Ready 0' and at >= 0.6 + run_waits.POINTER_STILL - 0.05, f'{at:.2f} s')]
 
 
 PICTURES, MISSING = load_pictures()

@@ -16,6 +16,7 @@ import _common  # noqa: E402,F401
 import numpy as np  # noqa: E402
 
 import bot_base  # noqa: E402
+import run_waits  # noqa: E402
 import build_assets  # noqa: E402
 import laby  # noqa: E402
 import routes  # noqa: E402
@@ -27,6 +28,7 @@ def _key_text(key, **kw):
 
 
 laby.t = _key_text
+laby.LabyrinthBot.t = staticmethod(_key_text)
 laby.keep_awake = lambda on: None
 laby._read_labyrinth_title = lambda crop: None
 
@@ -62,6 +64,8 @@ class Clock:
 
     def time(self):
         return self.now
+
+    monotonic = perf_counter = time
 
     monotonic = time
 
@@ -563,7 +567,7 @@ def run_bot(game, tap_offset=False, seed=7, window=None, **settings):
     cfg = laby.Settings(**{'tap_offset': tap_offset, 'camp': False, **settings})
     random.seed(seed)
     real_time, real_find = laby.time, laby.GameWindow.find
-    laby.time = bot_base.time = clock
+    laby.time = bot_base.time = run_waits.time = clock
     laby.GameWindow.find = lambda self: False
     try:
         bot = laby.LabyrinthBot(window or FakeWindow(game), cfg, on_log=lambda m, lvl: logs.append((lvl, m)),
@@ -572,7 +576,7 @@ def run_bot(game, tap_offset=False, seed=7, window=None, **settings):
         bot.logfile = os.path.join(laby.LOGS, f'run_test_{next(run_numbers)}.log')
         bot._run()
     finally:
-        laby.time = bot_base.time = real_time
+        laby.time = bot_base.time = run_waits.time = real_time
         laby.GameWindow.find = real_find
     lines = file_lines(bot)
     assert not [text for _, text in lines if 'trace failed' in text], lines
@@ -733,8 +737,11 @@ class LoopTests(unittest.TestCase):
 
     def test_talk_gives_up_after_the_last_try_and_goes_on(self):
         game = Game(Clock(), bubble_stays=True)
-        bot, logs = run_bot(game)
+        waits, pause = [], laby.LabyrinthBot.pause
+        with mock.patch.object(laby.LabyrinthBot, 'pause', lambda bot, base: (waits.append(base), pause(bot, base))[1]):
+            bot, logs = run_bot(game)
         self.assertEqual(bot.outcome, 'done', bot.result)
+        self.assertEqual(waits.count(laby.NPC_TALK_SETTLE), 1, 'only the first tap waits for the speech box')
         talks = [m for m in logs if m.startswith('log_talk_npc')]
         self.assertEqual(len(talks), routes.TALK_TRIES)
         self.assertTrue(logged(logs, 'log_npc_no_new_talk'))

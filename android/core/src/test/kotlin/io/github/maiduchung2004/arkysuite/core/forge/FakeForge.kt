@@ -7,6 +7,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
 import io.github.maiduchung2004.arkysuite.core.bot.FakeClock
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
@@ -478,7 +479,7 @@ class FakeForge(
                 "sell_all" -> {
                     record("sell_all", x, y)
                     sellPresses++
-                    if (sellPresses > IdleForgeBot.TAPS) violations.add("Sell All pressed more than ${IdleForgeBot.TAPS} times")
+                    if (sellPresses > RunWaits.TAPS) violations.add("Sell All pressed more than ${RunWaits.TAPS} times")
                     if (sells > 0 || "ack" in until) violations.add("Sell All pressed again after the sale")
                     if ("ack" in until) return
                     if (dropSellTaps > 0) { dropSellTaps--; return }
@@ -559,7 +560,7 @@ class FakeForge(
                 "request_card" -> {
                     record("request_card", x, y)
                     reqClaims++
-                    if (reqClaims > IdleForgeBot.TAPS) violations.add("Request card tapped more than ${IdleForgeBot.TAPS} times")
+                    if (reqClaims > RunWaits.TAPS) violations.add("Request card tapped more than ${RunWaits.TAPS} times")
                     if (ignoreRequest) reqHide = reqHideFrames
                     if (!ignoreRequest) {
                         reqDone = 0
@@ -664,7 +665,11 @@ class FakeForge(
 
     val io = BotIO(frames, tapper, gate, touch, clock, sleeper, log, diag)
 
-    fun snap(img: Img): Snap = snaps[img] ?: throw AssertionError("unknown frame")
+    /** A picture from outside this fake: the forge reads it as covered. */
+    var coverFrame: Img? = null
+
+    fun snap(img: Img): Snap = snaps[img] ?: snaps.values.first().copy(state = "covered_server").takeIf { img === coverFrame }
+        ?: throw AssertionError("unknown frame")
 
     val vision = object : ForgeVision {
         private var locked: ForgeLayout? = null

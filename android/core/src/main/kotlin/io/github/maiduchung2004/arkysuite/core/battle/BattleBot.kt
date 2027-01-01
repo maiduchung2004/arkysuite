@@ -3,6 +3,7 @@ package io.github.maiduchung2004.arkysuite.core.battle
 import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.BotIO
 import io.github.maiduchung2004.arkysuite.core.bot.RunTrace
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.StopRequested
 import io.github.maiduchung2004.arkysuite.core.bot.TapPlan
@@ -10,11 +11,9 @@ import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import io.github.maiduchung2004.arkysuite.core.image.Img
 import io.github.maiduchung2004.arkysuite.core.text.Level
-import io.github.maiduchung2004.arkysuite.core.text.LogEvent
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.random.Random
 
 internal class LookTimes {
@@ -68,32 +67,23 @@ internal class LookTimes {
 }
 
 class BattleBot(
-    private val io: BotIO,
+    io: BotIO,
     private val settings: BattleSettings = BattleSettings(),
     private val onStats: (BattleStats) -> Unit = {},
     private val vision: BattleVision = RealBattleVision(BattleAssets.shared),
     private val random: Random = Random.Default,
     private val onActivity: () -> Unit = {},
     private val onError: (Throwable) -> Unit = {},
-) {
+) : RunWaits(io, WaitTexts("wait_battle_game", "log_battle_game_back", "log_battle_stop_requested")) {
     @Volatile var failed: Boolean = false
         private set
     @Volatile var stopArgs: List<String> = emptyList()
         private set
-    @Volatile private var gracefulFlag = false
-    @Volatile private var nowFlag = false
-    private var stopLogged = false
-    private var lastImg: Img? = null
-    private var lastGrabMs = 0L
-    private var pictureMs = 0L
 
     private var runsDone = 0
     private var leifUsed = 0
-    private var startMs = 0L
-    private var endMs: Long? = null
-    private var waitedMs = 0L
-    private var shiftMs = 0L
     private var screenAt = 0L
+    override var lossSince: Long? = null
     private var popup: SeenPopup? = null
     private var popupTappedAt = -POPUP_BLINK
     private var lastScreen: Any? = "start"
@@ -102,17 +92,7 @@ class BattleBot(
     private var purchaseUnproven = false
     private var stopCause = ""
     private var battleAutoLogged: Boolean? = null
-    private val trace = RunTrace(io)
     private val lookTimes = LookTimes()
-
-    fun stop() {
-        gracefulFlag = true
-    }
-
-    fun stopNow() {
-        gracefulFlag = true
-        nowFlag = true
-    }
 
     private class Finished(val reason: StopReason) : Exception(reason.key)
 
@@ -122,36 +102,7 @@ class BattleBot(
 
     private enum class BuyAnswer { PROVEN, STILL_OFFERED, NOT_PROVEN }
 
-    private fun now(): Long = io.clock.nowMs()
-
-    private fun gameTime(): Long = now() - waitedMs
-
-    fun elapsedMs(): Long = if (startMs == 0L) 0L else max(0L, (endMs ?: now()) - startMs - waitedMs)
-
-    private fun log(key: String, args: List<String> = emptyList(), level: Level = Level.INFO) =
-        io.log.log(LogEvent(key, args, level, io.clock.wallMs()))
-
     private fun emit() = onStats(BattleStats(runs = runsDone, leif = leifUsed))
-
-    private fun checkStop() {
-        if (nowFlag) throw StopRequested()
-    }
-
-    private fun noticeStop() {
-        if (stopLogged || !gracefulFlag || nowFlag) return
-        stopLogged = true
-        log("log_battle_stop_requested", level = Level.WARN)
-    }
-
-    private fun nap(ms: Long) {
-        var left = ms
-        while (left > 0) {
-            checkStop()
-            val s = min(left, WAIT_SLICE)
-            io.sleeper.sleep(s)
-            left -= s
-        }
-    }
 
     private fun pauseBefore(baseMs: Long) {
         val ms = TapPlan.toolDelayMs(random, settings.tapDelay, baseMs)
@@ -159,7 +110,7 @@ class BattleBot(
     }
 
     private fun settle(state: BattleScreen) =
-        pauseBefore(max(SETTLE_DEFAULT, (SETTLE_MS[state] ?: SETTLE_SEEN) - (now() - screenAt)))
+        pauseBefore(max(SETTLE_DEFAULT, (SETTLE_MS[state] ?: SETTLE_SEEN) - (gameTime() - screenAt)))
 
     private fun holdMs(): Long = TapPlan.toolHoldMs(random, settings.tapDelay)
 
@@ -168,36 +119,20 @@ class BattleBot(
         return BotError(reason, emptyList(), io.diag.save(img ?: lastImg, tag))
     }
 
-    private fun secondsSince(ms: Long): String = RunTrace.seconds(now() - ms)
+    private fun secondsSince(ms: Long, at: Long = gameTime()): String = RunTrace.seconds(at - ms)
+
+    override fun isGame(img: Img): Boolean = vision.gameVisible(img)
+
+    override fun connectionLost(img: Img, seconds: String): BotError =
+        fail(StopReason.BATTLE_CONNECTION, "connection", img, "lost for $seconds s")
+
+    override fun noEffect(what: String, taps: Int): BotError = fail(StopReason.BATTLE_FAILED, "no_effect", lastImg, "$what taps=$taps")
+
+    override fun onSpinner() {
+        if (gracefulFlag && !purchaseUnproven) throw StopRequested()
+    }
 
     private fun idOf(s: BattleScreen?): String = s?.id ?: RunTrace.UNKNOWN
-
-    private fun grab(timeout: Long = GRAB_TIMEOUT): Img {
-        var deadline = now() + timeout
-        while (true) {
-            checkStop()
-            noticeStop()
-            if (!io.gate.gameOnTop()) {
-                waitForGame()
-                deadline = now() + timeout
-                continue
-            }
-            val t0 = now()
-            val img = io.frames.grab()
-            pictureMs = now()
-            lastGrabMs = pictureMs - t0
-            if (!io.gate.gameOnTop()) continue
-            if (img != null) {
-                trace.picture(img)
-                io.diag.remember(img)
-                lastImg = img
-                return img
-            }
-            trace.noPicture(io.frames.problem)
-            if (now() > deadline) throw BotError(StopReason.NO_CAPTURE)
-            io.sleeper.sleep(GRAB_RETRY)
-        }
-    }
 
     private inline fun <T> timed(img: Img, judge: () -> T): T {
         val since = now()
@@ -207,66 +142,6 @@ class BattleBot(
     private fun screen(img: Img): BattleScreen? = timed(img) { vision.screen(img) }
 
     private fun isScreen(img: Img, state: BattleScreen): Boolean = timed(img) { vision.isScreen(img, state) }
-
-    private fun waitForGame() {
-        val top = io.gate.requireService()
-        val since = now()
-        log("wait_battle_game", listOf(top ?: "none"), Level.WARN)
-        var token: Long? = null
-        var seen = 0
-        var nextLook = since + GAME_SEEN_EVERY
-        try {
-            while (!io.gate.gameOnTop()) {
-                io.gate.requireService()
-                if (gracefulFlag) throw StopRequested()
-                if (now() >= nextLook) {
-                    nextLook = now() + GAME_SEEN_EVERY
-                    val t = io.gate.staleToken()
-                    if (t != token) {
-                        token = t
-                        seen = 0
-                    }
-                    if (t != null) {
-                        val img = try { io.frames.peek() } catch (_: BotError) { null }
-                        seen = if (img != null && vision.gameVisible(img)) seen + 1 else 0
-                        if (seen >= GAME_SEEN_FRAMES) {
-                            seen = 0
-                            io.gate.requireService()
-                            if (io.gate.confirmGame(t)) {
-                                trace { "gate: battle visible in $GAME_SEEN_FRAMES frames under late window event: reopened" }
-                            }
-                        }
-                    }
-                }
-                io.sleeper.sleep(GATE_POLL)
-            }
-        } finally {
-            val waited = now() - since
-            waitedMs += waited
-            shiftMs += waited
-        }
-        log("log_battle_game_back")
-        nap(GAME_BACK_SETTLE)
-    }
-
-    private fun touchBusy(): Boolean {
-        val t = io.touch.lastUserTouchMs() ?: return false
-        return now() - t < POINTER_STILL
-    }
-
-    private fun waitPointer() {
-        if (!touchBusy()) return
-        log("wait_touch", level = Level.WARN)
-        val since = now()
-        while (touchBusy()) {
-            checkStop()
-            if (now() - since > POINTER_TIMEOUT) {
-                throw BotError(StopReason.TOUCH_BUSY, listOf((POINTER_TIMEOUT / 1000).toString()))
-            }
-            io.sleeper.sleep(POINTER_POLL)
-        }
-        log("log_touch_back")
-    }
 
     private fun toDevice(bx: Double, by: Double): Pair<Float, Float> {
         val g = io.frames.geometry ?: throw BotError(StopReason.TAP_FAILED)
@@ -300,12 +175,13 @@ class BattleBot(
         var notSent = 0
         while (true) {
             waitPointer()
-            val at = find(grab())
+            val at = find(picture())
             if (at == null) {
                 if (!io.gate.gameOnTop()) continue
                 trace.heldBack(what, refusal())
                 return false
             }
+            if (mayStillAnswer(what)) continue
             var bx = at.first.toDouble()
             var by = at.second.toDouble()
             if (settings.tapOffset) {
@@ -320,19 +196,21 @@ class BattleBot(
             val start = now()
             val r = if (!io.gate.gameOnTop()) TapResult.NOT_SENT else io.tapper.tap(dx, dy, hold)
             trace.tap(what, bx, by, Pair(dx, dy), pictureMs, start, hold, r, attempt)
-            if (r != TapResult.NOT_SENT) return true
+            if (r != TapResult.NOT_SENT) {
+                if (what != RECONNECT) noteTap(what)
+                return true
+            }
             io.gate.requireService()
             if (io.gate.gameOnTop() && ++notSent >= 2) throw BotError(StopReason.TAP_FAILED)
         }
     }
 
     private fun waitFor(timeoutMs: Long, intervalMs: Long = POLL_MS, cond: (Img) -> Boolean): Img? {
-        val waited0 = waitedMs
-        val deadline = now() + timeoutMs
+        val since = gameTime()
         while (true) {
-            val img = grab()
+            val img = picture()
             if (cond(img)) return img
-            if (now() > deadline + (waitedMs - waited0)) return null
+            if (unanswered(since) > timeoutMs) return null
             nap(intervalMs - lastGrabMs)
         }
     }
@@ -341,13 +219,11 @@ class BattleBot(
 
     private fun hasGone(state: BattleScreen): Boolean {
         val holdMs = GONE_HOLD_MS[state] ?: GONE_HOLD
-        val t0 = now()
+        val tappedAt = gameTime()
         nap(80L)
-        val waited0 = waitedMs
-        val deadline = t0 + ANSWER_WAIT
         var since: Long? = null
-        while (now() < deadline + (waitedMs - waited0)) {
-            val im = grab()
+        while (unanswered(tappedAt) < ANSWER_WAIT) {
+            val im = picture()
             if (isScreen(im, state)) {
                 since = null
                 nap(50L)
@@ -360,8 +236,8 @@ class BattleBot(
                 trace.screen(s.id)
                 return true
             } else {
-                if (since == null) since = now()
-                if (now() - since >= holdMs) {
+                if (since == null) since = gameTime()
+                if (gameTime() - since >= holdMs) {
                     trace.screen(RunTrace.UNKNOWN)
                     return true
                 }
@@ -389,7 +265,7 @@ class BattleBot(
             if (leftState(state)) return
             trace.noAnswer(what, ANSWER_WAIT, "$tap/$TAPS")
         }
-        throw fail(StopReason.BATTLE_FAILED, "stuck_${state.id}", grab())
+        throw fail(StopReason.BATTLE_FAILED, "stuck_${state.id}", picture())
     }
 
     private fun passClear(img: Img) {
@@ -403,7 +279,7 @@ class BattleBot(
             if (waitFor(ANSWER_WAIT) { !isClear(it) } != null) return
             if (isSent) trace.noAnswer("Clear", ANSWER_WAIT, "$tap/$TAPS")
         }
-        throw fail(StopReason.BATTLE_FAILED, "clear_stuck", grab())
+        throw fail(StopReason.BATTLE_FAILED, "clear_stuck", picture())
     }
 
     private fun popupPoint(img: Img): Pair<Int, Int>? =
@@ -417,16 +293,16 @@ class BattleBot(
         while (true) {
             val at = popupPoint(img)
             if (at == null) {
-                if (now() - popupTappedAt < POPUP_BLINK) popup = null
+                if (gameTime() - popupTappedAt < POPUP_BLINK) popup = null
                 return false
             }
-            val before = popup?.takeIf { now() - it.seen <= POPUP_BLINK }
+            val before = popup?.takeIf { gameTime() - it.seen <= POPUP_BLINK }
             val seen = before?.takeIf { isAt(it.at, at) }
-                ?: SeenPopup(at, since = now(), from = before?.from ?: now(), seen = now()).also { popup = it }
-            seen.seen = now()
-            if (now() - seen.since >= SETTLE_POPUP - SETTLE_DEFAULT || now() - seen.from >= ANSWER_WAIT) break
+                ?: SeenPopup(at, since = gameTime(), from = before?.from ?: gameTime(), seen = gameTime()).also { popup = it }
+            seen.seen = gameTime()
+            if (gameTime() - seen.since >= SETTLE_POPUP - SETTLE_DEFAULT || gameTime() - seen.from >= ANSWER_WAIT) break
             nap(POLL_MS - lastGrabMs)
-            img = grab()
+            img = picture()
         }
         pauseBefore(SETTLE_DEFAULT)
         return true
@@ -440,7 +316,7 @@ class BattleBot(
             val isSent = clickFound("Tap to close", attempt = "$tap/$TAPS") { im -> popupPoint(im).also { tapped = it } }
             popup = null
             if (!isSent) return
-            popupTappedAt = now()
+            popupTappedAt = gameTime()
             val closed = waitFor(ANSWER_WAIT) { im -> popupPoint(im)?.let { !isAt(it, tapped ?: it) } ?: true }
             if (closed != null) {
                 log("log_battle_popup_closed", level = Level.STEP)
@@ -448,7 +324,7 @@ class BattleBot(
             }
             trace.noAnswer("Tap to close", ANSWER_WAIT, "$tap/$TAPS")
         }
-        throw fail(StopReason.BATTLE_FAILED, "popup_stuck", grab())
+        throw fail(StopReason.BATTLE_FAILED, "popup_stuck", picture())
     }
 
     private fun lastPopupState(): BattleScreen? = lastImg?.let { vision.energyPopupState(it) }
@@ -473,33 +349,30 @@ class BattleBot(
     }
 
     private fun reconnect(img: Img): Boolean {
-        if (reconnectedAt?.let { now() - it < CONNECTION_TAP_EVERY } == true) return true
+        if (reconnectedAt?.let { lossTime() - it < CONNECTION_TAP_EVERY } == true) return true
         val point = BattleLayout.forWidth(img.width).ptC(BattleLayout.CONNECTION_TAP)
         pauseBefore(0L)
-        if (!click(point, vision::isConnectionError, "Reconnect")) return false
-        reconnectedAt = now()
+        if (!click(point, vision::isConnectionError, RECONNECT)) return false
+        reconnectedAt = lossTime()
+        lossSince = lossSince ?: lossTime()
         return true
     }
 
     private fun waitForPurchase(isOffered: (Img) -> Boolean): BuyAnswer {
         val tappedAt = gameTime()
         var offeredSince: Long? = tappedAt
-        var coveredSince: Long? = null
         while (true) {
-            val img = grab()
+            val img = picture()
             val s = screen(img)
             trace.screen(idOf(s))
             if (s in BETWEEN_BATTLE_SCREENS) return BuyAnswer.PROVEN
             val at = gameTime()
             val offered = s == BattleScreen.ENERGY_POPUP && isOffered(img)
-            val covered = !offered && (s == BattleScreen.ENERGY_POPUP || s == BattleScreen.COVERED)
             offeredSince = if (offered) offeredSince ?: at else null
-            coveredSince = if (covered) coveredSince ?: at else null
-            if (offeredSince != null && at - offeredSince >= ANSWER_WAIT) return BuyAnswer.STILL_OFFERED
-            if ((coveredSince != null && at - coveredSince >= COVERED_LIMIT) || at - tappedAt >= UNKNOWN_LIMIT) {
+            if (offeredSince != null && unanswered(offeredSince, at) >= ANSWER_WAIT) return BuyAnswer.STILL_OFFERED
+            if (at - tappedAt >= UNKNOWN_WAIT) {
                 trace {
                     "Buy: not proven after ${RunTrace.seconds(at - tappedAt)} s, screen=${idOf(s)}" +
-                        (coveredSince?.let { " covered for ${RunTrace.seconds(at - it)} s" } ?: "") +
                         if (s == BattleScreen.ENERGY_POPUP) ", the Leif number or the choice changed: ${vision.energyPopup(img)}" else ""
                 }
                 return BuyAnswer.NOT_PROVEN
@@ -530,7 +403,7 @@ class BattleBot(
 
     private fun handleEnergyPopup() {
         settle(BattleScreen.ENERGY_POPUP)
-        val img = grab()
+        val img = picture()
         val l = BattleLayout.forWidth(img.width)
         val isPopup = { im: Img -> vision.energyPopupState(im) == BattleScreen.ENERGY_POPUP }
         val isGone = { im: Img -> vision.energyPopupState(im) == null }
@@ -583,43 +456,41 @@ class BattleBot(
             if (!full && looks >= TEAM_NOT_FULL_LOOKS) return false
             wasFull = full
             nap(TEAM_AGAIN)
-            img = grab()
+            img = picture()
             if (!isScreen(img, BattleScreen.STORY_TEAM)) return false
             looks++
         }
     }
 
-    private fun waitStoryTeam(): BattleScreen? {
+    /** The time of the player counts for no limit, only for telling two losses apart. */
+    private fun waitStoryTeam(messageAt: Long): BattleScreen? {
         val since = gameTime()
+        val away = awayMs
         log("log_battle_story_team_wait", level = Level.WARN)
         var leftSince: Long? = null
         try {
             while (true) {
                 checkStop()
                 if (gracefulFlag) throw StopRequested()
-                if (!io.gate.gameOnTop()) {
-                    waitForGame()
-                    continue
-                }
-                val im = grab()
+                val im = picture()
                 val s = screen(im)
                 trace.screen(idOf(s))
                 if (s != BattleScreen.STORY_TEAM) {
                     if (s in STORY_TEAM_FAST_LEAVE) break
-                    if (leftSince == null) leftSince = now()
-                    if (now() - leftSince >= STORY_TEAM_LEFT_HOLD) break
+                    if (leftSince == null) leftSince = gameTime()
+                    if (gameTime() - leftSince >= STORY_TEAM_LEFT_HOLD) break
                 } else {
                     leftSince = null
+                    awayMs += gameTime() - since
+                    if (awayMs - away >= SAME_LOSS - (since - messageAt)) lossSince = null
                 }
                 nap(250L)
             }
         } finally {
-            val waited = gameTime() - since
-            waitedMs += waited
-            shiftMs += waited
+            awayMs += gameTime() - since
         }
         log("log_battle_story_team_resumed")
-        return screen(grab())
+        return screen(picture())
     }
 
     private fun tapBattleAuto(point: Pair<Int, Int>): Boolean {
@@ -636,10 +507,10 @@ class BattleBot(
     }
 
     private fun battleAutoStaysOff(): Boolean {
-        val since = now()
+        val since = gameTime()
         var looks = 0
-        while (looks < BattleLayout.BATTLE_AUTO_STILL_LOOKS || now() - since < BattleLayout.BATTLE_AUTO_STILL_MS) {
-            if (vision.battleAutoOffPoint(grab()) == null) return false
+        while (looks < BattleLayout.BATTLE_AUTO_STILL_LOOKS || gameTime() - since < BattleLayout.BATTLE_AUTO_STILL_MS) {
+            if (vision.battleAutoOffPoint(picture()) == null) return false
             looks++
             val gap = BattleLayout.BATTLE_AUTO_STILL_GAP_MS
             nap(random.nextLong(gap.first, gap.last + 1))
@@ -672,7 +543,7 @@ class BattleBot(
     private fun timeUp(): Boolean = settings.maxMinutes > 0 && elapsedMs() >= settings.maxMinutes * 60_000L
 
     private fun loop() {
-        val firstImg = grab()
+        val firstImg = picture()
         val first = screen(firstImg)
         if (first == BattleScreen.INVENTORY_FULL) {
             throw fail(StopReason.BATTLE_FAILED, "inventory_full", firstImg)
@@ -694,61 +565,55 @@ class BattleBot(
         var battleAutoStreak = 0
 
         var ref: ShortArray? = null
-        var stillSince = now()
+        var stillSince = gameTime()
         var coveredSince: Long? = null
-        var knownAt = now()
+        var knownAt = gameTime()
         var connLost = false
+        var away = awayMs
         var connSince: Long? = null
         var connSeenAt = 0L
         var messageSince: Long? = null
 
         while (true) {
-            val img = grab()
-            val shift = shiftMs
-            shiftMs = 0L
-            if (shift > 0L) {
-                stillSince += shift
-                knownAt += shift
-                battleStarted += shift
-                coveredSince = coveredSince?.plus(shift)
-                messageSince = messageSince?.plus(shift)
-                if (connLost) {
-                    connSince = connSince?.plus(shift)
-                    connSeenAt += shift
-                }
+            lossSince = connSince.takeIf { connLost || gameTime() + awayMs - away - connSeenAt < SAME_LOSS }
+            val img = picture()
+            if (awayMs != away) {
+                // Time away counts for telling two losses apart.
+                if (!connLost) connSeenAt -= awayMs - away
+                away = awayMs
                 ref = null
             }
-            val lookedAt = now()
+            val lookedAt = gameTime()
             val s = screen(img)
             if (s != lastScreen) {
-                screenAt = now()
+                screenAt = gameTime()
                 trace.screen(idOf(s), "(grab $lastGrabMs ms, look ${screenAt - lookedAt} ms)")
                 lastScreen = s
             }
-            if (s != null) knownAt = now()
-            if (s == BattleScreen.COVERED) {
-                coveredSince = coveredSince ?: now()
+            if (s != null && s != BattleScreen.COVERED) knownAt = gameTime()
+            if (s == BattleScreen.COVERED || s == null && !inBattle) {
+                coveredSince = coveredSince ?: gameTime()
             } else {
-                coveredSince?.let { connSeenAt += now() - it }
+                coveredSince?.let { connSeenAt += gameTime() - it }
                 coveredSince = null
             }
-            messageSince = if (s == BattleScreen.CONNECTION) messageSince ?: now() else null
+            messageSince = if (s == BattleScreen.CONNECTION) messageSince ?: lossTime() else null
             if (connLost && s !in setOf(null, BattleScreen.COVERED, BattleScreen.CONNECTION)) {
                 connLost = false
                 log("log_battle_reconnected")
             }
             if (s != null) {
                 ref = null
-                stillSince = now()
+                stillSince = gameTime()
             }
 
             val l = BattleLayout.forWidth(img.width)
             if (s == BattleScreen.CONNECTION) {
-                val seenAt = now()
-                if (!connLost && seenAt - connSeenAt >= COVERED_LIMIT) connSince = null
-                val firstSeen = connSince ?: messageSince ?: seenAt
-                if (seenAt - firstSeen >= CONNECTION_WAIT) {
-                    throw fail(StopReason.BATTLE_CONNECTION, "connection", img, "lost for ${secondsSince(firstSeen)} s")
+                val seenAt = gameTime()
+                if (!connLost && seenAt - connSeenAt >= SAME_LOSS) connSince = null
+                val firstSeen = connSince ?: messageSince ?: lossTime()
+                if (lossTime() - firstSeen >= CONNECTION_WAIT) {
+                    throw fail(StopReason.BATTLE_CONNECTION, "connection", img, "lost for ${secondsSince(firstSeen, lossTime())} s")
                 }
                 if (reconnect(img)) {
                     connSince = firstSeen
@@ -777,21 +642,21 @@ class BattleBot(
                     act(l.ptR(BattleLayout.START_BTN), BattleScreen.STORY_TEAM, "Start", allowed = ::teamIsFull)
                     inBattle = true
                     battleReported = false
-                    battleStarted = now() - shiftMs
+                    battleStarted = gameTime()
                     clearSeen = false
                 } else {
                     if (gracefulFlag && !inBattle) throw StopRequested()
-                    val after = waitStoryTeam()
+                    val after = waitStoryTeam(connSeenAt)
                     if (after in STORY_TEAM_AUTO_BATTLE) {
                         inBattle = true
                         battleReported = false
-                        battleStarted = now() - shiftMs
+                        battleStarted = gameTime()
                         clearSeen = (after == BattleScreen.CLEAR || after == BattleScreen.RESULT)
                     }
                 }
                 ref = null
-                stillSince = now()
-                knownAt = now()
+                stillSince = gameTime()
+                knownAt = gameTime()
             } else if (s == BattleScreen.TAP_CLOSE) {
                 closePopups(img)
             } else if (s == BattleScreen.RANK_UP) {
@@ -851,7 +716,7 @@ class BattleBot(
                         act(l.ptR(BattleLayout.START_BTN), BattleScreen.READY, "Start")
                         inBattle = true
                         battleReported = false
-                        battleStarted = now() - shiftMs
+                        battleStarted = gameTime()
                         clearSeen = false
                     }
                     BattleScreen.TRY_AGAIN -> {
@@ -865,7 +730,7 @@ class BattleBot(
                         var stage = img
                         if (storyMode && needNext) {
                             nap(TITLE_AGAIN)
-                            stage = grab()
+                            stage = picture()
                             if (!isScreen(stage, BattleScreen.STAGE)) continue
                             if (enteredStage != null) {
                                 var title = vision.stageTitleGray(stage)
@@ -876,7 +741,7 @@ class BattleBot(
                                 while (!changed && waited < STAGE_NEXT_WAIT) {
                                     nap(TITLE_AGAIN)
                                     waited += TITLE_AGAIN
-                                    stage = grab()
+                                    stage = picture()
                                     if (!isScreen(stage, BattleScreen.STAGE)) break
                                     title = vision.stageTitleGray(stage)
                                     diff = vision.meanAbsDiff(title, enteredStage)
@@ -940,36 +805,37 @@ class BattleBot(
                 }
                 act(l.ptR(BattleLayout.RESULT_CONFIRM), BattleScreen.RESULT, "Confirm")
             } else if (connLost && !(inBattle && s == null)) {
-                if (connSince != null && now() - connSince >= CONNECTION_WAIT) {
-                    throw fail(StopReason.BATTLE_CONNECTION, "connection", img, "lost for ${secondsSince(connSince)} s")
+                if (connSince != null && lossTime() - connSince >= CONNECTION_WAIT) {
+                    throw fail(StopReason.BATTLE_CONNECTION, "connection", img, "lost for ${secondsSince(connSince, lossTime())} s")
                 }
             } else if (s == BattleScreen.COVERED) {
-                if (coveredSince != null && now() - coveredSince > COVERED_LIMIT) {
-                    throw fail(StopReason.BATTLE_UNKNOWN, "unknown_popup", img, "covered for ${secondsSince(coveredSince)} s")
+                if (gameTime() - knownAt > UNKNOWN_WAIT) {
+                    throw fail(StopReason.BATTLE_UNKNOWN, "unknown_popup", img, "unknown for ${secondsSince(knownAt)} s")
                 }
             } else {
                 val small = vision.smallGray(img)
                 val moved = ref != null && vision.meanAbsDiff(small, ref) > BattleLayout.STILL_DIFF
                 if (ref == null || moved) {
                     ref = small
-                    stillSince = now()
+                    stillSince = gameTime()
                 }
                 if (connLost) {
-                    if (now() - stillSince > STATIC_LIMIT) {
+                    if (gameTime() - stillSince > STILL_WAIT) {
                         throw fail(StopReason.BATTLE_CONNECTION, "connection", img, "picture still for ${secondsSince(stillSince)} s")
                     }
-                    if (moved && now() - connSeenAt >= COVERED_LIMIT) {
+                    if (moved && gameTime() - connSeenAt >= SAME_LOSS) {
                         connLost = false
                         log("log_battle_reconnected")
                     }
                 }
-                if (now() - stillSince > STATIC_LIMIT || (!inBattle && now() - knownAt > UNKNOWN_LIMIT)) {
+                if (inBattle) knownAt = stillSince
+                if (gameTime() - knownAt > UNKNOWN_WAIT) {
                     throw fail(StopReason.BATTLE_UNKNOWN, "unknown_screen", img,
                         "unknown for ${secondsSince(knownAt)} s, picture still for ${secondsSince(stillSince)} s")
                 }
                 val autoWait = if (battleAutoStreak > 0) BattleLayout.BATTLE_AUTO_AGAIN_MS else BattleLayout.BATTLE_AUTO_EVERY_MS
-                if (inBattle && !connLost && settings.autoOn && now() - battleAutoAt >= autoWait) {
-                    battleAutoAt = now()
+                if (inBattle && !connLost && settings.autoOn && gameTime() - battleAutoAt >= autoWait) {
+                    battleAutoAt = gameTime()
                     val autoPt = vision.battleAutoOffPoint(img)
                     if (battleAutoLogged != (autoPt != null)) {
                         battleAutoLogged = autoPt != null
@@ -988,7 +854,7 @@ class BattleBot(
                         battleAutoStreak = 0
                     }
                 }
-                if (inBattle && settings.battleMinutes > 0 && now() - battleStarted - shiftMs > settings.battleMinutes * 60_000L) {
+                if (inBattle && settings.battleMinutes > 0 && gameTime() - battleStarted > settings.battleMinutes * 60_000L) {
                     throw fail(StopReason.BATTLE_TIMEOUT, "battle_timeout", img)
                 }
             }
@@ -1011,7 +877,7 @@ class BattleBot(
         var reason = StopReason.USER
         var unexpected: Exception? = null
         try {
-            val first = grab()
+            val first = picture()
             if (io.frames.geometry == null) throw BotError(StopReason.TAP_FAILED)
             lastImg = first
             loop()
@@ -1046,14 +912,12 @@ class BattleBot(
         const val SETTLE_POPUP = 600L
         const val SETTLE_BUY = 300L
         val SETTLE_MS: Map<BattleScreen, Long> = mapOf(
-            BattleScreen.RESULT to 1_000L,
+            BattleScreen.RESULT to 1_500L,
             BattleScreen.SKIP to SETTLE_DEFAULT,
             BattleScreen.STORY_SKIP to SETTLE_DEFAULT,
         )
         const val POPUP_MOVED = 6
         const val POPUP_BLINK = 1_000L
-        const val ANSWER_WAIT = 3_000L
-        const val TAPS = 3
         const val GONE_HOLD = 600L
         val GONE_HOLD_MS: Map<BattleScreen, Long> = mapOf(
             BattleScreen.READY to 1_000L,
@@ -1071,23 +935,8 @@ class BattleBot(
         const val CLEAR_FIRST = 350L
         const val LOOP_SLEEP = 100L
         const val BATTLE_SLEEP = 800L
-        const val UNKNOWN_LIMIT = 60_000L
-        const val STATIC_LIMIT = 30_000L
-        const val COVERED_LIMIT = 15_000L
-        const val CONNECTION_WAIT = 60_000L
-        const val CONNECTION_TAP_EVERY = 5_000L
 
-        const val POINTER_STILL = 1_000L
-        const val POINTER_TIMEOUT = 10_000L
-        const val POINTER_POLL = 50L
-        const val GRAB_TIMEOUT = 15_000L
-        const val GRAB_RETRY = 300L
         const val POLL_MS = 100L
-        const val WAIT_SLICE = 100L
-        const val GATE_POLL = 200L
-        const val GAME_BACK_SETTLE = 1_000L
-        const val GAME_SEEN_FRAMES = 3
-        const val GAME_SEEN_EVERY = 600L
 
         val BETWEEN_BATTLE_SCREENS: Set<BattleScreen> = setOf(
             BattleScreen.READY,

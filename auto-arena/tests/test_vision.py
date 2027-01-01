@@ -75,6 +75,25 @@ class ArenaVisionTest(unittest.TestCase):
                 self.assertEqual(self.vision.is_screen(read_image(path)),
                                  SCREEN_BY_CAPTURE.get(capture, 'unknown'))
 
+    def test_friendship_popup_at_every_saved_size_and_height(self):
+        folder = ROOT.parent / 'auto-repeat-battle' / 'calib' / VERSION
+        paths = sorted(folder.glob('tap_close_friendship_*.png'))
+        self.assertEqual(len(paths), 15)
+        for path in paths:
+            frame = to_base(read_image(path))
+            lower = frame.copy()  # a popup that unlocks nothing: its title is 38 px lower, its last line 44 px higher
+            lower[90:240] = frame[52:202]
+            lower[320:400] = frame[364:444]
+            lower[400:444] = frame[356:400]
+            for picture, y in ((frame, 420), (lower, 376)):
+                with self.subTest(capture=path.name, y=y):
+                    seen = self.vision.inspect(picture)
+                    self.assertEqual((seen.screen, set(seen.targets)), ('friendship_up', {'close_friendship'}))
+                    self.assertEqual(seen.targets['close_friendship'][1], y)
+        for path in sorted(folder.glob('tap_close_[1-9]*.png')):
+            with self.subTest(other=path.name):
+                self.assertNotEqual(self.vision.is_screen(read_image(path)), 'friendship_up')
+
     def test_verified_actions_at_every_saved_size(self):
         slots = {'slot_0', 'slot_1', 'slot_2'}
         captures = {
@@ -337,7 +356,8 @@ class ArenaVisionTest(unittest.TestCase):
 
     def test_shared_interruptions(self):
         for capture, screen in (('popup_date_changed', 'date_changed'),
-                                ('connection_error_retry', 'connection_lost')):
+                                ('connection_error_retry', 'connection_lost'),
+                                ('connection_loading', 'server_spinner')):
             paths = sorted(COMMON.glob(f'{capture}_*.png'))
             self.assertTrue(paths, capture)
             for path in paths:

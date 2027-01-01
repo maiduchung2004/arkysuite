@@ -9,13 +9,16 @@ import tkinter as tk
 import unittest
 from tkinter import font as tkfont
 from tkinter import ttk
+from unittest import mock
 
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), 'shared'))
+import message_box  # noqa: E402
 import ui_style  # noqa: E402
 from numfmt import NO_DATA  # noqa: E402
+from rounded import RoundButton  # noqa: E402
 from test_theme import contrast  # noqa: E402
 
 SCALES = (100, 125, 150)
@@ -143,10 +146,10 @@ class UiStyleTest(unittest.TestCase):
 
             def act():
                 win = next((w for w in root.winfo_children() if isinstance(w, tk.Toplevel)), None)
-                if win is None or root.grab_current() is not win:
+                if win is None or not win.winfo_viewable():
                     root.after(50, act)  # still being built: the grab comes last
                     return
-                buttons = [w for w in win.winfo_children()[-1].winfo_children() if w.winfo_class() == 'TButton']
+                buttons = [w for w in win.winfo_children()[-1].winfo_children() if isinstance(w, RoundButton)]
                 focused = str(win.tk.call('focus', '-lastfor', win))
                 if focused != str(buttons[0]) and time.monotonic() < limit:
                     root.after(50, act)  # Tk gives the focus only once Windows has drawn the dialog
@@ -167,6 +170,65 @@ class UiStyleTest(unittest.TestCase):
             for press in (0, None):
                 self.assertEqual(answer(press, lambda: ui_style.show_help(root, self.colors, 'Options', 'word ' * 200, lang)),
                                  (None, [close]))
+        message_box.setup(root, lambda: (self.colors, lang[0]))
+        self.addCleanup(message_box.setup, None, None)
+        for code, words in (('en', ['Cancel', 'OK', 'No', 'Yes']), ('vi', ['Huỷ', 'OK', 'Không', 'Có'])):
+            lang = [code]
+            for ask, names in ((message_box.askokcancel, words[:2]), (message_box.askyesno, words[2:])):
+                self.assertEqual([answer(press, lambda: ask('Title', 'Text')) for press in (1, 0, None)],
+                                 [(done, names) for done in (True, False, False)])
+            for show in (message_box.showerror, message_box.showwarning, message_box.showinfo):
+                self.assertEqual(answer(0, lambda: show('Title', 'Text')), (None, ['OK']))
+
+    def test_message_box_over_a_hidden_window(self):
+        root = self.open()
+        message_box.setup(root, lambda: (self.colors, 'en'))
+        self.addCleanup(message_box.setup, None, None)
+        root.withdraw()
+        seen = []
+
+        def act():
+            win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel))
+            seen.append((win.winfo_viewable(), str(win.wm_transient())))
+            win.event_generate('<Escape>')
+        root.after(300, act)
+        self.assertFalse(message_box.askyesno('Title', 'Text'))
+        self.assertEqual(seen, [(1, '')])
+
+    def test_message_box_blocks_only_its_owner(self):
+        root = self.open()
+        message_box.setup(root, lambda: (self.colors, 'en'))
+        self.addCleanup(message_box.setup, None, None)
+        tracker = tk.Toplevel(root)
+        tracker.wait_visibility()
+        enabled = lambda: tuple(ctypes.windll.user32.IsWindowEnabled(ui_style._outer_window(w)) for w in (root, tracker))
+        for end in (lambda win: win.event_generate('<Escape>'), lambda win: win.destroy()):
+            seen = []
+
+            def act():
+                win = next(w for w in root.winfo_children() if isinstance(w, tk.Toplevel) and w is not tracker)
+                seen.append((enabled(), root.grab_current()))
+                end(win)
+            root.after(300, act)
+            self.assertFalse(message_box.askyesno('Title', 'Text'))
+            self.assertEqual((seen, enabled()), ([((0, 1), None)], (1, 1)))
+
+    def test_message_box_falls_back_to_windows(self):
+        message_box.setup(None, None)
+        with mock.patch('tkinter.messagebox.askyesno', return_value=True) as ask:
+            self.assertTrue(message_box.askyesno('Title', 'Text'))
+        ask.assert_called_once_with('Title', 'Text')
+
+    def test_message_box_gives_the_grab_back(self):
+        root = self.open()
+        message_box.setup(root, lambda: (self.colors, 'en'))
+        self.addCleanup(message_box.setup, None, None)
+        form = tk.Toplevel(root)
+        form.wait_visibility()
+        form.grab_set()
+        root.after(300, lambda: next(w for w in form.winfo_children() if isinstance(w, tk.Toplevel)).destroy())
+        message_box.showerror('Title', 'Text', parent=form)
+        self.assertEqual(root.grab_current(), form)
 
     def test_no_limit_text_hides_while_typing(self):
         root = self.open()

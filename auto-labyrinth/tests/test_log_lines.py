@@ -21,13 +21,14 @@ class FailureStopTests(unittest.TestCase):
     def test_ignored_taps_end_with_the_place_the_scores_and_an_untranslated_code(self):
         self.addCleanup(i18n.set_language, i18n.get_language())
         i18n.set_language('vi')
-        with mock.patch.object(laby, 't', i18n.t):
+        with mock.patch.object(laby, 't', i18n.t), \
+                mock.patch.object(laby.LabyrinthBot, 't', staticmethod(i18n.t)):
             _, bot, _, _ = play(ignored={'Direction': NEVER})
         lines = file_lines(bot)
         first = next(i for i, (_, text) in enumerate(lines) if text.startswith('tap N '))
         shape = [(level, re.sub(r'\d+\.\d+', '#', text)) for level, text in lines[first:]]
         self.assertEqual(shape[:6], [step for n in (1, 2, 3) for step in (
-            ('TRACE', f'tap N (97, 190) try {n}/3 picture=0 ms: sent'),
+            ('TRACE', f'tap N (97, 190) try {n}/3 picture=20 ms: sent'),
             ('TRACE', f'no answer to N in # s, try {n}/3, picture still for # s'))])
         self.assertEqual([level for level, _ in shape[6:]], ['ERROR', 'TRACE', 'TRACE', 'INFO', 'TRACE'])
         self.assertTrue(shape[6][1].startswith('Bấm N 3 lần'), shape[6])
@@ -76,8 +77,8 @@ class RoutineTests(unittest.TestCase):
         screens = [re.fullmatch(r'screen (.+?) (after \d+ ms|\d+ ms after .+)', text).group(1)
                    for text in traces(bot, 'screen ')]
         self.assertFalse([a for a, b in zip(screens, screens[1:]) if a == b])
-        self.assertTrue(traces(bot, 'screen team 20 ms after Select Team'))
-        self.assertTrue(traces(bot, 'screen popup portal 20 ms after Clear Portal'))
+        self.assertTrue(traces(bot, 'screen team 0 ms after Select Team'))
+        self.assertTrue(traces(bot, 'screen popup portal 0 ms after Clear Portal'))
 
     def test_a_button_held_back_again_and_again_is_two_lines(self):
         bot, _ = run_bot(Game(Clock(), wander=True))
@@ -101,7 +102,7 @@ class RoutineTests(unittest.TestCase):
         game = Game(Clock())
         bot, _ = run_bot(game, window=Gap(game))
         self.assertEqual(bot.outcome, 'done', bot.result)
-        self.assertEqual(traces(bot, 'no picture'), ['no picture: alive=True minimized=False content_width=1280'])
+        self.assertEqual(traces(bot, 'no picture'), ['no picture: minimized=False content_width=1280'])
         self.assertRegex(traces(bot, 'picture back')[0], r'^picture back after [23]\.\d s$')
 
 

@@ -8,7 +8,7 @@ import sys
 import threading
 import tkinter as tk
 import types
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 import cv2
 import numpy as np
@@ -21,6 +21,7 @@ import forge  # noqa: E402
 import history_ui  # noqa: E402
 import hub_link  # noqa: E402
 import i18n  # noqa: E402
+import message_box as messagebox  # noqa: E402
 import run_records  # noqa: E402
 from hotkey import HotkeyTaken  # noqa: E402
 from hub_link import TOOL_SIZE  # noqa: E402

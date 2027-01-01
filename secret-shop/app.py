@@ -10,7 +10,7 @@ import threading
 import time
 import traceback
 import tkinter as tk
-from tkinter import font as tkfont, messagebox, ttk
+from tkinter import font as tkfont, ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
 import numpy_threads
@@ -22,6 +22,7 @@ import hub_link
 import i18n
 import numfmt
 import planner
+import message_box as messagebox
 import report
 import history_ui
 import run_records
@@ -57,7 +58,7 @@ BOT_STATUS = {'paused': 'paused', 'pointer': 'paused', 'wait_minimized': 'waitin
 LIMIT_FIELDS = ['max_refreshes', 'max_covenant', 'max_mystic', 'max_friendship', 'max_minutes']
 BUY_LIMITS = {'covenant': 'max_covenant', 'mystic': 'max_mystic', 'friendship': 'max_friendship'}
 THEMES = ['light', 'dark']
-CLOSE_WAIT = 2 * (shop.SERVER_TIMEOUT + shop.COVERED_WAIT) + shop.CONNECTION_WAIT + 15
+CLOSE_WAIT = 2 * (shop.SERVER_TIMEOUT + shop.UNKNOWN_WAIT) + shop.CONNECTION_WAIT + 15
 CARDS = [('sky', 'card_sky'), ('covenant', None), ('mystic', None), ('friendship', None), ('time', 'card_time')]
 CARD_NAMES = {'covenant': 'Covenant', 'mystic': 'Mystic', 'friendship': 'Friendship'}
 CARD_ICONS = {'sky': 'skystone', 'covenant': 'covenant', 'mystic': 'mystic', 'friendship': 'friendship'}
@@ -158,6 +159,7 @@ class App:
         self.lang_var = tk.StringVar(value=i18n.get_language())
         self.style = ttk.Style(self.root)
         self.skin = Skin(self.root, self.style)
+        messagebox.setup(self.root, lambda: (self.skin.colors, i18n.get_language()))
         self.theme_var = tk.StringVar(value=self.settings.get('theme', 'light'))
         if self.hub:
             self.theme_var.set(self.hub.theme)

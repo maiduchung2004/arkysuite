@@ -192,7 +192,7 @@ enum class StopReason(val key: String, val isError: Boolean) {
     }
 }
 
-class BotError(val reason: StopReason, val args: List<String> = emptyList(), val diagPath: String? = null) :
+open class BotError(val reason: StopReason, val args: List<String> = emptyList(), val diagPath: String? = null) :
     Exception("${reason.key} $args")
 
 class StopRequested : Exception("stop requested")

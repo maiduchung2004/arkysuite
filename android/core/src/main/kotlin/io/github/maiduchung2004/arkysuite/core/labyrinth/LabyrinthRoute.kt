@@ -1,5 +1,7 @@
 package io.github.maiduchung2004.arkysuite.core.labyrinth
 
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
+
 data class RouteStep(val ways: Set<LabyrinthDir>, val go: LabyrinthDir, val talkTo: String? = null) {
     init {
         require(go in ways) { "bad route step ${LabyrinthRoute.dirsText(ways)} -> $go" }
@@ -10,7 +12,7 @@ class RouteUnexpected(val ways: Set<LabyrinthDir>, val expected: Set<LabyrinthDi
     Exception(LabyrinthRoute.dirsText(ways))
 
 object LabyrinthRoute {
-    const val TALK_TRIES = LabyrinthBot.TAPS
+    const val TALK_TRIES = RunWaits.TAPS
 
     val TIREL_AREA1: List<RouteStep> = listOf(
         step("NW", LabyrinthDir.N),

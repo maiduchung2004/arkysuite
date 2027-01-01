@@ -13,6 +13,7 @@ sys.path.insert(0, str(ROOT.parent / 'shared'))
 from base_frame import BASE_H, BASE_W
 from base_layout import layout, shift_reg, to_base
 from bot_base import VisionMixin
+from steam_window import connection_loading
 from arena import FRIENDSHIP, FRIENDSHIP_PER_PURCHASE, Observation, SKYSTONE, SKYSTONE_PER_PURCHASE
 
 
@@ -66,7 +67,12 @@ MARKERS = {
     'rank_up_confirm': ('rank_up', (420, 472, 540, 512), 1),
     'promotion_rewards': ('popup_promotion_reward', (370, 120, 590, 156), 1),
     'promotion_close': ('popup_promotion_reward', (435, 376, 525, 424), 1),
+    'friendship_title': ('tap_close_friendship', (402, 108, 734, 138), 1),
+    'friendship_close': ('tap_close_friendship', (520, 408, 616, 432), 1),
 }
+# How far above and below its box a marker is searched; the friendship popup is lower when it unlocks nothing.
+SEARCH_Y = 20
+SEARCH_Y_OF = {'friendship_title': 70, 'friendship_close': 70}
 
 # Currency on the flag purchase popup: left edge of its box, markers, price.
 FLAG_OPTIONS = {
@@ -126,6 +132,7 @@ TARGETS = {
     'quick_victory': {'confirm_result': 'quick_confirm'},
     'rank_up': {'confirm_rank_up': 'rank_up_confirm'},
     'promotion_reward': {'close_promotion': 'promotion_close'},
+    'friendship_up': {'close_friendship': 'friendship_close'},
 }
 
 TEAM_SCREENS = ('npc_team_ready', 'npc_team_quick', 'battle_team_ready', 'battle_team_quick')
@@ -206,7 +213,8 @@ class ArenaVision(VisionMixin):
         offsets = layout(frame)
         matches = {}
         for name, (_, (x0, y0, x1, y1), anchor) in MARKERS.items():
-            region = shift_reg((x0 - 30, max(0, y0 - 20), x1 + 30, min(BASE_H, y1 + 20)),
+            dy = SEARCH_Y_OF.get(name, SEARCH_Y)
+            region = shift_reg((x0 - 30, max(0, y0 - dy), x1 + 30, min(BASE_H, y1 + dy)),
                                offsets[anchor], frame.shape[1])
             if name in ('hud_gold', 'hud_skystone'):
                 region = 420, 8, frame.shape[1] - 105, 44
@@ -219,6 +227,8 @@ class ArenaVision(VisionMixin):
     def inspect(self, raw):
         frame, offsets, marks = self._scan(raw)
         screen = self._screen(marks)
+        if frame is not None and screen != 'connection_lost' and connection_loading(frame, frame.shape[1]):
+            return Observation('server_spinner', {})
         targets = {}
         for action, name in TARGETS.get(screen, {}).items():
             if self._visible(marks, name):
@@ -489,6 +499,8 @@ class ArenaVision(VisionMixin):
                 return name
         if visible('popup_refresh'):
             return 'popup_refresh_free' if visible('refresh_free_pill') else 'popup_refresh_paid'
+        if visible('friendship_title') and visible('friendship_close'):
+            return 'friendship_up'
         for name in ('purchase_flags', 'purchase_quick_match', 'quick_victory', 'victory', 'defeat'):
             if visible(name):
                 return name

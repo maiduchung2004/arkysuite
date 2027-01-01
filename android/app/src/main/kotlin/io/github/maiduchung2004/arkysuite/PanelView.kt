@@ -189,7 +189,7 @@ class PanelView(ctx: Context, private val listener: Listener) : FrameLayout(ctx)
         btnClose.gravity = Gravity.CENTER
         btnClose.minWidth = dp(34f)
         btnClose.setPadding(dp(4f), dp(2f), dp(2f), dp(2f))
-        btnClose.background = ripple(null, GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) })
+        btnClose.background = ripple(null, GradientDrawable().apply { cornerRadius = Ui.corner(context, R.dimen.corner_control); setColor(Color.WHITE) })
         btnClose.contentDescription = context.getString(R.string.a11y_close_panel)
         header.addView(handle)
         header.addView(title, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))

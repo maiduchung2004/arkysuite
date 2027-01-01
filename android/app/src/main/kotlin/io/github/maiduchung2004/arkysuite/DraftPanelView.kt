@@ -292,7 +292,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
             text = "\u2715"
             gravity = Gravity.CENTER
             contentDescription = context.getString(R.string.a11y_close_panel)
-            background = ripple(null, circle())
+            background = ripple(null)
             onTap { listener.onClose() }
         }
         header.addView(title, LinearLayout.LayoutParams(0, dp(TOUCH), 1f).apply { marginStart = dp(EDGE) })
@@ -487,7 +487,7 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         bottomMargin = topMargin
     }
 
-    private fun <T> iconCell(choice: IconChoice<T>, press: () -> Unit): View = cell(choice.spokenName, press) {
+    private fun <T> iconCell(choice: IconChoice<T>, press: () -> Unit): View = cell(choice.spokenName, press, ripple(null)) {
         val picture = ImageView(context).apply {
             scaleType = ImageView.ScaleType.FIT_CENTER
             val space = dp(10f)
@@ -499,12 +499,12 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
         isSelected = choice.chosen
     }
 
-    private fun cell(name: String, press: () -> Unit, fill: LinearLayout.() -> Unit): View = LinearLayout(context).apply {
+    private fun cell(name: String, press: () -> Unit, pressed: Drawable = ripple(null, circle()), fill: LinearLayout.() -> Unit): View = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_HORIZONTAL
         minimumHeight = dp(TOUCH)
         contentDescription = name
-        foreground = ripple(null, circle())
+        foreground = pressed
         fill()
         onTap(press)
     }
@@ -583,7 +583,10 @@ class DraftPanelView(ctx: Context, private val icon: (String) -> Bitmap?, privat
 
     private fun ripple(content: Drawable?, mask: Drawable? = null) = RippleDrawable(
         ColorStateList.valueOf(ColorUtils.setAlphaComponent(color(R.color.panel_on_btn), RIPPLE_ALPHA)), content,
-        mask ?: GradientDrawable().takeIf { content == null }?.apply { setColor(color(R.color.panel_on_btn)) },
+        mask ?: GradientDrawable().takeIf { content == null }?.apply {
+            cornerRadius = Ui.corner(context, R.dimen.corner_control)
+            setColor(color(R.color.panel_on_btn))
+        },
     )
 
     private fun View.onTap(action: () -> Unit) = setOnClickListener {

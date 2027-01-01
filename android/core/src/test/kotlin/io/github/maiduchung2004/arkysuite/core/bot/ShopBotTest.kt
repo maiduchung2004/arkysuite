@@ -247,7 +247,7 @@ class ShopBotTest {
         assertEquals(m, 0, g.count("buy_row"))
         assertEquals(m, 0, g.count("buy_confirm"))
         assertTrue("screen_changed" in g.diagTags)
-        assertTrue(m, g.clock.t - g.taps.last().at >= ShopBot.COVERED_WAIT)
+        assertTrue(m, g.clock.t - g.taps.last().at >= RunWaits.UNKNOWN_WAIT)
     }
 
     @Test fun refreshPopupStaysAfterConfirm() {
@@ -256,7 +256,7 @@ class ShopBotTest {
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
         assertEquals(m, StopReason.REFRESH_POPUP_STUCK, r)
-        assertEquals(m, ShopBot.TAPS, g.count("refresh_confirm"))
+        assertEquals(m, RunWaits.TAPS, g.count("refresh_confirm"))
         assertEquals(0, bot.stats.refreshes)
         assertEquals(1, bot.stats.unverified)
         assertEquals("3", bot.stopArgs[0])
@@ -268,7 +268,7 @@ class ShopBotTest {
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)
         assertEquals(m, StopReason.BUY_POPUP_STUCK, r)
-        assertEquals(m, ShopBot.TAPS, g.count("buy_confirm"))
+        assertEquals(m, RunWaits.TAPS, g.count("buy_confirm"))
         assertEquals(0, bot.stats.bought[COVENANT])
         assertEquals(1, bot.stats.unverified)
         assertEquals("3", bot.stopArgs[0])
@@ -349,7 +349,7 @@ class ShopBotTest {
     }
 
     @Test fun stopDuringTheCheckBeforeARepeatSendsNoConfirm() {
-        for (opens in listOf("buy_row", "refresh")) for (sent in 1 until ShopBot.TAPS) for (stop in listOf(ShopBot::stop, ShopBot::stopNow)) {
+        for (opens in listOf("buy_row", "refresh")) for (sent in 1 until RunWaits.TAPS) for (stop in listOf(ShopBot::stop, ShopBot::stopNow)) {
             val confirm = confirmOf(opens)
             val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
             g.ignores = { name, _ -> name == confirm }
@@ -357,7 +357,7 @@ class ShopBotTest {
             var pressed = false
             g.onClearCheck = {
                 val last = g.taps.last()
-                if (last.name == confirm && g.count(confirm) == sent && g.clock.t - last.at >= ShopBot.ANSWER_WAIT) {
+                if (last.name == confirm && g.count(confirm) == sent && g.clock.t - last.at >= RunWaits.ANSWER_WAIT) {
                     pressed = true
                     stop(bot)
                 }
@@ -376,7 +376,7 @@ class ShopBotTest {
             val m = "$opens: ${msg(g, bot)}"
             assertEquals(m, StopReason.SCREEN_CHANGED, r)
             assertEquals(m, opens, g.taps.last().name)
-            assertTrue(m, g.clock.t - g.taps.last().at in ShopBot.COVERED_WAIT..ShopBot.COVERED_WAIT + 3_000L)
+            assertTrue(m, g.clock.t - g.taps.last().at in RunWaits.UNKNOWN_WAIT..RunWaits.UNKNOWN_WAIT + 3_000L)
             assertEquals(m, 0, bot.stats.unverified)
         }
     }
@@ -431,7 +431,7 @@ class ShopBotTest {
 
     private fun assertWrongItem(m: String, g: FakeGame, bot: ShopBot, r: StopReason, closes: Boolean = true) {
         assertEquals(m, if (closes) StopReason.WRONG_ITEM else StopReason.WRONG_ITEM_OPEN, r)
-        assertEquals(m, if (closes) 1 else ShopBot.TAPS, g.count("buy_cancel"))
+        assertEquals(m, if (closes) 1 else RunWaits.TAPS, g.count("buy_cancel"))
         assertEquals(m, 0, g.count("buy_confirm"))
         assertEquals(m, 0, bot.stats.bought[COVENANT]); assertEquals(m, 0, bot.stats.unverified)
         assertEquals(m, listOf("Covenant Bookmarks", "0.30"), bot.stopArgs.take(2))
@@ -496,7 +496,7 @@ class ShopBotTest {
         assertEquals(m, StopReason.MAX_REFRESHES, r)
         val conn = g.taps.filter { it.name == "connection" }
         assertEquals(m, 2, conn.size)
-        assertTrue(m, conn[1].at - conn[0].at >= ShopBot.CONNECTION_TAP_EVERY)
+        assertTrue(m, conn[1].at - conn[0].at >= RunWaits.CONNECTION_TAP_EVERY)
         assertEquals(1, g.count("buy_confirm"))
         assertEquals(1, bot.stats.bought[COVENANT])
         assertEquals(0, bot.stats.unverified)
@@ -519,8 +519,8 @@ class ShopBotTest {
         assertEquals(1, bot.stats.bought[COVENANT])
         assertEquals(1, bot.stats.unverified)
         val conn = g.taps.filter { it.name == "connection" }
-        for (i in 1 until conn.size) assertTrue(conn[i].at - conn[i - 1].at >= ShopBot.CONNECTION_TAP_EVERY)
-        assertTrue(g.clock.t - start >= ShopBot.CONNECTION_WAIT)
+        for (i in 1 until conn.size) assertTrue(conn[i].at - conn[i - 1].at >= RunWaits.CONNECTION_TAP_EVERY)
+        assertTrue(g.clock.t - start >= RunWaits.CONNECTION_WAIT)
     }
 
     @Test fun gateClosesBeforeTap() {
@@ -566,7 +566,7 @@ class ShopBotTest {
         val g = FakeGame(listOf(COVENANT, null, null, null, null, null))
         g.onSleep = { ms ->
             if (ms in TapPlan.TAP_DELAY_MS && g.taps.isNotEmpty() && g.onTop) { g.onTop = false; g.staleAway = true }
-            else if (ms == ShopBot.GAME_SEEN_EVERY && g.staleAway) g.staleSeq++
+            else if (ms == RunWaits.GAME_SEEN_EVERY && g.staleAway) g.staleSeq++
         }
         val (bot, r) = runBot(g, Limits(maxRefreshes = 2))
         val m = msg(g, bot)

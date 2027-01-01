@@ -81,9 +81,22 @@ class RoundButtonTest(RoundedCase):
         self.assertEqual(button_fill(self.button), LOOK['fill'])
         middle = self.button.winfo_reqheight() // 2
         self.button.event_generate('<FocusIn>')
-        self.assertEqual((self.face(0, middle), self.face(2, middle)), (LOOK['edge'], LOOK['ring']))
+        self.assertEqual([self.face(x, middle) for x in range(3)], [LOOK['ring'], LOOK['ring'], LOOK['fill']])
         self.button.event_generate('<FocusOut>')
-        self.assertEqual(self.face(2, middle), LOOK['fill'])
+        self.assertEqual([self.face(x, middle) for x in range(2)], [LOOK['edge'], LOOK['fill']])
+
+    def test_a_filled_button_shows_its_ring_only_after_tab(self):
+        look = {k: v for k, v in LOOK.items() if k != 'edge'}
+        button = rounded.RoundButton(self.root, 'OK', ('Segoe UI', 10), lambda: None, round, **look)
+        button.pack()
+        self.root.update()
+        plain = button['image']
+        button.event_generate('<FocusIn>')
+        self.assertEqual(button['image'], plain)
+        button.event_generate('<FocusOut>')
+        button.event_generate('<<NextWindow>>')
+        button.event_generate('<FocusIn>')
+        self.assertNotEqual(button['image'], plain)
 
     def test_press_shows_until_the_button_is_released_or_the_pointer_leaves(self):
         down = rounded.mix(LOOK['hot'], LOOK['fore'], rounded.PRESSED)

@@ -16,7 +16,6 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.ViewGroup
-import android.widget.CheckBox
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -26,6 +25,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.net.toUri
+import com.google.android.material.checkbox.MaterialCheckBox
 import io.github.maiduchung2004.arkysuite.GuideIllustration.Kind
 
 class OnboardingActivity : AppCompatActivity() {
@@ -99,11 +99,13 @@ class OnboardingActivity : AppCompatActivity() {
                 col.addView(Ui.title(this, getString(R.string.risk_title)))
                 col.addView(Ui.body(this, getString(R.string.risk_short)).apply { setTypeface(typeface, android.graphics.Typeface.BOLD) })
                 col.addView(Ui.body(this, getText(R.string.risk_body)))
-                val box = CheckBox(this).apply {
+                val box = MaterialCheckBox(this).apply {
                     setText(R.string.risk_accept)
+                    setTextColor(Ui.color(context, R.color.arky_fg))
+                    minHeight = Ui.dp(context, 48f)
                     isChecked = Perms.risk(this@OnboardingActivity)
                 }
-                col.addView(box, Ui.matchWrap(gap))
+                col.addView(box, Ui.alignCheckBox(this, Ui.matchWrap(gap)))
                 val nextBtn = Ui.button(this, getString(R.string.btn_next)) {
                     if (box.isChecked) { Prefs.acceptRisk(this); next() }
                 }

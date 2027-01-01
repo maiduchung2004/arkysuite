@@ -10,6 +10,7 @@ import cv2  # noqa: E402
 import numpy as np  # noqa: E402
 import laby  # noqa: E402
 import routes  # noqa: E402
+import run_waits  # noqa: E402
 from base_layout import load_frame  # noqa: E402
 from test_loop_fake import (AL_CALIB, AUTO_BOX, Clock, FakeVision, FakeWindow, Game, LEAVE_BOX, MAP_CLOSE_BOX,  # noqa: E402
                             MINIMAP_BOX, POPUP_CONFIRM_BOX, RETRY_BOX, RETRY_POP_CONFIRM_BOX, SIZES, inside, logged,
@@ -309,10 +310,10 @@ class CoveredScreenTests(WaitCase):
                 else:
                     self.assert_same_end(game, bot, normal)
 
-    def test_an_unknown_window_stops_after_15_seconds(self):
+    def test_an_unknown_window_stops_after_60_seconds(self):
         game, bot, _, ended = play(meanwhile=('Direction', 2, WINDOW, 500.0))
         self.assertTrue(bot.result.startswith('err_unknown_popup'), bot.result)
-        self.assert_took(game.at('Direction')[1], ended, laby.COVERED_LIMIT)
+        self.assert_took(game.at('Direction')[1], ended, laby.UNKNOWN_WAIT)
         self.assertEqual(game.presses[-1][0], 'Direction')
 
     def test_an_unknown_picture_after_skip_tutorial_may_stay_for_30_seconds(self):
@@ -322,11 +323,11 @@ class CoveredScreenTests(WaitCase):
         self.assertEqual(len(game.at('Skip Tutorial')), 1)
         game, bot, _, ended = play({'tutorial': True}, meanwhile=('Skip Tutorial', 1, DARK, 500.0))
         self.assertTrue(bot.result.startswith('err_unknown_popup'), bot.result)
-        self.assert_took(game.at('Skip Tutorial')[0], ended, laby.STATIC_LIMIT)
+        self.assert_took(game.at('Skip Tutorial')[0], ended, laby.STILL_WAIT)
 
-    def test_an_unknown_screen_stops_after_30_seconds_still_or_60_seconds_moving(self):
-        for state, reason, limit in ((DARK, 'err_static', laby.STATIC_LIMIT),
-                                     (dict(DARK, animate=True), 'err_unknown_screen', laby.UNKNOWN_LIMIT)):
+    def test_an_unknown_screen_stops_after_60_seconds_still_or_moving(self):
+        for state, reason, limit in ((DARK, 'err_unknown_screen', laby.UNKNOWN_WAIT),
+                                     (dict(DARK, animate=True), 'err_unknown_screen', laby.UNKNOWN_WAIT)):
             for secs in (limit - 3.0, 500.0):
                 with self.subTest(reason=reason, secs=secs):
                     game, bot, _, ended = play(meanwhile=('Skip', 1, state, secs))
@@ -344,16 +345,16 @@ class CoveredScreenTests(WaitCase):
                 game.entry = corridor
                 game.tap_team = lambda x, y, st: game.show(corridor, secs, game.junction())
                 bot, _ = run_bot(game)
-                if secs < laby.UNKNOWN_LIMIT:
+                if secs < laby.UNKNOWN_WAIT:
                     self.assertEqual(bot.outcome, 'done', bot.result)
                 else:
-                    self.assertTrue(bot.result.startswith(f'err_static secs={laby.UNKNOWN_LIMIT:.0f}'), bot.result)
+                    self.assertTrue(bot.result.startswith(f'err_static secs={laby.UNKNOWN_WAIT:.0f}'), bot.result)
 
-    def test_a_defeat_screen_with_nothing_to_tap_stops_after_30_seconds(self):
+    def test_a_defeat_screen_with_nothing_to_tap_stops_after_60_seconds(self):
         game = LagGame(Clock(), losses=['paid'])
         with mock.patch.object(FakeVision, 'leave_ok', lambda self, img: False):
             bot, _ = run_bot(game)
-        self.assertTrue(bot.result.startswith(f'err_static secs={laby.STATIC_LIMIT:.0f}'), bot.result)
+        self.assertTrue(bot.result.startswith(f'err_static secs={laby.UNKNOWN_WAIT:.0f}'), bot.result)
         self.assertFalse(game.at('Retry') + game.at('Leave'))
 
 
@@ -371,9 +372,9 @@ def blink(name, every, gap, change, lost=NEVER):
 
 
 class BlinkingButtonTests(WaitCase):
-    LATEST = 3.8
+    LATEST = 4.0
 
-    def assert_5_seconds_or_a_little_more(self, times):
+    def assert_one_wait_or_a_little_more(self, times):
         for a, b in zip(times, times[1:]):
             self.assertGreaterEqual(b - a, laby.ANSWER_WAIT - 0.01)
             self.assertLess(b - a, laby.ANSWER_WAIT + self.LATEST)
@@ -387,13 +388,13 @@ class BlinkingButtonTests(WaitCase):
                     if name != 'Talk' or every - gap > 2 * laby.JUNCTION_STABLE_SINGLE:
                         yield name, every, TOO_SHORT_TO_TAP if change is LOST else gap, change
 
-    def test_a_button_that_vanishes_for_a_moment_gets_its_second_tap_5_seconds_after_the_first(self):
+    def test_a_button_that_vanishes_for_a_moment_gets_its_second_tap_one_wait_after_the_first(self):
         for name, every, gap, change in self.blinks():
             _, normal, _, _ = play(*ALL_SITES[name][:2])
             with self.subTest(button=name, every=every, change=change):
                 game, bot, _, _ = blink(name, every, gap, change, lost=1)
                 self.assert_same_end(game, bot, normal)
-                self.assert_5_seconds_or_a_little_more(game.at(name)[:2] if name != 'Camp' else [])
+                self.assert_one_wait_or_a_little_more(game.at(name)[:2] if name != 'Camp' else [])
 
     def test_a_button_that_vanishes_for_a_moment_gets_three_taps_then_the_known_reason(self):
         for name, every, gap, change in self.blinks():
@@ -404,14 +405,14 @@ class BlinkingButtonTests(WaitCase):
                 taps = game.at(name)
                 self.assertEqual(len(taps), laby.TAPS)
                 if name in SITES:
-                    self.assert_5_seconds_or_a_little_more(taps + [game.clock.now])
+                    self.assert_one_wait_or_a_little_more(taps + [game.clock.now])
 
     def test_a_button_that_keeps_vanishing_for_longer_stops_after_60_seconds(self):
-        still = f'err_static secs={laby.UNKNOWN_LIMIT:.0f}'
+        still = f'err_static secs={laby.UNKNOWN_WAIT:.0f}'
         for name, change, reason in (
-                ('Direction', DARK, f'err_junction_unsettled secs={laby.UNKNOWN_LIMIT:.0f}'),
-                ('Clear Portal', DARK, f'err_target_moving secs={laby.UNKNOWN_LIMIT:.0f}'),
-                ('Clear Portal', HIDDEN_LABEL, f'err_target_moving secs={laby.UNKNOWN_LIMIT:.0f}'),
+                ('Direction', DARK, f'err_junction_unsettled secs={laby.UNKNOWN_WAIT:.0f}'),
+                ('Clear Portal', DARK, f'err_target_moving secs={laby.UNKNOWN_WAIT:.0f}'),
+                ('Clear Portal', HIDDEN_LABEL, f'err_target_moving secs={laby.UNKNOWN_WAIT:.0f}'),
                 ('CLEAR', DARK, 'err_clear_stuck'), ('Tap to close', DARK, 'err_popup_stuck'),
                 ('Select Team', DARK, still), ('Skip', DARK, still), ('Skip question', DARK, still),
                 ('portal Confirm', DARK, still), ('Result', DARK, still), ('Retry', DARK, still), ('Minimap', DARK, still),
@@ -419,10 +420,10 @@ class BlinkingButtonTests(WaitCase):
             with self.subTest(button=name, change=change):
                 game, bot, _, _ = blink(name, 3.0, 1.0, change)
                 self.assertTrue(bot.result.startswith(reason), bot.result)
-                self.assertGreaterEqual(game.clock.now - game.first_tap, laby.UNKNOWN_LIMIT - 3.0)
-                self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_LIMIT + self.LATEST)
-        for name, limit, reason in (('Start', laby.STATIC_LIMIT, 'err_team_entry_timeout'),
-                                    ('Skip Tutorial', laby.STATIC_LIMIT, 'err_unknown_popup')):
+                self.assertGreaterEqual(game.clock.now - game.first_tap, laby.UNKNOWN_WAIT - 3.0)
+                self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_WAIT + self.LATEST)
+        for name, limit, reason in (('Start', laby.UNKNOWN_WAIT, 'err_team_entry_timeout'),
+                                    ('Skip Tutorial', laby.STILL_WAIT, 'err_unknown_popup')):
             with self.subTest(button=name):
                 game, bot, _, _ = blink(name, 3.0, 1.0, DARK)
                 self.assertTrue(bot.result.startswith(reason), bot.result)
@@ -432,14 +433,14 @@ class BlinkingButtonTests(WaitCase):
         def one_hero(vision, img):
             return [(300, 195)] if img.state.get('screen') == 'camp_scene' else []
 
-        for lost, reason in ((0, 'done_exit'), (NEVER, f'err_static secs={laby.UNKNOWN_LIMIT:.0f}')):
+        for lost, reason in ((0, 'done_exit'), (NEVER, f'err_static secs={laby.UNKNOWN_WAIT:.0f}')):
             with self.subTest(lost=lost), mock.patch.object(FakeVision, 'camp_bubbles', one_hero):
                 game = CampGame(Clock(), ('Leave the camp', 3.0, 1.0, DARK), ignored={'Leave the camp': lost})
                 bot, _ = run_bot(game)
                 self.assertTrue(bot.result.startswith(reason), bot.result)
                 self.assertEqual(len(game.at('Hero')), 1)
                 if lost:
-                    self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_LIMIT + self.LATEST)
+                    self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_WAIT + self.LATEST)
 
     def test_talk_camp_and_pin_go_on_after_60_seconds_of_a_button_that_keeps_vanishing(self):
         for name in ('Talk', 'Camp', 'Pin'):
@@ -448,29 +449,30 @@ class BlinkingButtonTests(WaitCase):
                 self.assertTrue(bot.result.startswith(reason), bot.result)
                 taps = game.at(name)
                 self.assertEqual(len(taps), laby.TAPS)
-                self.assertLess(max(b - a for a, b in zip(taps, taps[1:])), laby.UNKNOWN_LIMIT + 30.0)
+                self.assertLess(max(b - a for a, b in zip(taps, taps[1:])), laby.UNKNOWN_WAIT + 30.0)
 
-    def test_an_unknown_window_that_lets_the_button_through_for_a_moment_still_stops_after_15_seconds(self):
-        for name in ('Direction', 'Clear Portal', 'Skip', 'CLEAR'):
+    def test_an_unknown_window_that_lets_the_button_through_for_a_moment_ends(self):
+        for name, reason in (('Direction', 'err_junction_unsettled'), ('Clear Portal', 'err_junction_unsettled'),
+                             ('Skip', 'err_static'), ('CLEAR', 'err_clear_stuck')):
             with self.subTest(button=name):
                 game, bot, _, _ = blink(name, 4.0, 3.8, WINDOW)
-                self.assertTrue(bot.result.startswith('err_unknown_popup'), bot.result)
-                self.assertEqual(len(game.at(name)), 1)
-                self.assert_took(game.first_tap, game.clock.now, laby.COVERED_LIMIT)
+                self.assertTrue(bot.result.startswith(reason), bot.result)
+                self.assertLessEqual(len(game.at(name)), laby.TAPS)
+                self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_WAIT + 30.0)
 
     def test_a_dark_screen_that_lets_the_button_through_for_a_moment_ends(self):
         for name in ('Direction', 'Clear Portal'):
             with self.subTest(button=name):
                 game, bot, _, _ = blink(name, 4.0, 3.8, DARK)
                 self.assertEqual(bot.outcome, 'failed')
-                self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_LIMIT + 30.0)
+                self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_WAIT + 30.0)
 
     def test_a_corridor_with_dark_moments_still_stops_after_60_seconds(self):
         corridor = {'screen': 'explore', 'compass': set(), 'morale': 40}
         game = BlinkGame(Clock(), ('Auto', 2.0, 0.2, DARK), entry=corridor)
         bot, _ = run_bot(game)
-        self.assertTrue(bot.result.startswith(f'err_static secs={laby.UNKNOWN_LIMIT:.0f}'), bot.result)
-        self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_LIMIT + self.LATEST)
+        self.assertTrue(bot.result.startswith(f'err_static secs={laby.UNKNOWN_WAIT:.0f}'), bot.result)
+        self.assertLess(game.clock.now - game.first_tap, laby.UNKNOWN_WAIT + self.LATEST)
 
     def test_a_tap_to_close_at_another_place_is_another_window_and_is_tapped_at_once(self):
         first, second = {'screen': 'tap_close', 'place': (479, 430)}, {'screen': 'tap_close', 'place': (479, 400)}
@@ -485,8 +487,91 @@ class BlinkingButtonTests(WaitCase):
                 self.assertEqual(b - a >= laby.ANSWER_WAIT, not soon)
 
 
+class SpinnerTests(WaitCase):
+    """The spinner of the server right after a tap (tests/test_run_waits.py has the shared part)."""
+    SPINNER = {'screen': None, 'spinner': True}
+
+    def play(self, name, secs):
+        with mock.patch.object(run_waits, 'connection_loading', lambda img, _: bool(img.state.get('spinner'))):
+            game_args, settings, _ = SITES[name]
+            return play(game_args, settings, meanwhile=(name, 1, self.SPINNER, secs))
+
+    def test_a_spinner_of_40_seconds_costs_no_tap_and_no_limit(self):
+        for name, (game_args, settings, _) in SITES.items():
+            with self.subTest(button=name):
+                normal, end, _, _ = play(game_args, settings)
+                game, bot, logs, _ = self.play(name, 40.0)
+                self.assert_same_end(game, bot, end)
+                self.assertFalse([t for t in game.at(name)[1:] if t - game.at(name)[0] < 40.0 and len(normal.at(name)) == 1])
+
+    def test_a_spinner_for_60_seconds_stops_as_a_lost_connection(self):
+        for name in SITES:
+            with self.subTest(button=name):
+                game, bot, _, ended = self.play(name, 500.0)
+                self.assertTrue(bot.result.startswith('err_connection'), bot.result)
+                self.assert_took(game.at(name)[0], ended, laby.CONNECTION_WAIT)
+
+
+class LateAnswerGame(LagGame):
+    """The first tap on `name` works `answer` s later; `spins(secs since that tap)`: the spinner is in sight."""
+
+    def __init__(self, clock, name, spins, answer, dark=0.0, **kw):
+        self.name, self.spins, self.answer, self.waits, self.dark = name, spins, answer, None, dark
+        super().__init__(clock, **kw)
+
+    def tap(self, x, y):
+        name = button(x, y, self.state, self.exiting)
+        if name == self.name and (not self.at(name) or self.waits):
+            self.presses.append((name, self.clock.now))
+            self.waits = self.waits or (x, y)
+        else:
+            super().tap(x, y)
+
+    def frame(self):
+        since = self.clock.now - self.at(self.name)[0] if self.waits else -1.0
+        if since >= self.answer:
+            at, self.waits = self.waits, None
+            Game.tap(self, *at)
+        img = super().frame()
+        if self.waits and self.spins(since):
+            img.state.update(screen=None, spinner=True)
+        elif self.waits and 10.0 <= since < 10.0 + self.dark:
+            img.state.update(DARK)
+        return img
+
+
+class SpinnerBeforeARepeatedTapTests(WaitCase):
+    def play(self, name, spins, answer, dark=0.0):
+        game_args, settings, _ = SITES[name]
+        with mock.patch.object(run_waits, 'connection_loading', lambda img, _: bool(img.state.get('spinner'))):
+            game = LateAnswerGame(Clock(), name, spins, answer, dark, **game_args)
+            return game, run_bot(game, tap_delay=True, **settings)[0]
+
+    def test_an_answer_soon_after_the_spinner_gets_no_second_tap(self):
+        for name, (game_args, settings, _) in SITES.items():
+            _, normal, _, _ = play(game_args, settings)
+            for start in (0.8, *(2.2 + i / 10 for i in range(8))):
+                with self.subTest(button=name, start=start):
+                    game, bot = self.play(name, lambda at: start <= at < 10.0, 12.2)
+                    self.assert_same_end(game, bot, normal)
+                    self.assertFalse([at for at in game.at(name) if start <= at - game.at(name)[0] < 12.2])
+
+    def test_a_dark_screen_after_the_spinner_does_not_count(self):
+        for name in SITES:
+            with self.subTest(button=name):
+                game, _ = self.play(name, lambda at: 1.0 <= at < 10.0, 15.2, 3.0)
+                self.assertFalse([at for at in game.at(name)[1:] if at - game.at(name)[0] < 15.2])
+
+    def test_a_blinking_spinner_ends_the_run_without_a_second_tap(self):
+        for name in SITES:
+            with self.subTest(button=name):
+                game, bot = self.play(name, lambda at: at >= 0.5 and at % 2 < 1, 1e9)
+                self.assertEqual((bot.outcome, len(game.at(name))), ('failed', 1))
+                self.assertLess(game.clock.now - game.at(name)[0] - bot.spinner_secs, laby.UNKNOWN_WAIT + 5)
+
+
 class LastTapTests(WaitCase):
-    def test_the_third_tap_gets_its_5_seconds_after_a_short_message_or_a_long_cover(self):
+    def test_the_third_tap_gets_its_whole_wait_after_a_short_message_or_a_long_cover(self):
         for name in ('Direction', 'Clear Portal'):
             game_args, settings, reason = SITES[name]
             _, normal, _, _ = play(game_args, settings)
@@ -500,8 +585,8 @@ class LastTapTests(WaitCase):
                     bot, _ = run_bot(game, **settings)
                     self.assertTrue(bot.result.startswith(reason), bot.result)
                     self.assertEqual(len(game.at(name)), laby.TAPS)
-                    seen_for_5_seconds = laby.ANSWER_WAIT + (secs + 0.5 if secs > laby.GONE_HOLD else 0.0)
-                    self.assertGreaterEqual(game.clock.now - game.at(name)[-1], seen_for_5_seconds)
+                    seen_for_one_wait = laby.ANSWER_WAIT + (secs + 0.5 if secs > laby.GONE_HOLD else 0.0)
+                    self.assertGreaterEqual(game.clock.now - game.at(name)[-1], seen_for_one_wait)
 
 
 class LostConnectionTests(WaitCase):
@@ -531,15 +616,15 @@ class LostConnectionTests(WaitCase):
         self.assertLess(game.clock.now - game.at('Reconnect')[0], laby.CONNECTION_WAIT + 20.0 + SLACK)
 
     def test_one_long_rest_counts_as_one_second_without_the_message(self):
-        loss = laby.Loss(100.0)
+        loss = laby.Loss(100.0, 100.0)
         loss.look(104.0, True)
         self.assertEqual(loss.clear, 1.0)
 
     def test_a_message_too_short_to_tap_restarts_no_limit(self):
         corridor = {'screen': 'explore', 'compass': set(), 'morale': 40}
-        for picture, reason, limit in ((DARK, 'err_static', laby.STATIC_LIMIT),
-                                       (dict(DARK, animate=True), 'err_unknown_screen', laby.UNKNOWN_LIMIT),
-                                       (corridor, 'err_static', laby.UNKNOWN_LIMIT)):
+        for picture, reason, limit in ((DARK, 'err_unknown_screen', laby.UNKNOWN_WAIT),
+                                       (dict(DARK, animate=True), 'err_unknown_screen', laby.UNKNOWN_WAIT),
+                                       (corridor, 'err_static', laby.UNKNOWN_WAIT)):
             with self.subTest(reason=reason, limit=limit):
                 game = LagGame(Clock())
                 flapping = game.junction()
@@ -632,7 +717,7 @@ class LostConnectionTests(WaitCase):
                 self.assertEqual(logged(logs, 'log_reconnected'), result != 'err_connection')
                 self.assertEqual(len(game.at('Reconnect')), 1)
                 if result == 'err_connection':
-                    self.assert_took(game.at('Reconnect')[0] + 3.5, game.clock.now, laby.STATIC_LIMIT)
+                    self.assert_took(game.at('Reconnect')[0] + 3.5, game.clock.now, laby.STILL_WAIT)
 
     def test_taps_lost_before_the_message_do_not_count_after_it(self):
         for name in set(SITES) - SPENDING:
@@ -727,8 +812,8 @@ class StartTests(WaitCase):
                 game, bot, _, ended = play(meanwhile=('Start', 1, dim, secs), after_cover=STORY)
                 self.assertTrue(bot.result.startswith(result), bot.result)
                 self.assertEqual(len(game.at('Start')), 1)
-                if secs > laby.STATIC_LIMIT:
-                    self.assert_took(game.at('Start')[0], ended, laby.STATIC_LIMIT)
+                if secs > laby.UNKNOWN_WAIT:
+                    self.assert_took(game.at('Start')[0], ended, laby.UNKNOWN_WAIT)
 
     def test_another_team_is_never_started(self):
         game, bot, _, _ = play(meanwhile=('Start', 1, dict(TEAM, team_power=140), 500.0))
@@ -742,11 +827,11 @@ class StartTests(WaitCase):
                 self.assertEqual(bot.outcome, 'done', bot.result)
                 self.assertEqual(len(game.at('Start')), 1)
 
-    def test_a_window_over_the_team_setup_stops_after_15_seconds(self):
+    def test_a_window_over_the_team_setup_stops_after_60_seconds(self):
         game, bot, _, ended = play(meanwhile=('Start', 1, WINDOW, 500.0))
         self.assertTrue(bot.result.startswith('err_team_entry_timeout'), bot.result)
         self.assertEqual(len(game.at('Start')), 1)
-        self.assert_took(game.at('Start')[0], ended, laby.COVERED_LIMIT)
+        self.assert_took(game.at('Start')[0], ended, laby.UNKNOWN_WAIT)
 
     def test_stop_during_the_wait_means_no_second_tap(self):
         class StopWindow(FakeWindow):

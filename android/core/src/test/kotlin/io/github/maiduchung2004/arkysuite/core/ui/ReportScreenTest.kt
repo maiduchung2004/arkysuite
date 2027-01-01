@@ -36,9 +36,8 @@ class ReportScreenTest {
         "btn_report_problem" to ("Report" to "Báo lỗi"),
         "label_email_for_reply" to ("Email for a reply (optional)" to "Email nhận trả lời (không bắt buộc)"),
         "label_nickname" to ("Leaderboard nickname (optional)" to "Biệt danh trên BXH (không bắt buộc)"),
-        "note_only_developer_reads_details" to ("Only the developer reads it; it is not public. The version and device " +
-            "info are sent with it, no need to write them." to
-            "Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi."),
+        "note_only_developer_reads_details" to ("Only the developer reads it. Version and device info are sent." to
+            "Chỉ tác giả đọc được. Kèm phiên bản, thông tin máy."),
         "note_only_developer_reads" to ("Only the developer reads it; it is not public." to
             "Chỉ tác giả đọc được, không công khai."),
         "note_text_received_file_fixed" to ("The text has been received. Send again sends this same file." to

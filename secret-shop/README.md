@@ -111,8 +111,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 - **Stop** while the refresh popup is open presses *Cancel*, so no Skystone is spent.
 - Right before **Confirm**, and after waiting for your mouse, it checks the screen again before it clicks.
 - If the game loses its connection, it taps the message so the game reconnects.
-- If a window covers the shop or another screen opens, it does not click: it waits for the shop (15 s for a covered shop, 30–60 s for another
-  screen), then scans the list again. If the shop does not come back, it stops and saves a screenshot.
+- If a window covers the shop or another screen opens, it does not click: it waits for the shop (at most 60 s), then scans the list again. If the shop does not come back, it stops and saves a screenshot.
 
 ## Troubleshooting
 
@@ -130,7 +129,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | The game screen changed right before a click | Go back to the Secret Shop and start again |
 | Administrator rights needed / Windows blocks the tool from clicking the game | The game runs as administrator: answer **Yes** to reopen the tool as administrator |
 | Could not read gold / Skystone, or read it wrong | The run goes on with the number the tool worked out. When it ends, please press **Report** in the window that asks |
-| The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits up to 5 minutes; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
+| The game window is too small / minimized / off-screen | Make it at least 720 px wide, restore it or move it onto the screen (**Start** waits until it can see the window; **Test scan** stops at once). In MEmu, the game picture inside the window must be at least 720 px wide, so make the window a little wider |
 | The game is in fullscreen mode | Switch the game to windowed mode |
 
 **Report a problem:** use the bug button at the top right ([SUPPORT.md](../SUPPORT.md)). Secret Shop adds the game window or

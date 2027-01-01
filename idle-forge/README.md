@@ -50,15 +50,14 @@ order is: sell, FEVER, Missions, Requests, upgrades, Challenge.
 
 ## Safety
 
-- It clicks only on screens it recognises. If the game does not answer a press within 5 seconds, it presses again only
+- It clicks only on screens it recognises. If the game does not answer a press within 2.5 seconds, it presses again only
   while the screen is exactly the same; at most 3 presses per step, then it stops.
 - It never clicks **Exchange** (it spends Gold coins), the back arrow, the **?** button, the skill circles, **Strike** /
   **Auto Forging**, the **Retry** on the battle screen or the *Special Delivery* tab. It presses **Retry** on the
   lost-Challenge popup only when every upgrade is bought, and clicks the Mission card and **Request** only to claim
   rewards. Every click is checked against these areas first.
 - It closes a popup only by its *Tap to close.* line. It never clicks any other unknown popup, an unknown screen or a
-  game warning: it waits 15 seconds (an unknown screen: up to
-  60 seconds) for the game to come back, then stops and saves the last screenshots to `logs\diag\`.
+  game warning: it waits up to 60 seconds for the game to come back, then stops and saves the last screenshots to `logs\diag\`.
 - When the game loses its connection, it clicks the game's message every 5 seconds for up to 60 seconds and then goes on;
   if the connection does not come back, it stops.
 - On Steam / STOVE, it waits while your mouse is over the game (on an emulator it taps over ADB, so the mouse does not matter).

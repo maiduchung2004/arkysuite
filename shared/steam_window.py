@@ -7,7 +7,6 @@ import ctypes
 import threading
 import time
 from ctypes import wintypes
-from tkinter import messagebox
 
 import cv2
 import numpy as np
@@ -19,6 +18,7 @@ import win32process
 
 from base_frame import BASE_H, BASE_W  # noqa: E402,F401
 from hub_link import ADMIN_TEXTS, relaunch_as_admin, release_instances
+import message_box as messagebox
 TITLES = ('Epic Seven', '에픽세븐')
 MIN_SHARP_W = 960
 CLICK_MOVE_DELAY = 0.05
@@ -28,6 +28,9 @@ CONN_EDGES = (154, 384)
 CONN_BAND_ROW = 368
 CONN_PLAIN_Y = (298, 376)
 CONNECTION_TAP = (199, 269)
+LOADING_TIPS_Y = (233, 291)
+LOADING_FLANKS_Y = (232, 298)
+LOADING_LIT, LOADING_DARK = 200, 130
 
 
 def imread(path, flags=cv2.IMREAD_COLOR):
@@ -394,6 +397,16 @@ def connection_plain(img, base_w=BASE_W):
 
 def connection_error(img, base_w=BASE_W):
     return connection_band(img, base_w) and connection_plain(img, base_w)
+
+
+def connection_loading(img, base_w=BASE_W):
+    """The spinner of a game that waits for its server: a white diamond turning on its upright axis, so its two tips stay
+    in place, and beside the tips the dimmed screen is dark (a bright scene lights both places)."""
+    mid = base_w // 2
+    tips = [img[y:y + 13, mid - 6:mid + 7] for y in LOADING_TIPS_Y]
+    flanks = [img[y:y + 8, x:x + 13] for y in LOADING_FLANKS_Y for x in (mid - 26, mid + 14)]
+    return (all(int((tip.min(axis=2) >= LOADING_LIT).sum()) >= 8 for tip in tips)
+            and all(int((flank.max(axis=2) >= LOADING_DARK).sum()) <= 3 for flank in flanks))
 
 
 class GameWindow:

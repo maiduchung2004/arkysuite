@@ -5,7 +5,7 @@
 - Challenge: only at 4/4 with every upgrade bought; no tap from the start until the result, FEVER included.
 - Loss: Back, then look for cards with a price even without the arrow; buy those first. Retry only when every card is
   "Complete" or "Unlocks at Lv. N", never on the first loss after a win. LOSS_STREAK_MAX losses in a row: stop.
-- Covered or unknown screens: wait COVERED_WAIT / UNKNOWN_WAIT (STILL_WAIT when still) without tapping, then stop.
+- Covered or unknown screens: wait UNKNOWN_WAIT without tapping, then stop.
   A popup whose "Tap to close." line stays lit for CLOSE_WORDS seconds is closed by that line.
 - Retap only when a new frame passes the same check as the first tap, at most TAPS taps in all, and still wait
   ANSWER_WAIT after the last. Sell All and price buttons: only while the storage or card is unchanged, Stop is not
@@ -35,9 +35,11 @@ import steam_window
 import tap_random
 from adb_game import restore_emulator
 import history_ui
-from bot_base import (FROZEN_WAIT, IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, is_picture_frozen,
-                      prepare_emulator, recover_frozen_capture, wake_frozen_window)
+from bot_base import (IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, is_picture_frozen, prepare_emulator,
+                      wake_frozen_window)
 from run_log import RunLog
+from run_waits import (ANSWER_WAIT, CONNECTION_TAP_EVERY, CONNECTION_WAIT, LONG_WAIT, PICTURE_WAIT, SAME_LOSS, TAPS,
+                       UNKNOWN_WAIT, RunWaits)
 from usage_stats import RETRY_COOLDOWN as ACTIVITY_RETRY
 from steam_window import BASE_H, BASE_W, CONNECTION_TAP, imread, imwrite, keep_awake  # noqa: F401
 
@@ -172,17 +174,12 @@ MISSION_CHANGED = 18.0
 BTN_LIT_MEAN, BTN_LIT_SAT, BTN_LIT_WHITE = 140, 45, 60
 BTN_OFF_MEAN, BTN_OFF_SAT = 175, 30
 
-TAPS = 3
-ANSWER_WAIT = 3.0
-COVERED_WAIT = 15.0
-STILL_WAIT = 30.0
-UNKNOWN_WAIT = 60.0
-CONNECTION_WAIT = 60.0
-CONNECTION_TAP_EVERY = 5.0
+REQUEST_SETTLE = 20.0
+KNOWN_HOLD = 0.5
 LOSS_REST = 1.0
 POPUP_AWAY = 1.0
 CLOSE_WORDS = 1.0
-SETTLE_DEFAULT = 0.15
+SETTLE_DEFAULT = 0.3
 # The game ignores a tap made right after the storage closes (measured: 0.35 s after the forge showed again).
 SALE_SETTLE = 1.0
 STAMINA_REGION = (219, 323, 308, 413)
@@ -191,12 +188,11 @@ STAMINA_MAX = 850
 TIRED_RECHECK = 0.5
 FEVER_TIRED_MISSES = 3
 FEVER_SETTLE = 1.0
-POPUP_SETTLE = 0.5
+POPUP_SETTLE = 0.6
 LOOK_AGAIN = 2.0
 PANEL_STILL = 3.0
 PANEL_HOLD = 0.6
 PANEL_MAX_WAIT = 5.0
-LONG_WAIT = 2.0
 CARD_CHANGED = 6.0
 CARD_STRIPS = ((-109, 455, -12, 487), (-109, 418, -14, 448), (-42, 306, -8, 330))
 STRIP_CHANGED = 1.5
@@ -218,9 +214,6 @@ UPGRADE_COOLDOWN = 120.0
 CHALLENGE_COOLDOWN = 300.0
 LOOP_SLEEP = 0.3
 CHALLENGE_SLEEP = 0.8
-MIN_CONTENT_W = 720
-POINTER_STILL = 1.0
-POINTER_TIMEOUT = 10.0
 TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
 TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
 RECENT_FRAMES, RECENT_EVERY = 30, 0.5
@@ -884,7 +877,9 @@ def jobs_text(cfg):
     return ', '.join(names) if names else t('job_none')
 
 
-class ForgeBot(RunLog):
+class ForgeBot(RunWaits, RunLog):
+    t, BotError, StopRequested = staticmethod(t), BotError, StopRequested
+
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
                  on_activity=None, on_crash=None):
         self.win = window
@@ -912,17 +907,12 @@ class ForgeBot(RunLog):
         self.result = None
         self.outcome = None
         self.screen_name = None
-        self._cursor = None
-        self._cursor_moved = 0.0
         self._pause = threading.Event()
-        self.paused = False
-        self.paused_secs = 0.0
-        self.pause_start = None
-        self.waiting = False
-        self._img = self._seen_img = self._seen = self._still_gray = None
+        self._img = self._seen_img = self._seen = None
         self._frame_at = self._pressed_at = 0.0
         self._sale_seen_at = -math.inf
-        self._covered_since = self._blind_since = self._still_since = self._dots_gone_since = None
+        self._covered = False
+        self._blind_since = self._hidden_since = self._known_since = self._dots_gone_since = None
         self._claimed_now = False
         self._interrupted = False
         self._counted_result = None
@@ -949,9 +939,7 @@ class ForgeBot(RunLog):
         self._fever_tired_misses = 0
         self._diag_buf = DiagBuffer(RECENT_FRAMES, RECENT_EVERY)
         self._recent = self._diag_buf.recent
-        self._slow_logged_at = 0.0
         self._shown, self._shown_at, self._tapped = None, time.time(), None
-        self._tap_img = None
         self._idle_frame, self._idle_same_since, self._idle_frozen_logged = None, None, False
         self._last_wake_at = -WAKE_COOLDOWN
         self._idle_seen, self._idle_times, self._idle_totals = None, 0, None
@@ -974,55 +962,25 @@ class ForgeBot(RunLog):
         self._pause.clear()
 
     @property
-    def stopping(self):
-        return self._stop.is_set()
+    def _stop_event(self):
+        return self._stop_now
 
-    def check_stop(self):
-        if self._stop_now.is_set():
-            raise StopRequested()
+    def _restore_emulator(self, on_done):
+        restore_emulator(self.win, on_done)
 
-    def request_pause(self):
-        if not self._pause.is_set():
-            self._pause.set()
-            self.log(t('log_pause_requested'))
+    def grab(self, timeout=PICTURE_WAIT):
+        img = super().grab(timeout)
+        self._frame_at = self.game_time(self._picture_at)
+        return img
 
-    def resume(self):
-        self._pause.clear()
-
-    @property
-    def pause_requested(self):
-        return self._pause.is_set()
-
-    def elapsed(self):
-        if self.started is None:
-            return 0.0
-        now = time.time()
-        paused = self.paused_secs + (now - self.pause_start if self.pause_start else 0.0)
-        return now - self.started.timestamp() - paused
+    def _recover_if_frozen(self, what, recovered):
+        state, img = super()._recover_if_frozen(what, recovered, self.look)
+        if state == 'resumed':
+            self._img = img
+        return state
 
     def time_up(self):
         return self.cfg.max_minutes > 0 and self.elapsed() >= self.cfg.max_minutes * 60
-
-    def pause_point(self):
-        if not self._pause.is_set() or self.stopping:
-            return False
-        self.paused, self.pause_start = True, time.time()
-        self.log(t('log_paused'), 'warn')
-        self.on_update(self)
-        try:
-            while self._pause.is_set() and not self.stopping:
-                self.check_stop()
-                time.sleep(0.1)
-        finally:
-            self.paused_secs += time.time() - self.pause_start
-            self.paused, self.pause_start = False, None
-            self.on_update(self)
-        if not self.stopping:
-            self.log(t('log_resumed'))
-        return True
-
-    def _remember(self, img):
-        self._diag_buf.remember(img)
 
     def dump_recent(self):
         return self._diag_buf.dump(os.path.join(DIAG, f'run_{self.run_id}'), DIAG, DIAG_KEEP_RUNS)
@@ -1052,86 +1010,11 @@ class ForgeBot(RunLog):
                 img = None
         return BotError(t(key, **kw) + t('image', path=self.save_debug(img, tag)), key)
 
-    def wait_restored(self):
-        began = time.time()
-        self.waiting, self.pause_start = True, began
-        self.log(t('log_wait_minimized'), 'warn')
-        self.on_update(self)
-        try:
-            while self.win.alive() and self.win.minimized():
-                self.check_stop()
-                time.sleep(0.2)
-        finally:
-            self.paused_secs += time.time() - self.pause_start
-            self.waiting, self.pause_start = False, None
-            self.on_update(self)
-        self.log(t('log_restored'))
-        self.trace(f'picture back after {time.time() - began:.1f} s with the window minimized')
-        self._stop_now.wait(1.0)
-
-    def window_state(self):
-        def read(name):
-            try:
-                return getattr(self.win, name)()
-            except Exception:
-                return '?'
-        return ' '.join(f'{label}={read(name)}' for label, name in
-                        (('width', 'content_width'), ('minimized', 'minimized'), ('offscreen', 'offscreen')))
-
-    def grab(self, timeout=15.0):
-        deadline = time.time() + timeout
-        missing_since = None
-        while True:
-            self.check_stop()
-            if not self.win.alive():
-                raise stop_error('err_game_closed')
-            if self.win.minimized():
-                if self.cfg.auto_restore:
-                    if self.adb:
-                        restore_emulator(self.win, lambda: self.log(t('log_auto_restored'), 'warn'))
-                    else:
-                        self.win.restore_no_focus()
-                        self._stop_now.wait(1.0)
-                        if not self.win.minimized():
-                            self.log(t('log_auto_restored'), 'warn')
-                if self.win.minimized():
-                    self.wait_restored()
-                deadline = time.time() + timeout
-                continue
-            self._frame_at = self.game_time()
-            t0 = time.perf_counter()
-            img = self.win.capture()
-            dt_ms = (time.perf_counter() - t0) * 1000.0
-            if dt_ms > 500.0:
-                now = time.monotonic()
-                if now - self._slow_logged_at >= 5.0:
-                    self._slow_logged_at = now
-                    self.trace(f'[slow] capture={dt_ms:.0f}ms')
-            if img is not None:
-                if missing_since is not None:
-                    self.trace(f'picture back after {self._frame_at - missing_since:.1f} s')
-                width = self.win.content_width()
-                if width < MIN_CONTENT_W:
-                    self.trace(f'game picture too small: width={width} limit={MIN_CONTENT_W}')
-                    raise stop_error('err_small', min=MIN_CONTENT_W)
-                self._remember(img)
-                return img
-            if missing_since is None:
-                missing_since = self._frame_at
-                self.trace(f'no picture: {self.window_state()}')
-            if time.time() > deadline:
-                self.trace(f'no picture for {self._frame_at - missing_since:.1f} s: {self.window_state()}')
-                raise stop_error('err_no_capture')
-            time.sleep(0.3)
-
-    def game_time(self):
-        return time.time() - self.paused_secs
-
     def look(self):
         self._img = self.grab()
         if self.vision.is_connection_error(self._img) and self.reconnect():
             raise ConnectionLost()
-        if self.loss_open:
+        if self.loss_since is not None:
             self.see(self._img)
         return self._img
 
@@ -1173,19 +1056,18 @@ class ForgeBot(RunLog):
 
     def _note_waits(self, img):
         at, unknown = self._frame_at, self._seen is None
-        covered = self._seen == 'covered' or (self._seen == 'request' and not self.vision.request_tab(img))
-        if not covered:
+        covered = self._covered = self._seen == 'covered' or self._seen == 'request' and not self.vision.request_tab(img)
+        hidden = covered or unknown
+        if not hidden:
             self._lost_clear += at - self._noted_at
         self._noted_at = at
         self._note_popup(img)
-        self._covered_since = lasting(self._covered_since, covered, at)
-        self._blind_since = lasting(self._blind_since, covered or unknown, at)
-        if not unknown:
-            self._still_since = None
-            return
-        gray = small_gray(img, PANEL_REGION)
-        if self._still_since is None or np.abs(gray - self._still_gray).mean() > PANEL_STILL:
-            self._still_since, self._still_gray = at, gray
+        self._blind_since = lasting(self._blind_since, hidden, at)
+        self._known_since = lasting(self._known_since, not hidden, at)
+        if hidden:
+            self._hidden_since = self._hidden_since or at
+        elif at - self._known_since >= KNOWN_HOLD:
+            self._hidden_since = None
 
     def _note_popup(self, img):
         away = any(self.vision.retry_confirm(img) is None if popup == 'retry_confirm' else self._seen != popup
@@ -1197,47 +1079,39 @@ class ForgeBot(RunLog):
             self._closing = None
 
     def forget_waits(self):
-        self._covered_since = self._blind_since = self._still_since = None
+        self._blind_since = self._hidden_since = None
 
     def waited_too_long(self):
-        def over(since, limit):
-            return since is not None and self._frame_at - since > limit
-        if over(self._covered_since, COVERED_WAIT):
-            return COVERED_WAIT
-        if self._frame_at < self._grace_until:
-            return None
-        if over(self._still_since, STILL_WAIT):
-            return STILL_WAIT
-        return UNKNOWN_WAIT if over(self._blind_since, UNKNOWN_WAIT) else None
+        """A known screen for one picture between two covered ones does not start the wait again."""
+        return (self._blind_since is not None and self._frame_at - self._hidden_since > UNKNOWN_WAIT
+                and self._frame_at >= self._grace_until)
 
     def stop_waiting(self, img):
         if self.waited_too_long():
             raise self.hidden_too_long(img)
 
     def hidden_too_long(self, img):
-        waits = (('covered', self._covered_since, COVERED_WAIT), ('no known screen', self._blind_since, UNKNOWN_WAIT),
-                 ('unknown and still', self._still_since, STILL_WAIT))
-        self.trace('waited for a known screen: ' + ', '.join(
-            f'{name} for {self._frame_at - since:.1f} s (limit {limit:g})' for name, since, limit in waits if since is not None))
-        if self._covered_since is not None:
+        self.trace(lambda: f'waited {self._frame_at - (self._hidden_since or self._frame_at):.1f} s for a known screen: '
+                           f'now {"covered" if self._covered else "unknown"}, {self._diag_buf.still()}')
+        if self._covered:
             return self.fail('err_unknown_popup', 'request_banner' if self.see(img) == 'request' else 'unknown_popup', img)
-        return self.fail('err_unknown_screen', 'unknown_screen', img, secs=f'{self.waited_too_long() or UNKNOWN_WAIT:g}')
+        return self.fail('err_unknown_screen', 'unknown_screen', img, secs=f'{UNKNOWN_WAIT:g}')
 
     def is_back(self, img):
         return self.see(img) not in (None, 'covered') or self.vision.retry_confirm(img) is not None
 
     @property
-    def loss_open(self):
-        return self._lost_clear < COVERED_WAIT
+    def loss_since(self):
+        return self._lost_since if self._lost_clear < SAME_LOSS else None
 
     def reconnect(self):
         entered = away = self.game_time()
-        since, tapped = self._frame_at, None
-        if self.loss_open:
+        since, tapped = self.loss_time(self._frame_at), None
+        if self.loss_since is not None:
             since, tapped, away = self._lost_since, self._lost_tapped, self._lost_back
         sent, message_shows, tries, most = False, True, 0, int(CONNECTION_WAIT / CONNECTION_TAP_EVERY)
         while True:
-            due = message_shows and (tapped is None or self.game_time() - tapped >= CONNECTION_TAP_EVERY)
+            due = message_shows and (tapped is None or self.loss_time() - tapped >= CONNECTION_TAP_EVERY)
             if due:
                 if sent:
                     self.no_answer('reconnect', tries, most=most)
@@ -1255,7 +1129,7 @@ class ForgeBot(RunLog):
                 raise StopRequested()
             if self.time_up():
                 raise self.time_is_up()
-            if self._frame_at - since > CONNECTION_WAIT:
+            if self.loss_time(self._frame_at) - since > CONNECTION_WAIT:
                 raise self.fail('err_connection', 'connection', img)
             if due and message_shows:
                 if self.cfg.tap_delay:
@@ -1273,7 +1147,7 @@ class ForgeBot(RunLog):
                 tries += 1
                 self.send_tap(img, CONNECTION_TAP, t('scr_connection'), 'connection', SPREAD['connection'],
                               label='reconnect', tries=tries, most=most)
-                sent, tapped = True, self._pressed_at
+                sent, tapped = True, self.loss_time(self._pressed_at)
                 self._lost_since, self._lost_tapped = since, tapped
             if message_shows and tapped is not None:
                 self._lost_seen = self._noted_at = self._frame_at
@@ -1289,37 +1163,19 @@ class ForgeBot(RunLog):
         self._after_retry = self._challenge_unanswered = False
         self._popup_taps, self._closing = {}, None
         self._comebacks += 1
+        self.forget_waits()
         self.log(t('log_reconnected'))
         return True
 
     def time_is_up(self):
         return Finished(t('done_time', mins=f'{self.cfg.max_minutes:g}'))
 
-    def wait_pointer(self):
-        if self.adb:
-            return
-        since = time.time()
-        pos = self.win.cursor_on_game()
-        if pos != self._cursor:
-            self._cursor, self._cursor_moved = pos, time.time()
-        while self._cursor is not None and time.time() - self._cursor_moved < POINTER_STILL:
-            self.check_stop()
-            if time.time() - since > POINTER_TIMEOUT:
-                self.trace(f'waited {POINTER_TIMEOUT:g} s for the mouse to rest: still moving over the game, now at {pos}')
-                raise stop_error('err_pointer')
-            time.sleep(0.03)
-            pos = self.win.cursor_on_game()
-            if pos != self._cursor:
-                self._cursor, self._cursor_moved = pos, time.time()
-        if time.time() - since > LONG_WAIT:
-            self.trace(f'waited {time.time() - since:.1f} s for the mouse to rest')
-
     def pause(self, base):
         wait = tap_random.delay_s(self.cfg.tap_delay, shop=False, base=base)
         self.rest(max(wait, self._sale_seen_at + SALE_SETTLE - self.game_time()))
 
     def rest(self, secs):
-        while secs > LOSS_REST and self.loss_open:
+        while secs > LOSS_REST and self.loss_since is not None:
             self._stop_now.wait(LOSS_REST)
             self.look()
             secs -= LOSS_REST
@@ -1330,8 +1186,7 @@ class ForgeBot(RunLog):
         Stops if the jittered point lands in a forbidden zone of `screen` (except zones in `allow`).
         `what` is translated (error text); `label` is the English name for the log."""
         name = label or what
-        self.wait_pointer()
-        img = self.look()
+        img = self.picture_for_tap(name, check, self.look)
         looked = self.game_time()
         deadline = looked + LOOK_AGAIN
         first = True
@@ -1344,7 +1199,7 @@ class ForgeBot(RunLog):
                 return None
             first = False
             self._stop_now.wait(0.1)
-            img = self.look()
+            img = self.picture_for_tap(name, check, self.look)
         self.forget_waits()
         self.send_tap(img, point, what, screen, spread, allow, name, tries)
         if not first:
@@ -1386,6 +1241,8 @@ class ForgeBot(RunLog):
             raise
         self._pressed_at = self.game_time()
         self._tapped = name
+        if screen != 'connection':
+            self.tapped_button(name)
         self.trace(f'tap {name} ({bx:.0f}, {by:.0f}) try {tries}/{most} picture={age * 1000:.0f} ms: sent')
 
     def wait_answer(self, home, took, shown=None, since=None, rest=None, stoppable=False):
@@ -1408,7 +1265,7 @@ class ForgeBot(RunLog):
                 elif stoppable and self.stopping and seen in (None, 'covered'):
                     raise StopRequested()
                 since = lasting(since, offered, self._frame_at)
-                if offered and self._frame_at - max(since, self._lost_seen) > ANSWER_WAIT:
+                if offered and self.waited(max(since, self._lost_seen), self._frame_at) > ANSWER_WAIT:
                     return IGNORED
                 if self._frame_at - self._lost_secs > ends:
                     return IGNORED if self._blind_since is None else COVERED
@@ -1416,20 +1273,6 @@ class ForgeBot(RunLog):
                 self._interrupted, since = True, None
                 continue
             rest(0.1)
-
-    def _recover_if_frozen(self, what, recovered):
-        frozen, _ = is_picture_frozen(self.win, self._tap_img, self._img)
-        if not frozen:
-            return 'not_frozen'
-        if recovered:
-            raise self.fail('err_picture_frozen', 'picture_frozen', self._img, secs=f'{FROZEN_WAIT:.0f}')
-        resumed, img, _ = recover_frozen_capture(
-            self.win, self._tap_img, self.cfg.auto_restore, self.look, self._stop_now.wait, self.game_time,
-            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self.check_stop)
-        if not resumed:
-            raise self.fail('err_picture_frozen', 'picture_frozen', img, secs=f'{FROZEN_WAIT:.0f}')
-        self._img = img
-        return 'resumed'
 
     def press(self, point, check, what, screen, spread, took, tag, still=None, shown=None, allow=(), skip=None, label=None,
               tapped=None, rest=None, stuck=None, popup=None):
@@ -1496,10 +1339,9 @@ class ForgeBot(RunLog):
             try:
                 if not offered(self._img) and not offered(self.look()):
                     return answer, taps
-                self.wait_pointer()
                 if self.cfg.tap_delay:
                     self.pause(0)
-                fits = offered(self.look())
+                fits = offered(self.picture_for_tap(name, offered, self.look))
                 tries += 1
                 if fits and not self.spending_is_over():
                     self.send_tap(self._img, point, what, screen, spread, label=name, tries=tries)
@@ -1510,32 +1352,16 @@ class ForgeBot(RunLog):
             except ConnectionLost:
                 pass
 
-    def nap(self, interval):
-        """On ADB the last screencap (0.15-0.45 s) already counts as part of the wait; the Steam window sleeps the
-        full interval."""
-        if self.adb:
-            interval -= getattr(self.win, 'last_capture_ms', 0.0) / 1000.0
-            if interval <= 0:
-                return
-        self._stop_now.wait(interval)
-
-    def wait_for(self, cond, timeout, interval=0.1):
-        deadline = time.time() + timeout
-        while True:
-            img = self.look()
-            if cond(img):
-                return img
-            if time.time() > deadline:
-                return None
-            self.nap(interval)
+    def wait_for(self, cond, timeout):
+        return super().wait_for(cond, timeout, look=self.look)
 
     def settle(self, state, region, timeout=PANEL_MAX_WAIT, key=None, hold=None, mark=None):
         """Returns the last image once `state` holds still, or None if it left `state`. key(img) must also stay equal
         (a small moved object barely changes the mean gray). With mark(img) (an object's x), once the object is
         seen only it must stay still."""
-        deadline = time.time() + timeout
+        deadline = self.game_time() + timeout
         hold = PANEL_HOLD if hold is None else hold
-        ref, ref_key, ref_mark, since, img = None, None, None, time.time(), None
+        ref, ref_key, ref_mark, since, img = None, None, None, self.game_time(), None
         began = since
         while True:
             img = self.look()
@@ -1549,13 +1375,13 @@ class ForgeBot(RunLog):
             else:
                 moved = abs(cur_mark - ref_mark) > REQUEST_DOT_TOL
             if moved or cur_key != ref_key:
-                ref, ref_key, ref_mark, since = cur, cur_key, cur_mark, time.time()
-            elif time.time() - since >= hold:
-                if time.time() - began > LONG_WAIT:
-                    self.trace(f'waited {time.time() - began:.1f} s for {state} to hold still')
+                ref, ref_key, ref_mark, since = cur, cur_key, cur_mark, self.game_time()
+            elif self.game_time() - since >= hold:
+                if self.game_time() - began > LONG_WAIT:
+                    self.trace(f'waited {self.game_time() - began:.1f} s for {state} to hold still')
                 return img
-            if time.time() > deadline:
-                self.trace(f'waited {time.time() - began:.1f} s for {state} to hold still: still moving, going on')
+            if self.game_time() > deadline:
+                self.trace(f'waited {self.game_time() - began:.1f} s for {state} to hold still: still moving, going on')
                 return img
             self.nap(0.1)
 
@@ -1586,7 +1412,7 @@ class ForgeBot(RunLog):
         return self.vision.popup(img) == 'request' and not self.vision.request_tab(img)
 
     def wait_request_tab(self, img=None):
-        """Waits without tapping while a reward banner hides the tabs; stops after COVERED_WAIT s. The returned image
+        """Waits without tapping while a reward banner hides the tabs; stops after UNKNOWN_WAIT s. The returned image
         may no longer be the Request popup (check v.popup). Right after a claim it returns the covered image at once."""
         img = self.look() if img is None else img
         since = None
@@ -1606,7 +1432,7 @@ class ForgeBot(RunLog):
         """settle() for the Request popup whose result always shows the tab. None if the popup left, or a banner
         covers the tab right after a claim."""
         v = self.vision
-        deadline = self.game_time() + COVERED_WAIT + PANEL_MAX_WAIT
+        deadline = self.game_time() + REQUEST_SETTLE
         while True:
             if not self.request_open(self.wait_request_tab()):
                 return None
@@ -2313,7 +2139,9 @@ class ForgeBot(RunLog):
             self.check_other_screen('main', 'the forge', t('what_close_upgrade'), 'upgrade_not_closed')
 
     def idle(self, secs):
-        deadline = time.time() + (min(secs, LOSS_REST) if self.loss_open else secs)
+        if self._hidden_since is not None:
+            secs = min(secs, KNOWN_HOLD)
+        deadline = time.time() + (min(secs, LOSS_REST) if self.loss_since is not None else secs)
         while time.time() < deadline and not self.stopping and not self._pause.is_set():
             self.check_stop()
             self._stop_now.wait(min(0.2, max(0.0, deadline - time.time())))
@@ -2365,7 +2193,7 @@ class ForgeBot(RunLog):
 
     def _loop(self):
         img = self.grab()
-        self.trace(lambda: f'first picture in {getattr(self.win, "last_capture_ms", 0.0):.0f} ms: {self.window_state()}')
+        self.trace(lambda: f'first picture in {getattr(self.win, "last_capture_ms", 0.0):.0f} ms: {self._window_text()}')
         while self.see(img) == 'covered' and self._words_since is not None:
             self.nap(LOOP_SLEEP)
             img = self.grab()

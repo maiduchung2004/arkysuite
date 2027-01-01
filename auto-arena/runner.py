@@ -1,13 +1,16 @@
 """Drive Arena policy with a capture and input source supplied by the PC shell."""
 
+import random
 from time import monotonic
 
 import numpy as np
 
 from arena import ArenaRun
+from run_waits import CONNECTION_WAIT, PICTURE_WAIT, SPINNER_POLL
 
 
 POLL_SECONDS = 0.25
+AUTO_OFF_GAP = 0.05, 0.4  # seconds between looks at AUTO: uneven, so they never keep step with the turning button
 COOLDOWN_POLL_FAR = 10.0
 COOLDOWN_POLL_NEAR = 1.0
 COOLDOWN_NEAR_SECONDS = 10.0
@@ -46,8 +49,15 @@ def _still_text(diag_buf):
 
 
 def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotonic, on_update=None,
-              diag_buf=None, on_buy_flags=None, on_refresh_gold=None, on_wait=None, hero_filter=None):
+              diag_buf=None, on_buy_flags=None, on_refresh_gold=None, on_wait=None, hero_filter=None,
+              on_minimized=None):
     """Source supplies capture, input_available and click. Stop is a threading.Event."""
+    wall, held, spinner = clock, 0.0, None
+
+    def clock():
+        """Stands still while the game is minimized and while the server spinner turns."""
+        return wall() - held
+
     started = clock()
     run = ArenaRun(options, started)
     run.last_image = None
@@ -104,16 +114,37 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
         still = _still_text(diag_buf)
         log.trace(lambda n=name, s=secs, tp=try_part, st=still: f'no answer to {n} in {s:.1f} s{tp}, {st}')
 
+    def wait_restored():
+        nonlocal held, spinner
+        since, before = wall(), held
+        log.trace(lambda: f'game minimized: {_window_text(source)}')
+        if on_minimized is not None:
+            on_minimized()
+        while source.minimized() and not stop.is_set():
+            stop.wait(POLL_SECONDS)
+            held = before + wall() - since
+        held = before + wall() - since
+        if spinner:
+            spinner = tuple(at + held - before for at in spinner)
+        log.trace(lambda g=held - before: f'game restored after {g:.1f} s')
+
     while not run.stop_reason:
         if stop.is_set():
             run.stop('STOPPED')
             break
         image = source.capture()
+        if image is None and callable(getattr(source, 'minimized', None)) and source.minimized():
+            wait_restored()
+            no_picture_since = None
+            continue
         captured_at = clock()
         if image is None:
             if no_picture_since is None:
                 no_picture_since = captured_at
                 log.trace(lambda: f'no picture: {_window_text(source)}')
+            elif captured_at - no_picture_since >= PICTURE_WAIT:
+                run.stop('NO_PICTURE')
+                break
         else:
             if no_picture_since is not None:
                 gone = captured_at - no_picture_since
@@ -124,6 +155,30 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
                 if diag_buf is not None:
                     diag_buf.remember(image, now=captured_at)
         frame = vision.inspect(image)
+        if frame.screen == 'server_spinner' or spinner:
+            now = wall()
+            if spinner is None:
+                spinner = now, held
+                log.trace(lambda: 'spinner of the server in sight')
+            since, before = spinner
+            gone = now - since
+            captured_at -= before + gone - held
+            held = before + gone
+            if frame.screen != 'server_spinner':
+                log.trace(lambda g=gone: f'spinner of the server gone after {g:.1f} s')
+                spinner = None
+                run.answer_from = captured_at
+                if run.connection_since is not None:
+                    run.connection_since -= gone
+                if run.connection_tap is not None:
+                    run.connection_tap -= gone
+            elif gone + (0 if run.connection_since is None else clock() - run.connection_since) >= CONNECTION_WAIT:
+                log.trace(lambda g=gone: f'spinner of the server for {g:.1f} s: the connection is lost')
+                run.stop('CONNECTION_LOST')
+                break
+            else:
+                stop.wait(SPINNER_POLL)
+                continue
         note_screen(frame.screen, captured_at)
         filter_result = None
         if (hero_filter is not None and options.mode == 'battle'
@@ -216,6 +271,9 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
             waiting = not waiting
             if on_wait is not None:
                 on_wait(waiting)
-        wait = _cooldown_sleep(run, clock(), options) if waiting else POLL_SECONDS
+        if waiting:
+            wait = _cooldown_sleep(run, clock(), options)
+        else:
+            wait = random.uniform(*AUTO_OFF_GAP) if run.auto_off_looks else POLL_SECONDS
         stop.wait(wait)
     return run

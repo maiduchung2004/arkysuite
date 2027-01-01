@@ -10,7 +10,7 @@ import tkinter as tk
 import traceback
 from dataclasses import asdict
 from datetime import datetime
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
@@ -20,13 +20,14 @@ numpy_threads.limit(1)
 import error_reports
 import hub_link
 import i18n
+import message_box as messagebox
 import report
 import history_ui
 import run_records
 import usage_stats
 from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
 from emu_source import EmulatorSource, device_text
-from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, MIN_CONTENT_W, TAP_DELAY, TAP_HOLD,
+from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, TAP_DELAY, TAP_HOLD,
                    ForgeBot, GameWindow, Settings, delete_history, jobs_text, read_history, restore_history,
                    screen_text)
 from hotkey import Hotkey, HotkeyTaken, MissedKeyWatch, handle_capture_key, hotkey_ok, hotkey_text
@@ -35,6 +36,7 @@ from i18n import t
 from steam_window import auto_size, check_admin as check_steam_admin, needs_resize
 from numfmt import NO_DATA, grouped
 from run_log import LogView
+from run_waits import MIN_CONTENT_W
 from ui_style import (ADV_FIELD_W, BTN_GAP, CARD_GAP, CARD_PAD, COL_GAP, FIELD_GAP, FONT_BODY, FONT_VALUE, INFO_GAP,
                       INSET, LEFT_COL, LINK_GAP, MARGIN, PALETTES, PANE_PAD, THEME_ICON, TILE_PAD, TITLE_GAP,
                       CollapsibleSection, IconBar, Placeholder, Skin, Tip, apply_base_styles, apply_settings_control_height, attention, color_dropdown, dark_title_bar,
@@ -108,6 +110,7 @@ class App:
             root.geometry(f'+{self.cfg.app_pos[0]}+{self.cfg.app_pos[1]}')
         self.style = ttk.Style(root)
         self.skin = Skin(root, self.style)
+        messagebox.setup(root, lambda: (self.skin.colors, i18n.get_language()))
         self.style.theme_use('clam')
         self.skin.apply(PALETTES[self.cfg.theme])
 

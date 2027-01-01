@@ -23,10 +23,12 @@ from bot_base import (FROZEN_WAIT, DiagBuffer, is_picture_frozen, prepare_emulat
                       recover_frozen_capture, template_best)
 from ocr import NumberReader
 from run_log import RunLog
+from run_waits import (ANSWER_WAIT, CONNECTION_TAP_EVERY, CONNECTION_WAIT, LONG_WAIT, MIN_CONTENT_W, PICTURE_WAIT,
+                       POINTER_STILL, POINTER_TIMEOUT, SAME_LOSS, SPINNER_POLL, TAPS, UNKNOWN_WAIT, RunWaits)
 import steam_window
 import tap_random
 from steam_window import (BASE_W, BASE_H, CLICK_HOLD, CLICK_MOVE_DELAY, CONN_BAND_ROW, CONN_EDGES,  # noqa: F401
-                          CONN_PLAIN_Y, CONNECTION_TAP, MIN_SHARP_W, connection_band, connection_plain, imread,
+                          CONN_PLAIN_Y, CONNECTION_TAP, MIN_SHARP_W, connection_band, connection_loading, connection_plain, imread,
                           imwrite, imwrite_jpg, keep_awake)
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -59,16 +61,10 @@ STILL_DIFF = 3.0
 COIN_REGION = (790, 0, 845, BASE_H)
 LIST_TOP_COIN_Y = 71
 LIST_BOTTOM_COIN_Y = 452
-ANSWER_WAIT = 2.5
-TAPS = 3
+NOTICE_CORNER = (936, 532, BASE_W, BASE_H)
 BUTTON_GONE = 0.5
-COVERED_WAIT = 15.0
-STILL_WAIT = 30.0
-UNKNOWN_WAIT = 60.0
-CONNECTION_WAIT = 60.0
-CONNECTION_TAP_EVERY = 5.0
 CONNECTION_CONFIRM_WAIT = 0.15
-SERVER_TIMEOUT = COVERED_WAIT
+SERVER_TIMEOUT = 15.0
 CONFIRM_AFTER_SEEN = 0.3
 OPEN_SHOP_WAIT = 10.0
 SETTLE_WAIT = 1.5
@@ -77,6 +73,7 @@ SCROLL_BOUNCE_WAIT = 1.25
 READ_WAIT = 4.0
 READ_WAIT_AGAIN = 1.0
 BANNER_WAIT = 8.0
+NOTICE_WAIT = 15.0
 MISMATCH_AFTER = 1.5
 UNREAD_AFTER = 2.0
 SCROLL_TRIES = 7
@@ -96,10 +93,6 @@ DIAG_KEEP_RUNS = 5
 NUMBER_ERROR = 'number-error'
 HISTORY_PENDING = 'history_pending.csv'
 SCROLL_SETTLE = 0.02
-MIN_CONTENT_W = 720
-WAIT_USER_TIMEOUT = 300.0
-POINTER_STILL = 1.0
-POINTER_TIMEOUT = 10.0
 TAP_DELAY = (tap_random.SHOP_DELAY[0], tap_random.SHOP_DELAY[1])
 TAP_HOLD = (tap_random.SHOP_HOLD[0], tap_random.SHOP_HOLD[1])
 TAP_BOX = tap_random.TAP_BOX
@@ -138,7 +131,6 @@ BUTTONS = {
 BUY_BUTTON = ('Buy', 'buy_popup')
 PASSING_SCREENS, PASSING = ('covered', 'unknown'), 0.5
 STOP_OR_TIME = 'Stop or the time limit'
-LONG_WAIT = 2.0
 
 try:
     ctypes.windll.shcore.SetProcessDpiAwareness(2)
@@ -208,6 +200,10 @@ class BotError(Exception):
 
 def failure(key, **values):
     return BotError(t(key, **values), key)
+
+
+class ConnectionLost(BotError):
+    pass
 
 
 class WindowProblem(BotError):
@@ -330,6 +326,18 @@ class Vision:
         score, bright = self._shop_mark(img)
         return score >= SCREEN_THRESHOLD and bright <= 0.7
 
+    @staticmethod
+    def is_loading(img):
+        return connection_loading(img)
+
+    @staticmethod
+    def has_notice(img):
+        """A Steam notification in the bottom right corner: one flat bluish colour, where the shop shows brown wood."""
+        x0, y0, x1, y1 = NOTICE_CORNER
+        corner = img[y0:y1, x0:x1].reshape(-1, 3).astype(np.float32)
+        blue, _, red = corner.mean(axis=0)
+        return bool(blue - red > 5 and corner.std(axis=0).max() < 3)
+
     def is_connection_error(self, img):
         """Matched by shape / colour, not text, so it works in any game language. Refresh / Buy popups use the same
         band style but have buttons."""
@@ -433,16 +441,19 @@ class Vision:
 
 @dataclass
 class Loss:
+    """`since`, `tapped`: loss_time(), the spinner counts. The rest: `clock`, game_time()."""
     since: float
+    clock: object
     tapped: float = 0.0
     seen: float = 0.0
     covered_since: float | None = None
 
-    def tap(self):
-        self.tapped = self.seen = self.covered_since = time.time()
+    def tap(self, at):
+        self.tapped = at
+        self.seen = self.covered_since = self.clock()
 
     def look(self, covered):
-        now = time.time()
+        now = self.clock()
         if covered:
             self.covered_since = self.covered_since or now
         elif self.covered_since is not None:
@@ -450,7 +461,7 @@ class Loss:
             self.covered_since = None
 
     def is_over(self):
-        return (self.covered_since or time.time()) - self.seen >= COVERED_WAIT
+        return (self.covered_since or self.clock()) - self.seen >= SAME_LOSS
 
 
 @dataclass
@@ -468,40 +479,28 @@ class Taps:
 
 
 class Away:
-    def __init__(self, after_confirm=False, started=None):
+    def __init__(self, clock, after_confirm=False, started=None):
+        self.clock = clock
         self.after_confirm = after_confirm
-        self.started = time.time() if started is None else started
+        self.started = clock() if started is None else started
         self.was_lost = False
-        self.lost_since = None
-        self.back()
+        self.loss = self.message_since = None
 
     def back(self):
-        self.kind = None
-        self.since = None
-        self.last = None
-        self.message_since = None
-        lost_since, self.lost_since = self.lost_since, None
-        if lost_since is not None:
-            self.started += time.time() - max(self.started, lost_since)
-        return lost_since is not None
+        was_away = self.loss is not None
+        if was_away:
+            self.started += self.clock() - self.message_since
+        self.loss = self.message_since = None
+        return was_away
 
     def confirm_message(self):
-        if self.lost_since is not None:
+        if self.loss is not None:
             return True
-        now = time.time()
+        now = self.clock()
         if self.message_since is None:
             self.message_since = now
             return False
         return now - self.message_since >= CONNECTION_CONFIRM_WAIT
-
-    def is_over(self, kind):
-        now = time.time()
-        if kind != self.kind:
-            self.kind, self.since = kind, now
-        if self.lost_since is not None:
-            return now - self.lost_since >= CONNECTION_WAIT
-        limit = {'covered': COVERED_WAIT, 'still': STILL_WAIT, 'moving': UNKNOWN_WAIT}[kind]
-        return now - self.since >= limit or now - self.started >= UNKNOWN_WAIT
 
 
 @dataclass
@@ -536,8 +535,9 @@ class Stats:
 
     def end_pause(self):
         with self._pause_lock:
-            self.paused_secs += time.time() - self.pause_start
-            self.pause_start = None
+            if self.pause_start is not None:
+                self.paused_secs += time.time() - self.pause_start
+                self.pause_start = None
 
     def elapsed(self):
         with self._pause_lock:
@@ -569,8 +569,10 @@ def run_estimate(s: Stats, L: Limits):
     return fraction, eta, total
 
 
-class ShopBot(RunLog):
+class ShopBot(RunWaits, RunLog):
     loss = None
+    unproven = False        # a Confirm was tapped and its result is not known yet
+    _spinner_known = 0.0    # spinner_secs up to which the shop list was looked at again
     unsettled_since = None
     logfile = os.devnull
     stop_code = ''
@@ -578,6 +580,8 @@ class ShopBot(RunLog):
     _screen, _screen_at, _passing_since = None, 0.0, None
     _tapped = _held_back = None
     popup_seen_at = 0.0
+    StopRequested = StopRequested
+    _notice_stays = False
     _try = 1
 
     def __init__(self, window: GameWindow, limits: Limits, targets: dict,
@@ -719,13 +723,6 @@ class ShopBot(RunLog):
         """Pauses at the next safe point (start of a scan / right before refresh), never in the middle of a purchase."""
         self._pause.set()
 
-    def resume(self):
-        self._pause.clear()
-
-    @property
-    def pause_requested(self):
-        return self._pause.is_set()
-
     def pause_point(self):
         """On resume, rechecks the shop screen and rereads gold / Skystone: the user may have played meanwhile.
         Paused time does not count as run time. Returns True if it paused."""
@@ -753,10 +750,6 @@ class ShopBot(RunLog):
         self.emit()
         return True
 
-    @property
-    def stopping(self):
-        return self._stop.is_set()
-
     def sleep(self, t):
         self._stop.wait(t)
 
@@ -769,7 +762,31 @@ class ShopBot(RunLog):
                 return
         time.sleep(interval)
 
-    def grab(self, timeout=15.0):
+    @property
+    def paused_secs(self):
+        return self.stats.paused_secs
+
+    @property
+    def loss_since(self):
+        return None if self.loss is None or self.loss.is_over() else self.loss.since
+
+    def failure(self, key, img=None, tag=None, **kw):
+        return ConnectionLost(t(key, detail=self.save_debug(img, tag)), key)
+
+    def holds_spinner(self):
+        if self.stopping:
+            if not self.unproven:
+                raise StopRequested()
+            time.sleep(SPINNER_POLL)    # the wait of grab() ends at once after Stop
+        return True
+
+    def picture(self, timeout=PICTURE_WAIT):
+        try:
+            return self._next_picture(timeout)
+        finally:
+            self.stats.end_pause()
+
+    def _next_picture(self, timeout):
         deadline = time.time() + timeout
         warned = None
         restored = False
@@ -822,16 +839,19 @@ class ShopBot(RunLog):
                 if not self.wait_user:
                     raise WindowProblem(problem[1], problem[2], problem[3])
                 self.log(problem[0], 'warn')
+                if warned is None:
+                    self.stats.begin_pause()
                 warned = problem
-                deadline = time.time() + WAIT_USER_TIMEOUT
                 self.stats.status = problem[2]
                 self.emit()
+            if problem:
+                deadline = time.time() + timeout
             if self.stopping and warned:
                 self.log(t('err_stopped_waiting'), 'warn')
                 raise StopRequested()
             if time.time() > deadline:
                 self.trace(f'no picture for {time.perf_counter() - missing_since:.1f} s')
-                raise BotError(warned[1], warned[2]) if warned else failure('err_no_capture')
+                raise failure('err_no_capture')
             self._list_end = None
             time.sleep(0.3)
 
@@ -894,14 +914,15 @@ class ShopBot(RunLog):
         return tap_random.jitter_box(cx, cy, w, h, enabled=True, min_y=LIST_TOP_Y)
 
     def ready(self, check, fresh=False):
-        """If it had to wait for the real mouse, or with `fresh`, the screen must pass `check(img)` on a new picture, else wait
+        """If it had to wait for the real mouse or the server, or with `fresh`, the screen must pass `check(img)` on a new picture, else wait
         until it does: the popup may have closed, changed or been covered. ADB without either does not capture.
         Returns True if the newest picture was checked."""
         paused = self.wait_pointer()
         if self.adb and not paused and not fresh:
             return False
+        spinner_secs = self.spinner_secs
         img = self.grab()
-        if (paused or fresh) and check is not None:
+        if (paused or fresh or self.spinner_secs != spinner_secs) and check is not None:
             self.wait_back(img, check, True)
             return True
         return False
@@ -963,14 +984,14 @@ class ShopBot(RunLog):
 
     def wait_stable(self, timeout=LIST_WAIT, interval=0.05, want=None):
         prev = None
-        prev_at = time.time()
+        prev_at = self.game_time()
         still_since = None
         calm = 0
         at = prev_at
         img = self.grab()
-        started = time.time()
+        started = self.game_time()
         deadline = started + timeout
-        while time.time() < deadline:
+        while self.game_time() < deadline:
             if want is not None and not self.vision.is_shop(img):
                 return img
             small = self._small(img)
@@ -980,27 +1001,27 @@ class ShopBot(RunLog):
                 calm += 1
                 if calm >= 2 or (getattr(self, 'adb', False) and getattr(self, '_grab_secs', 0.0) >= interval
                                  and still_since is not None and at - still_since >= 2 * interval):
-                    if want is None or self.vision.list_position(img) == want or time.time() - started >= SCROLL_BOUNCE_WAIT:
-                        if time.time() - started > LONG_WAIT:
-                            self.trace(f'list still after {time.time() - started:.1f} s')
+                    if want is None or self.vision.list_position(img) == want or self.game_time() - started >= SCROLL_BOUNCE_WAIT:
+                        if self.game_time() - started > LONG_WAIT:
+                            self.trace(f'list still after {self.game_time() - started:.1f} s')
                         return img
             else:
                 calm = 0
                 still_since = None
             prev, prev_at = small, at
             self.nap(interval)
-            at = time.time()
+            at = self.game_time()
             img = self.grab()
         self.trace(f'list still moving after {timeout:.1f} s')
         return img
 
     def wait_for(self, cond, timeout, interval=0.05):
-        deadline = time.time() + timeout
+        deadline = self.game_time() + timeout
         while True:
             img = self.grab()
             if cond(img):
                 return img
-            if time.time() > deadline:
+            if self.game_time() > deadline:
                 return None
             self.nap(interval)
 
@@ -1029,7 +1050,7 @@ class ShopBot(RunLog):
         Waits BANNER_WAIT extra (once per call) only if a banner hides the icons. Raises StopRequested on Stop."""
         name = 'gold' if which == 0 else 'Skystone'
         vals = []
-        started = time.time()
+        started = self.game_time()
         deadline = started + timeout
         banner_extended = False
         try:
@@ -1042,13 +1063,13 @@ class ShopBot(RunLog):
                 self.need_shop(last)
                 vals = (vals + [self.vision.read_resource(last, which)])[-3:]
                 if len(vals) == 3 and vals[0] is not None and vals.count(vals[0]) == 3:
-                    if time.time() - started > LONG_WAIT:
-                        self.trace(f'{name} read after {time.time() - started:.1f} s, banner={banner_extended}')
+                    if self.game_time() - started > LONG_WAIT:
+                        self.trace(f'{name} read after {self.game_time() - started:.1f} s, banner={banner_extended}')
                     return vals[0]
-                if time.time() >= deadline:
+                if self.game_time() >= deadline:
                     if not banner_extended and self.vision.resource_boxes(last)[0] is None:
                         banner_extended = True
-                        deadline = time.time() + BANNER_WAIT
+                        deadline = self.game_time() + BANNER_WAIT
                         self.stats.status = 'wait_banner'
                         self.log(t('wait_banner'), 'warn')
                         self.emit()
@@ -1061,7 +1082,7 @@ class ShopBot(RunLog):
                 self.stats.status = None
                 self.emit()
         if (which, True) not in self._number_errors_logged:
-            self.trace(f'{name} not steady after {time.time() - started:.1f} s: last readings {vals}, banner={banner_extended}')
+            self.trace(f'{name} not steady after {self.game_time() - started:.1f} s: last readings {vals}, banner={banner_extended}')
         return None
 
     def number_error(self, which, seen, expected, img=None):
@@ -1117,18 +1138,18 @@ class ShopBot(RunLog):
         last = None
         since = None
         read_any = False
-        away = away or Away(after_confirm=True)
-        started = time.time()
+        away = away or Away(self.game_time, after_confirm=True)
+        started = self.game_time()
         deadline = started + timeout
         img = None
         state = 'none'
-        while time.time() < deadline and (away.lost_since is not None or time.time() - away.started < UNKNOWN_WAIT):
+        while self.game_time() < deadline and (away.loss is not None or self.game_time() - away.started < UNKNOWN_WAIT):
             img = self.grab() if first_frame is None else first_frame
             first_frame = None
             small = self._small(img)
             calm = prev is not None and np.abs(small - prev).mean() < STILL_DIFF
             prev = small
-            in_shop = (calm or away.lost_since is not None) and self.vision.is_shop(img)
+            in_shop = (calm or away.loss is not None) and self.vision.is_shop(img)
             if in_shop:
                 self.game_in_sight(away)
                 self.screen_is('shop')
@@ -1138,16 +1159,15 @@ class ShopBot(RunLog):
                 if not in_shop and open_again is not None and open_again(img):
                     return 'popup', img, None
                 if in_shop or not self.vision.is_shop_covered(img):
-                    away.kind = None
                     self.looked(False)
                 elif self.keep_waiting(away, img):
-                    deadline = time.time() + timeout
+                    deadline = self.game_time() + timeout
                 else:
                     break
                 self.nap(0.05)
                 continue
             state = 'the shop with the result'
-            now = time.time()
+            now = self.game_time()
             sure = proven is None or proven(img)
             since = (since or now) if sure else None
             val = self.vision.read_resource(img, which, expected)
@@ -1170,8 +1190,8 @@ class ShopBot(RunLog):
             if sure and not read_any and now - since > UNREAD_AFTER:
                 return 'unread', img, None
             self.nap(0.05)
-        self.trace(f'no settled result after {time.time() - started:.1f} s: last picture={state}, last number={last}')
-        if since is not None and time.time() - since > MISMATCH_AFTER:
+        self.trace(f'no settled result after {self.game_time() - started:.1f} s: last picture={state}, last number={last}')
+        if since is not None and self.game_time() - since > MISMATCH_AFTER:
             return ('ok' if last == expected else 'unread' if last is None else 'mismatch'), img, last
         return 'connection' if away.was_lost else 'timeout', img, last
 
@@ -1222,19 +1242,17 @@ class ShopBot(RunLog):
         self.screen_is('shop')
 
     def wait_back(self, img, wanted, before_tap):
-        if wanted(img):
+        """Raises ShopWasAway when the shop was out of sight, also under the spinner: its list may be a new one."""
+        if wanted(img) and (self.spinner_secs == self._spinner_known or not self.vision.is_shop(img)):
             self.looked(False)
             return
         self._list_end = None
         self.diag(img, 'away')
-        self.unsettled_since = self.unsettled_since or time.time()
-        away = Away(started=self.unsettled_since)
+        self.unsettled_since = self.unsettled_since or self.game_time()
+        away = Away(self.game_time, started=self.unsettled_since)
 
         def away_too_long():
-            path = self.save_debug(img, 'away_too_long')
-            if away.was_lost:
-                return failure('err_connection', detail=path)
-            return failure('err_screen_changed' if before_tap else 'err_not_shop', path=path)
+            return failure('err_screen_changed' if before_tap else 'err_not_shop', path=self.save_debug(img, 'away_too_long'))
         while not self.vision.is_shop(img):
             if self.stopping:
                 raise StopRequested()
@@ -1247,9 +1265,10 @@ class ShopBot(RunLog):
         self.game_in_sight(away)
         if self.vision.is_shop(img):
             self.screen_is('shop')
-            if self.unsettled_since is not None and time.time() - self.unsettled_since >= UNKNOWN_WAIT:
+            if self.unsettled_since is not None and self.game_time() - self.unsettled_since >= UNKNOWN_WAIT:
                 raise away_too_long()
             self.expected = {0: None, 1: None}
+            self._spinner_known = self.spinner_secs
             raise ShopWasAway()
 
     def again_when_back(self, action, *args):
@@ -1270,8 +1289,8 @@ class ShopBot(RunLog):
             self.log(t('log_reconnected'))
 
     def answer_connection_message(self, away, img):
-        now, loss = time.time(), self.loss
-        if loss is not None and away.lost_since is None and loss.is_over():
+        now, loss = self.loss_time(), self.loss
+        if loss is not None and away.loss is None and loss.is_over():
             loss = None
 
         def still_there():
@@ -1284,44 +1303,39 @@ class ShopBot(RunLog):
                 return
             if self.click(*CONNECTION_TAP, before_tap=still_there) is False:
                 return
-            loss = loss or Loss(time.time())
-            loss.tap()
-        if away.lost_since is None:
+            now = self.loss_time()
+            loss = loss or Loss(now, self.game_time)
+            loss.tap(now)
+        if away.loss is None:
             self._list_end = None
             self.log(t('log_connection_lost' if away.after_confirm else 'log_connection_lost_btn'), 'warn')
             self.diag(img, 'connection_error')
-        self.loss = loss
+        self.loss = away.loss = loss
         away.was_lost = True
-        away.lost_since = loss.since
 
     def keep_waiting(self, away, img):
         covered = self.vision.is_shop_covered(img)
-        self.looked(covered)
+        self.looked(covered or away.loss is not None)
         lost = covered and self.vision.is_connection_error(img)
         if lost:
             confirmed = away.confirm_message()
         else:
-            away.message_since = None
             confirmed = False
+            if away.loss is None:
+                away.message_since = None
         self.screen_is('connection_lost' if confirmed else 'covered' if covered else 'unknown')
         if confirmed:
             self.answer_connection_message(away, img)
-        if covered:
-            kind = 'covered'
+        if away.loss is not None:
+            over = self.loss_time() - away.loss.since >= CONNECTION_WAIT
         else:
-            small = self._small(img)
-            moved = away.last is not None and np.abs(small - away.last).mean() >= STILL_DIFF
-            away.last = small
-            kind = 'moving' if moved else 'still'
-        if not away.is_over(kind):
-            return True
-        self.trace(lambda: f'gave up after {time.time() - away.started:.1f} s: screen {kind} for '
-                           f'{time.time() - away.since:.1f} s, connection lost={away.was_lost}, {self._diag_buf.still()}')
-        return False
-
-    def _check_stop(self):
-        if self.stopping:
-            raise StopRequested()
+            over = self.game_time() - away.started >= UNKNOWN_WAIT
+        if over:
+            self.trace(lambda: f'gave up after {self.game_time() - away.started:.1f} s: screen {"covered" if covered else "unknown"}, '
+                               f'connection lost={away.was_lost}, {self._diag_buf.still()}')
+            if away.was_lost:
+                raise self.failure('err_connection', img, 'away_too_long')
+        return not over
 
     def _recover_if_frozen(self, what, cur_img, recovered):
         win, tap_img = getattr(self, 'win', None), getattr(self, '_tap_img', None)
@@ -1334,8 +1348,8 @@ class ShopBot(RunLog):
             raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
                           path=self.save_debug(cur_img, 'picture_frozen'))
         resumed, img, _ = recover_frozen_capture(
-            win, tap_img, self.auto_restore, self.grab, self.sleep, time.time,
-            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self._check_stop)
+            win, tap_img, self.auto_restore, self.grab, self.sleep, self.game_time,
+            self.trace, self.log, t('log_auto_woke'), what=what, check_stop=self.check_stop)
         if not resumed:
             raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
                           path=self.save_debug(img, 'picture_frozen'))
@@ -1343,15 +1357,16 @@ class ShopBot(RunLog):
 
     def tap_until(self, point, done, offered, same, check, step, before_tap=None, away=None, taps=None, img=None, fresh=False,
                   stop_blocks=False):
-        away, taps = away or Away(), taps or Taps()
+        away, taps = away or Away(self.game_time), taps or Taps()
         button, popup = BUTTONS.get(point, BUY_BUTTON)
         if not taps.count:
             self._try = 1
             if self.click(*point, check=check, before_tap=before_tap, fresh=fresh, stop_blocks=stop_blocks) is False:
                 self.held_back(button, STOP_OR_TIME)
-                return None, False
+                return None
             taps.count = 1
-            taps.first = taps.offered_since = away.started = time.time()
+            self.unproven = step == 'confirm'
+            taps.first = taps.offered_since = away.started = self.game_time()
             if fresh and taps.settled is not None and not check(taps.settled):
                 # The button settled under a cover: no later picture would match it, so no retap would ever go out.
                 taps.settled = self._tap_img
@@ -1360,7 +1375,7 @@ class ShopBot(RunLog):
         def unanswered():
             nonlocal img
             img = self.grab()
-            if done(img):
+            if done(img) or self.game_time() - self.answer_from < ANSWER_WAIT:
                 return False
             if not offered(img):
                 self.held_back(button, 'the button is not in sight')
@@ -1375,22 +1390,24 @@ class ShopBot(RunLog):
             if img is None:
                 img = self.grab()
             closed = done(img)
-            looked = time.time()
+            looked = self.game_time()
             seen = closed or offered(img)
-            looked = time.time() - looked
-            now = time.time()
+            looked = self.game_time() - looked
+            now = self.game_time()
             if seen:
                 self.game_in_sight(away)
                 if closed:
                     taps.missed_since = taps.missed_since or now
                     if step != 'confirm':
                         self.screen_is(popup if step == 'open' else 'popup_closed')
-                    return img, False
+                    return img
                 self.screen_is('shop' if step == 'open' else popup)
                 if taps.missed_since is not None and now - taps.missed_since >= BUTTON_GONE:
                     taps.offered_since = now
                 taps.missed_since = None
-                if now - taps.offered_since >= ANSWER_WAIT:
+                if self.answer_from > taps.offered_since and now - away.started >= UNKNOWN_WAIT:
+                    return None
+                if self.waited(taps.offered_since) >= ANSWER_WAIT:
                     if taps.unanswered < taps.count:
                         taps.unanswered = taps.count
                         self.trace(lambda: f'no answer to {button} in {now - taps.offered_since:.1f} s, '
@@ -1402,15 +1419,15 @@ class ShopBot(RunLog):
                             if done(img):
                                 if step != 'confirm':
                                     self.screen_is(popup if step == 'open' else 'popup_closed')
-                                return img, False
-                            taps.offered_since = time.time()
+                                return img
+                            taps.offered_since = self.game_time()
                             continue
                     if taps.count < TAPS and not (taps.refused and step == 'confirm'):
                         taps.refused = False
                         self._try = taps.count + 1
                         if self.click(*point, before_tap=unanswered, stop_blocks=step != 'cancel') is not False:
                             taps.count += 1
-                            taps.offered_since = time.time()
+                            taps.offered_since = away.started = self.game_time()
                             img = None
                             continue
                         if not taps.refused:
@@ -1421,15 +1438,15 @@ class ShopBot(RunLog):
                             raise ShopWasAway()
                         self.trace(lambda: f'gave up on {button} {now - taps.first:.1f} s after the first tap: '
                                            f'{self._screen} still in sight, {self._diag_buf.still()}')
-                        return None, False
+                        return None
             else:
                 taps.missed_since = taps.missed_since or now
                 if self.stopping and step == 'open':
                     raise StopRequested()
                 if self.stopping and step == 'cancel' and now - taps.missed_since >= BUTTON_GONE:
-                    return None, False
+                    return None
                 if not self.keep_waiting(away, img):
-                    return None, away.was_lost
+                    return None
             self.nap(max(0.0, 0.05 - looked))
             img = None
 
@@ -1446,12 +1463,9 @@ class ShopBot(RunLog):
         self.check_time_limit()
 
     def click_until(self, point, cond, same=lambda img: True):
-        img, lost_too_long = self.tap_until(point, cond, self.vision.is_shop, same, self.vision.is_shop, 'open')
-        if lost_too_long:
-            self.leave_if_asked()
-            raise failure('err_connection', detail=self.save_debug(self.grab(), 'away_too_long'))
+        img = self.tap_until(point, cond, self.vision.is_shop, same, self.vision.is_shop, 'open')
         if img is not None:
-            self.popup_seen_at = time.time()
+            self.popup_seen_at = self.game_time()
         return img
 
     def wait_settled(self, point, timeout=SETTLE_WAIT, interval=0.05, first_frame=None, not_before=0.0):
@@ -1459,14 +1473,14 @@ class ShopBot(RunLog):
         prev = img = None
         prev_at = still_since = None
         calm = 0
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        deadline = self.game_time() + timeout
+        while self.game_time() < deadline:
             slow = getattr(self, 'adb', False) and getattr(self, '_grab_secs', 0.0) >= interval
             if first_frame is None and prev is not None and slow and not_before > 0:
-                rem = not_before - time.time()
+                rem = not_before - self.game_time()
                 if 0 < rem < getattr(self, '_grab_secs', 0.0):
                     time.sleep(rem)
-            at = time.time()
+            at = self.game_time()
             img = self.grab() if first_frame is None else first_frame
             first_frame = None
             cur = img[region].astype(np.int16)
@@ -1535,21 +1549,23 @@ class ShopBot(RunLog):
                     return False
             if lost(im):
                 return False
-            taps.matched_at = time.time()
+            taps.matched_at = self.game_time()
             return True
 
         def same(im):
             return taps.settled is not None and check(im) and (not spends or self._same_balance(im, taps.settled))
         taps.open_again = lambda im: offered(im) and is_popup(im)
         try:
-            img, lost_too_long = self.tap_until(confirm_point, closed, offered, same, check, 'confirm' if spends else 'cancel',
-                                                before_tap=before_tap, away=away, taps=taps, img=first_frame,
-                                                fresh=fresh or spends, stop_blocks=stop_blocks)
+            img = self.tap_until(confirm_point, closed, offered, same, check, 'confirm' if spends else 'cancel',
+                                 before_tap=before_tap, away=away, taps=taps, img=first_frame, fresh=fresh or spends,
+                                 stop_blocks=stop_blocks)
         except ShopWasAway:
             if spends:
                 raise
             return True, None
-        if spends and lost_too_long:
+        except ConnectionLost:
+            if not self.unproven:
+                raise
             return 'lost', None
         if spends and img is None and taps.count and taps.settled is not None and taps.diff > BUTTON_DIFF:
             self.save_debug(taps.settled, 'confirm_reference')
@@ -1558,6 +1574,30 @@ class ShopBot(RunLog):
                                (f'last matched {taps.matched_at - taps.first:.1f} s after the first tap'
                                 if taps.matched_at else 'never matched'))
         return (None if not taps.count else img is not None), img
+
+    def clear_shop(self, img):
+        """Returns a shop picture without a notification over it. A notification hides the last row: its Buy button then
+        looks sold and the end of the list is not recognised."""
+        self.need_shop(img)
+        if getattr(self, 'adb', False) or not self.vision.has_notice(img):
+            self._notice_stays = False
+            return img
+        if self._notice_stays:
+            return img
+        self.log(t('log_notice'))
+        started = self.game_time()
+        while self.vision.has_notice(img) and self.vision.is_shop(img):
+            self.check_stop()
+            if self.game_time() - started >= NOTICE_WAIT:
+                self._notice_stays = True
+                break
+            self.nap(0.05)
+            img = self.grab()
+        self.trace(f'notification over the game: waited {self.game_time() - started:.1f} s, still there={self._notice_stays}')
+        if not self._notice_stays:
+            img = self.wait_stable()
+        self.need_shop(img)
+        return img
 
     def scroll_list(self, to_top, on_arrive=None, img=None):
         """Rows are ~109 px apart but the scroll range is ~162 px, so a list scrolled by half a row can look like the end.
@@ -1577,7 +1617,7 @@ class ShopBot(RunLog):
         swiped = False
         scroll_recovered = False
         for attempt in range(SCROLL_TRIES):
-            self.need_shop(img)
+            img = self.clear_shop(img)
             seen = self.vision.list_position(img)
             if seen == want and (not self.adb or swiped or self._list_end == want):
                 if on_arrive:
@@ -1597,8 +1637,8 @@ class ShopBot(RunLog):
                         raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
                                       path=self.save_debug(nxt, 'picture_frozen'))
                     resumed, fresh, _ = recover_frozen_capture(
-                        self.win, before_scroll, self.auto_restore, self.grab, self.sleep, time.time,
-                        self.trace, self.log, t('log_auto_woke'), what='scroll', check_stop=self._check_stop)
+                        self.win, before_scroll, self.auto_restore, self.grab, self.sleep, self.game_time,
+                        self.trace, self.log, t('log_auto_woke'), what='scroll', check_stop=self.check_stop)
                     if not resumed:
                         raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
                                       path=self.save_debug(fresh, 'picture_frozen'))
@@ -1648,8 +1688,8 @@ class ShopBot(RunLog):
                     raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
                                   path=self.save_debug(img, 'picture_frozen'))
                 resumed, fresh, _ = recover_frozen_capture(
-                    self.win, before_scroll, self.auto_restore, self.grab, self.sleep, time.time,
-                    self.trace, self.log, t('log_auto_woke'), what='scroll', check_stop=self._check_stop)
+                    self.win, before_scroll, self.auto_restore, self.grab, self.sleep, self.game_time,
+                    self.trace, self.log, t('log_auto_woke'), what='scroll', check_stop=self.check_stop)
                 if not resumed:
                     raise failure('err_picture_frozen', secs=f'{FROZEN_WAIT:.0f}',
                                   path=self.save_debug(fresh, 'picture_frozen'))
@@ -1666,7 +1706,7 @@ class ShopBot(RunLog):
         for _ in range(6):
             if self.stopping:
                 return img, stop
-            self.need_shop(img)
+            img = self.clear_shop(img)
             todo = None
             for key in self.targets:
                 if key in blocked:
@@ -1718,8 +1758,8 @@ class ShopBot(RunLog):
         doubtful = [by for _, by, ok in hits if not ok and all(abs(by - b) > 8 for b in bought_rows)]
         if rows or not doubtful or key in bought_in_round:
             return rows, img
-        deadline = time.time() + SOLD_RECHECK
-        while time.time() < deadline and not self.stopping:
+        deadline = self.game_time() + SOLD_RECHECK
+        while self.game_time() < deadline and not self.stopping:
             self.nap(0.05)
             img = self.grab()
             rows = [(s, by) for s, by, ok in self.vision.find_item(img, key) if ok]
@@ -1743,17 +1783,17 @@ class ShopBot(RunLog):
             return all(abs(buy_y - b) > 8 for b in skip)
         expect = {y: ok for y, ok in self.row_states(before).items() if other(y)}
         ref = {y: icon for y, icon in self.vision.row_icons(before).items() if other(y + COIN_TO_BUY)}
-        start = time.time()
+        start = self.game_time()
         while True:
             changed = [y for y, ok in expect.items() if self.vision.buy_available(img, y) != ok]
             covered = self.vision.icons_changed(ref, self.vision.row_icons(img))
             if not changed and not covered:
-                waited = time.time() - start
+                waited = self.game_time() - start
                 if waited > 0.01:
                     self.trace(f'list back to normal {waited:.2f}s after buying (rows at y={by})')
                     self.diag(img, 'after_buy_back_to_normal')
                 return img
-            if time.time() - start > timeout:
+            if self.game_time() - start > timeout:
                 path = self.save_debug(img, 'after_buy')
                 self.trace(f'list not back to normal {timeout:.1f}s after buying: Buy changed at {changed}, '
                            f'icons covered={covered} ({os.path.basename(path)})')
@@ -1781,8 +1821,8 @@ class ShopBot(RunLog):
             raise failure('err_no_buy_popup', path=path)
 
         item_score = self.vision.popup_item_score(popup, key)
-        deadline = time.time() + POPUP_RECHECK
-        while item_score < POPUP_ITEM_THRESHOLD and time.time() < deadline:
+        deadline = self.game_time() + POPUP_RECHECK
+        while item_score < POPUP_ITEM_THRESHOLD and self.game_time() < deadline:
             self.nap(0.05)
             im = self.grab()
             if self.vision.is_buy_popup(im):
@@ -1799,7 +1839,7 @@ class ShopBot(RunLog):
             raise cancel_wrong_item(popup, item_score)
 
         self.diag(popup, f'buy_{key}_popup')
-        away, taps = Away(after_confirm=True), Taps()
+        away, taps = Away(self.game_time, after_confirm=True), Taps()
         wrong_since = None
 
         def cancel_in_sight(im):
@@ -1815,8 +1855,8 @@ class ShopBot(RunLog):
             if same or score is None or taps.count or not cancel_in_sight(im):
                 wrong_since = None
                 return same
-            wrong_since = wrong_since or time.time()
-            if time.time() - wrong_since >= POPUP_RECHECK:
+            wrong_since = wrong_since or self.game_time()
+            if self.game_time() - wrong_since >= POPUP_RECHECK:
                 raise WrongItem(im, score)
             return False
 
@@ -1878,7 +1918,7 @@ class ShopBot(RunLog):
             self.close_popup(REFRESH_CANCEL, self.vision.is_refresh_popup)
             self.log(t('log_refresh_cancelled'), 'warn')
             raise StopRequested()
-        away, taps = Away(after_confirm=True), Taps()
+        away, taps = Away(self.game_time, after_confirm=True), Taps()
 
         def press(img):
             closed, after_popup = self.close_popup(REFRESH_CONFIRM, self.vision.is_refresh_popup,
@@ -1924,14 +1964,17 @@ class ShopBot(RunLog):
         try:
             while True:
                 if closed == 'lost':
-                    status, img, after = 'connection', None, None
+                    status, img, after = 'connection', self._picture, None
                 else:
                     status, img, after = self.wait_result(which, expected, settled_ok, before=before, first_frame=img,
                                                           away=away, open_again=taps and taps.open_again, proven=proven)
                 if status != 'popup':
                     break
                 closed, img = press(img)
+        except ConnectionLost:
+            status, img = 'connection', self._picture
         finally:
+            self.unproven, self._spinner_known = False, self.spinner_secs
             proof = ('not proven' if status not in ('ok', 'mismatch', 'unread') else
                      'number' if after is not None and after == expected else 'sold row' if kind == 'buy' else 'new list')
             self.trace(f'{tag}: status={status} {"gold" if which == 0 else "Skystone"} before={before} after={after} '
@@ -1939,7 +1982,7 @@ class ShopBot(RunLog):
                        f'ms={(time.perf_counter() - started) * 1000:.0f}')
         self.diag(img, f'{tag}_result_{status}')
         if status in ('timeout', 'connection'):
-            path = self.save_debug(img if img is not None else self.grab(), f'{kind}_unverified')
+            path = self.save_debug(self._picture if img is None else img, f'{kind}_unverified')
             code = f'err_{kind}_unverified'
             msg = t(code, before=_fmt(before), after=_fmt(after), expected=_fmt(expected), path=path, **names)
             raise failure('err_connection', detail=msg) if status == 'connection' else BotError(msg, code)

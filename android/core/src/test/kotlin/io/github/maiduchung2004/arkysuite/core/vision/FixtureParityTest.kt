@@ -224,6 +224,7 @@ class FixtureParityTest {
             rep.check(abs(bright - x["shop_mark"].obj()["bright"].num()) <= SCORE_TOL) { "$name: bright $bright vs ${x["shop_mark"].obj()["bright"]}" }
             rep.check(v.isShop(img) == x["is_shop"]) { "$name: is_shop" }
             rep.check(v.isShopCovered(img) == x["is_shop_covered"]) { "$name: is_shop_covered" }
+            rep.check(v.isLoading(img) == x["is_loading"]) { "$name: is_loading" }
             matchOk("buy_popup", v.buyPopupMatch(img), x["buy_popup"].obj(), u8Score(a.buyPopup, L.BUY_POPUP_REGION))
             rep.check(v.isBuyPopup(img) == x["is_buy_popup"]) { "$name: is_buy_popup" }
             matchOk("refresh_popup", v.refreshPopupMatch(img), x["refresh_popup"].obj(), u8Score(a.refreshPopup, L.REFRESH_POPUP_REGION))

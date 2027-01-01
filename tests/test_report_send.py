@@ -52,12 +52,11 @@ SPEC = {
     'file_pictures': ('Kèm ảnh chụp game', 'Add game screenshots'),
     'stop_picture': ('Màn hình lúc tool dừng. Số ảnh sẽ gửi: {n}.', 'The screen when the tool stopped. Pictures sent: {n}.'),
     'github_no_shots': ('File cho GitHub không có ảnh.', 'The file for GitHub has no pictures.'),
-    'attach_note': ('log, cài đặt, thông tin máy; đã che tên người dùng, tên máy',
-                    'logs, settings, device info; user and computer names hidden'),
+    'attach_note': ('log, cài đặt, thông tin máy (đã che tên)',
+                    'logs, settings, device info (names hidden)'),
     'contact': ('Email để tác giả trả lời (không bắt buộc)', 'Email for a reply (optional)'),
-    'private_note': ('Chỉ tác giả đọc được, không công khai. Phiên bản và thông tin máy được gửi kèm, không cần ghi.',
-                     'Only the developer reads it; it is not public. The version and device info are sent with it, no need '
-                     'to write them.'),
+    'private_note': ('Chỉ tác giả đọc được. Phiên bản và thông tin máy tự gửi kèm.',
+                     'Only the developer reads it. Version and device info are sent.'),
     'private_note_idea': ('Chỉ tác giả đọc được, không công khai.', 'Only the developer reads it; it is not public.'),
     'send': ('Gửi', 'Send'), 'send_again': ('Gửi lại', 'Send again'), 'cancel': ('Huỷ', 'Cancel'),
     'sending': ('Đang gửi…', 'Sending…'), 'uploading': ('Đang tải file lên… {pct}%', 'Uploading the file… {pct}%'),
@@ -527,7 +526,10 @@ class FormTest(SendCase):
         hint = rw.widgets['what_hint']
         self.assertEqual((hint.cget('text'), hint.winfo_manager()), (report.text('what_hint', 'en'), 'place'))
         self.assertEqual(rw.value('what'), '')
-        rw.widgets['what'].insert('1.0', 'a')
+        what = rw.widgets['what']
+        place = hint.place_info()  # 'inside' would add the text padding a second time
+        self.assertEqual([str(place[k]) for k in ('x', 'y', 'bordermode')], [str(what.cget('padx')), str(what.cget('pady')), 'outside'])
+        what.insert('1.0', 'a')
         self.root.update()
         self.assertEqual(hint.winfo_manager(), '')
         rw.widgets['what'].delete('1.0', 'end')

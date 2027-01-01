@@ -101,10 +101,13 @@ STRINGS = {
         'en': 'Could not scroll the list to the top (screenshot: {path}). '
               'Keep your mouse off the game window while the tool is running.'},
     'err_scroll_bottom': {
-        'vi': 'Không cuộn được danh sách xuống cuối (ảnh: {path}). '
-              'Đừng để chuột thật nằm trên cửa sổ game khi tool đang chạy.',
-        'en': 'Could not scroll the list to the bottom (screenshot: {path}). '
-              'Keep your mouse off the game window while the tool is running.'},
+        'vi': 'Không cuộn được danh sách xuống cuối (ảnh: {path}). Có thể một thông báo che góc dưới bên phải của game, '
+              'hoặc chuột thật nằm trên cửa sổ game.',
+        'en': 'Could not scroll the list to the bottom (screenshot: {path}). A notification may cover the bottom right '
+              'corner of the game, or your mouse is on the game window.'},
+    'log_notice': {
+        'vi': 'Một thông báo của Steam che góc dưới bên phải của game - đang chờ nó tắt...',
+        'en': 'A Steam notification covers the bottom right corner of the game - waiting for it to close...'},
     'log_skip': {
         'vi': 'Bỏ qua {name}: {reason}',
         'en': 'Skipping {name}: {reason}'},
@@ -157,10 +160,10 @@ STRINGS = {
         'vi': 'Game đã kết nối lại.',
         'en': 'The game reconnected.'},
     'err_connection': {
-        'vi': 'Game mất kết nối với server (lỗi mạng / server của game, không phải của tool); đã chạm để kết nối lại '
+        'vi': 'Game mất kết nối với server (lỗi mạng / server của game, không phải của tool); đã chờ kết nối lại '
               'nhưng không có kết quả. Hãy xem lại shop trước khi chạy tiếp. {detail}',
         'en': 'The game lost its connection to the server (a network / server problem of the game, not the tool); '
-              'tapped to reconnect but no result came back. Check the shop before starting again. {detail}'},
+              'waited for it to reconnect but no result came back. Check the shop before starting again. {detail}'},
     'log_paused': {
         'vi': 'Đã tạm dừng. Bạn có thể dùng game; mở lại Secret Shop (đóng hết popup) rồi bấm Chạy tiếp.',
         'en': 'Paused. You can use the game; go back to the Secret Shop (close all popups), then press Resume.'},

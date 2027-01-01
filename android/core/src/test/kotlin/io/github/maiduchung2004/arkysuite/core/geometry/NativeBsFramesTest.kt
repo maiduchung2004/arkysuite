@@ -92,6 +92,7 @@ class NativeBsFramesTest {
         "shop_top_fp_covenant_sold" to (209_597_606L to 19_216L), "shop_top_buy_anim" to (8_363_657L to 3_422L),
         "shop_top_mystic" to (210_281_606L to 19_264L), "shop_top_mystic_sold" to (210_001_606L to 19_264L),
         "shop_top_stone5" to (206_554_924L to 19_065L), "shop_bottom_stone5" to (206_554_924L to 19_065L),
+        "shop_bottom_notification" to (208_014_074L to 16_244L),
         "shop_bottom_fp_sold" to (209_983_606L to 19_255L),
         "shop_bottom_fp_covenant" to (209_413_606L to 18_964L),
         "shop_bottom_fp_covenant_sold" to (209_211_606L to 18_964L),

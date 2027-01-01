@@ -57,6 +57,8 @@ class RealShopVision(
         return s >= ShopLayout.SCREEN_THRESHOLD && b <= ShopLayout.SHOP_BRIGHT
     }
 
+    override fun isLoading(img: Img): Boolean = ColorChecks.connectionLoading(img)
+
     fun connRetryMatch(img: Img): Match = Ncc.best(img, assets.connRetry, layout.CONN_RETRY_REGION)
 
     override fun isConnectionError(img: Img): Boolean {

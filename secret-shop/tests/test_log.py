@@ -76,7 +76,7 @@ def main():
 
     r = waits.Run(waits.buy, 'shop', answers={'Confirm buy': [(0.2, 'dark')]})
     results.append(('Confirm rồi bị che mãi: có dòng màn hình covered, dòng bỏ cuộc, kết quả chưa chứng minh được',
-                    len(texts(r.bot, 'screen covered ')) == 1 and len(texts(r.bot, 'gave up after 15')) == 1
+                    len(texts(r.bot, 'screen covered ')) == 1 and len(texts(r.bot, 'gave up after 60')) == 1
                     and 'status=timeout' in texts(r.bot, 'buy_friendship: ')[0]
                     and 'proof=not proven taps=1' in texts(r.bot, 'buy_friendship: ')[0], str(lines(r.bot))))
 

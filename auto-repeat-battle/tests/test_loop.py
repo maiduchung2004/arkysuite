@@ -4,10 +4,12 @@ import os
 import re
 import sys
 import time
+from types import SimpleNamespace
 
 import _common  # noqa: E402,F401
 import arb  # noqa: E402
 import i18n  # noqa: E402
+import run_waits  # noqa: E402
 
 i18n.set_language('vi')
 from arb import CALIB, RepeatBot, Settings, load_frame  # noqa: E402
@@ -335,12 +337,12 @@ def auto_tapped_off_after_the_player_turned_it_on(after):
     bot.vision = type('Looks', (), {'battle_auto_off_point': staticmethod(lambda off: BATTLE_AUTO_AT if off else None)})
     bot.win = type('Win', (), {'cursor_on_game': staticmethod(cursor),
                                'click': staticmethod(lambda bx, by, before_down: (before_down(), taps.append(clock.now)))})
-    real_time, arb.time = arb.time, clock
+    real_time, arb.time, run_waits.time = arb.time, clock, clock
     try:
         arb.random.seed(int(after * 100))
         bot.tap_battle_auto(BATTLE_AUTO_AT)
     finally:
-        arb.time = real_time
+        arb.time = run_waits.time = real_time
     return any(at > acts_at for at in taps)
 
 
@@ -356,17 +358,17 @@ def auto_stays_off(start, turning, capture=0.05, half_turn=0.45, looks_off=0.2):
         return icon_off if not turning or (clock.now + start * 0.05) % half_turn < looks_off else icon_on
 
     bot.grab = grab
-    real_time, arb.time = arb.time, clock
+    real_time, arb.time, run_waits.time = arb.time, clock, clock
     try:
         arb.random.seed(start)
         return bot.battle_auto_stays_off()
     finally:
-        arb.time = real_time
+        arb.time = run_waits.time = real_time
 
 
 def main():
     ok = True
-    static_limit = arb.STATIC_LIMIT
+    still_limit = arb.UNKNOWN_WAIT
     arb.ANSWER_WAIT = 2.0
 
     win = FakeWindow()
@@ -411,7 +413,7 @@ def main():
     print('OK  ' if good else 'FAIL', 'Confirm không bị bấm 2 lần:', bot.result, f'confirms={confirms}')
     ok &= good
 
-    win = FakeWindow(result_dead=1.6)
+    win = FakeWindow(result_dead=2.3)
     bot, logs = run(win, runs=2)
     confirms = sum(1 for st, _ in win.clicks if st == 'result')
     good = bot.runs_done == 2 and confirms == 4 and bot.result == 'Xong 2 trận.'
@@ -434,7 +436,7 @@ def main():
     print('OK  ' if good else 'FAIL', 'popup Tap to close:', bot.result, f'chạm {taps} lần')
     ok &= good
 
-    arb.UNKNOWN_LIMIT = 2.0
+    arb.UNKNOWN_WAIT = 2.0
     win = FakeWindow(animated=True)
     started = time.time()
     bot, logs = run(win, runs=3)
@@ -569,11 +571,11 @@ def main():
           f'runs={bot.runs_done}', seq[-2:])
     ok &= good
 
-    saved_limits = arb.STATIC_LIMIT, arb.UNKNOWN_LIMIT
-    arb.STATIC_LIMIT, arb.UNKNOWN_LIMIT = 2.0, 2.0
+    saved_limits = arb.STILL_WAIT, arb.UNKNOWN_WAIT
+    arb.STILL_WAIT, arb.UNKNOWN_WAIT = 2.0, 2.0
     win = FakeWindow(minimize=3.0)
     bot, logs = run(win, runs=2)
-    arb.STATIC_LIMIT, arb.UNKNOWN_LIMIT = saved_limits
+    arb.STILL_WAIT, arb.UNKNOWN_WAIT = saved_limits
     waits = sum('thu nhỏ' in m for m in logs)
     backs = sum('mở lại: chạy tiếp' in m for m in logs)
     wall = time.time() - bot.started.timestamp()
@@ -604,7 +606,7 @@ def main():
           f'thử mở {win.restores} lần, báo {auto}, chờ {waits}, chờ {bot.paused_secs:.1f}s')
     ok &= good
 
-    arb.STATIC_LIMIT = 1.0
+    arb.UNKNOWN_WAIT, arb.STILL_WAIT = 2.0, 1.0
     win = FakeWindow()
     FRAMES['lost'] = FRAMES['battle']
     old_ready = BUTTONS['ready']
@@ -629,8 +631,8 @@ def main():
         ok &= good
 
         FRAMES['stage'] = orig_stage
-        saved_unknown = arb.UNKNOWN_LIMIT
-        arb.UNKNOWN_LIMIT = 10.0
+        saved_unknown = arb.UNKNOWN_WAIT
+        arb.UNKNOWN_WAIT = 10.0
         try:
             win = FakeWindow(start='stage')
             win.stage_frames, win.stage_idx = [orig_stage], 0
@@ -652,7 +654,7 @@ def main():
             print('OK  ' if good else 'FAIL', 'Cốt truyện (thua ở bàn đã qua -> dừng lỗi thua):', bot.result.split(' Ảnh:')[0])
             ok &= good
         finally:
-            arb.UNKNOWN_LIMIT = saved_unknown
+            arb.UNKNOWN_WAIT = saved_unknown
     finally:
         FRAMES['stage'] = orig_stage
 
@@ -900,9 +902,9 @@ def main():
         FRAMES['battle'] = saved_battle
         arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN = saved_every, saved_again
 
-    real_off_point, saved_static = arb.Vision.battle_auto_off_point, arb.STATIC_LIMIT
+    real_off_point, saved_static = arb.Vision.battle_auto_off_point, arb.UNKNOWN_WAIT
     try:
-        arb.BATTLE_AUTO_EVERY, arb.STATIC_LIMIT = 0.0, 30.0
+        arb.BATTLE_AUTO_EVERY, arb.UNKNOWN_WAIT = 0.0, 30.0
         win, looks, auto_taps = battle_with_auto_taps(), [0], []
         win.on_battle_tap = lambda bx, by: auto_taps.append((bx, by))
         def turning_icon(self, im):
@@ -932,10 +934,10 @@ def main():
         ok &= good
     finally:
         arb.Vision.battle_auto_off_point = real_off_point
-        arb.BATTLE_AUTO_EVERY, arb.STATIC_LIMIT = saved_every, saved_static
+        arb.BATTLE_AUTO_EVERY, arb.UNKNOWN_WAIT = saved_every, saved_static
 
     try:
-        arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN, arb.STATIC_LIMIT = 1.5, 0.3, 30.0
+        arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN, arb.UNKNOWN_WAIT = 1.5, 0.3, 30.0
         win, looked_at = battle_with_auto_taps(), []
         def off_in_the_second_look(self, im):
             looked_at.append(time.time())
@@ -946,13 +948,13 @@ def main():
         bot, logs = run(win, runs=1, auto_always_on=True)
         gaps = [b - a for a, b in zip(looked_at, looked_at[1:])][:3]
         good = (bot.runs_done == 1 and len(gaps) == 3 and gaps[0] >= 1.5 and 0.3 <= gaps[1] < 1.4 and gaps[2] >= 1.5
-                and saved_every + saved_again < static_limit / 2)
+                and saved_every + saved_again < still_limit / 2)
         print('OK  ' if good else 'FAIL', 'AUTO đang bật thì nhìn thưa, thấy tắt một lần thì nhìn lại ngay:',
               ' '.join(f'{gap:.2f}' for gap in gaps))
         ok &= good
     finally:
         arb.Vision.battle_auto_off_point = real_off_point
-        arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN, arb.STATIC_LIMIT = saved_every, saved_again, saved_static
+        arb.BATTLE_AUTO_EVERY, arb.BATTLE_AUTO_AGAIN, arb.UNKNOWN_WAIT = saved_every, saved_again, saved_static
 
     slow = sum(auto_stays_off(start, turning=True, capture=0.6, half_turn=0.69, looks_off=0.12) for start in range(1000))
     good = slow < 10
@@ -975,7 +977,7 @@ def main():
     stage2 = orig_stage.copy()
     cv2.rectangle(stage2, (70, 159), (229, 191), (240, 240, 240), -1)
     try:
-        win = FakeWindow(start='stage', result_dead=0.95)
+        win = FakeWindow(start='stage', result_dead=1.2)
         win.stage_frames, win.stage_idx = [orig_stage, stage2], 0
         bot, logs = run(win, runs=2, mode='story')
         confirms = sum(1 for st, _ in win.clicks if st == 'result')
@@ -986,11 +988,11 @@ def main():
     finally:
         FRAMES['stage'] = orig_stage
 
-    win = FakeWindow(result_dead=0.95)
+    win = FakeWindow(result_dead=1.2)
     bot, logs = run(win, runs=3)
     confirms = sum(1 for st, _ in win.clicks if st == 'result')
-    good = bot.runs_done == 3 and confirms == 5 and bot.result == 'Xong 3 trận.'
-    print('OK  ' if good else 'FAIL', 'Lặp bàn: chỉ trận cuối chờ lâu hơn ở màn MVP:', bot.result, f'confirms={confirms}')
+    good = bot.runs_done == 3 and confirms == 3 and bot.result == 'Xong 3 trận.'
+    print('OK  ' if good else 'FAIL', 'Lặp bàn: mỗi trận bấm Confirm một lần ở màn MVP:', bot.result, f'confirms={confirms}')
     ok &= good
 
     class Clock:
@@ -1010,6 +1012,7 @@ def main():
         clock = Clock()
         bot = RepeatBot.__new__(RepeatBot)
         bot.adb, bot.paused_secs = adb, 0.0
+        bot._stop = SimpleNamespace(wait=clock.sleep, is_set=lambda: False)
 
         class Win:
             last_capture_ms = capture_ms
@@ -1019,11 +1022,11 @@ def main():
             clock.now += capture_ms / 1000.0
             return None
         bot.grab = grab
-        arb.time = clock
+        arb.time = run_waits.time = clock
         try:
             got = bot.wait_for(lambda im: False, timeout)
         finally:
-            arb.time = real_time
+            arb.time = run_waits.time = real_time
         return got, clock.naps, clock.now - 1000.0
     _, naps_fast, spent_fast = poll(True, 40.0)
     _, naps_slow, spent_slow = poll(True, 300.0)

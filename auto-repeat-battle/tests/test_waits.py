@@ -12,11 +12,13 @@ import _common  # noqa: E402
 import adb_game  # noqa: E402
 import arb  # noqa: E402
 import i18n  # noqa: E402
+import run_waits  # noqa: E402
 
 i18n.set_language('vi')
 import numpy as np  # noqa: E402
 import win32con  # noqa: E402
 from arb import RepeatBot, Settings  # noqa: E402
+from steam_window import LOADING_TIPS_Y  # noqa: E402
 from test_fade_in import SteppedClock, SteppedStop  # noqa: E402
 
 BATTLE_SECS = 3.0
@@ -89,7 +91,7 @@ class FakeGame:
         self.looks = 0
         self.battle_since, self.battle_secs = 0.0, BATTLE_SECS
         self.bought = 0
-        self.open, self.auto_off, self.message_flees = True, False, False
+        self.open, self.auto_off, self.message_flees, self.spins = True, False, False, False
 
     def prepare(self):
         return None
@@ -117,6 +119,9 @@ class FakeGame:
         img[y0:y1, x0:x1] = 40 * self.stage
         if self.screen in ('battle', 'unknown'):
             img[200:300, 200:300] = self.looks % 2 * 255
+        if self.spins:
+            for top in LOADING_TIPS_Y:
+                img[top:top + 13, 474:487] = 255
         return img
 
     def pointer_moves(self):
@@ -142,7 +147,7 @@ class FakeGame:
 
 def play(screen='ready', react=None, later=None, prepare=None, on_update=None, **cfg):
     clock = SteppedClock()
-    real_time, arb.time = arb.time, clock
+    real_time, arb.time, run_waits.time = arb.time, clock, clock
     logs = []
     try:
         win = FakeGame(clock, screen, react, later)
@@ -155,7 +160,7 @@ def play(screen='ready', react=None, later=None, prepare=None, on_update=None, *
         began = clock.now
         bot._run()
     finally:
-        arb.time = real_time
+        arb.time = run_waits.time = real_time
     return bot, win, logs, clock.now - began
 
 
@@ -247,7 +252,7 @@ def purchases():
             yield (bot.outcome == 'done' and bot.leif_used == 1 and len(times) == (1 if back == 'ready' else 2)
                    and apart(times, secs + arb.ANSWER_WAIT) and reconnects == (8 if busy == 'connection' else 0),
                    f'{busy} {secs:.0f} giây rồi {back}', f'{len(times)} lần Buy, {reconnects} lần kết nối lại, {bot.result}')
-    for busy, limit in (('covered', arb.COVERED_LIMIT), ('unknown', arb.UNKNOWN_LIMIT), ('connection', arb.UNKNOWN_LIMIT)):
+    for busy, limit in (('covered', arb.UNKNOWN_WAIT), ('unknown', arb.UNKNOWN_WAIT), ('connection', arb.UNKNOWN_WAIT)):
         bot, win, _logs, _secs = buying(99, busy, 1e9)
         waited = win.clock.now - win.times('Buy')[0]
         yield (bot.outcome == 'failed' and bot.leif_used == 0 and len(win.times('Buy')) == 1 and limit <= waited < limit + 0.8,
@@ -295,7 +300,7 @@ def purchases():
         yield (bot.outcome == outcome and len(win.times('Buy')) == 1 and unproven(logs) == (outcome == 'failed'),
                f'số Leif đã đổi thì không bấm lại, {outcome}', bot.result)
 
-    bot, win, _logs, _secs = buying(99, max_minutes=0.05)
+    bot, win, _logs, _secs = buying(99, max_minutes=0.04)
     yield bot.outcome == 'failed' and len(win.taps) == 1, 'hết thời gian thì không bấm lại', bot.result
 
     def minimize(game, bought):
@@ -483,10 +488,10 @@ def busy_screens():
             game.screen = screen if game.clock.now - began < until else back if game.screen == screen else game.screen
         return later
 
-    bot, win, _logs, _secs = play('ready', later=shows('covered', 14.0, 'ready'))
-    yield bot.outcome == 'done', 'cửa sổ lạ 14 giây rồi mất: chạy tiếp', bot.result
+    bot, win, _logs, _secs = play('ready', later=shows('covered', 59.0, 'ready'))
+    yield bot.outcome == 'done', 'cửa sổ lạ 59 giây rồi mất: chạy tiếp', bot.result
     bot, win, _logs, secs = play('ready', later=shows('covered', 1e9, None))
-    yield bot.outcome == 'failed' and 'quá 15 giây' in bot.result and not win.taps and 15.0 <= secs < 16.0, 'cửa sổ lạ không mất', f'{secs:.1f} giây'
+    yield bot.outcome == 'failed' and 'quá 60 giây' in bot.result and not win.taps and 60.0 <= secs < 61.0, 'cửa sổ lạ không mất', f'{secs:.1f} giây'
     bot, win, _logs, secs = play('ready', later=shows('connection', 1e9, None))
     times = win.times('Reconnect')
     yield (bot.outcome == 'failed' and 'không kết nối lại' in bot.result and len(times) == 12 and apart(times, arb.CONNECTION_TAP_EVERY)
@@ -545,7 +550,7 @@ def connection_in_battle():
 
 
 def dead_connection():
-    for shown, covered in ((0.05, 7.0), (0.3, 7.0), (1.0, 7.0), (5.0, 7.0), (1.0, 14.7)):
+    for shown, covered, spins in ((0.05, 7.0, 0), (0.3, 7.0, 0), (1.0, 7.0, 0), (5.0, 7.0, 0), (1.0, 14.7, 0), (1.0, 8.0, 1), (5.0, 8.0, 1), (0.3, 15.5, None)):
         def later(game):
             tapped = game.times('Reconnect')
             if not tapped:
@@ -553,14 +558,28 @@ def dead_connection():
                 game.lost_at = getattr(game, 'lost_at', game.clock.now)
             elif game.clock.now - tapped[-1] < shown + covered + 1.0:
                 away = game.clock.now - tapped[-1]
-                game.screen = 'ready' if away < shown else 'covered' if away < shown + covered else 'connection'
+                game.screen = ('tap_close' if spins is None else 'ready') if away < shown else ('unknown' if spins is None else 'covered') if away < shown + covered else 'connection'
+                game.spins = spins and game.screen == 'covered'
+                if game.clock.now - game.lost_at > 300.0:
+                    game.bot.stop()
         bot, win, logs, _secs = play('ready', lambda _g, _tap: True, later, runs=5)
         lasted = win.clock.now - win.lost_at
         yield ('không kết nối lại' in bot.result and 60.0 <= lasted < 78.0 and apart(win.times('Reconnect'), arb.CONNECTION_TAP_EVERY, 12.0)), \
-            f'mất kết nối hẳn, sau mỗi lần bấm Ready hiện {shown} giây rồi màn tối {covered} giây', f'{lasted:.1f} giây, {bot.result}'
+            f'mất kết nối hẳn, sau mỗi lần bấm Ready hiện {shown} giây rồi {"màn lạ" if spins is None else "vòng xoay" if spins else "màn tối"} {covered} giây', f'{lasted:.1f} giây, {bot.result}'
 
     bot, win, _logs, secs = play('ready', None, lambda g: g.go('connection'), prepare=lambda g: setattr(g, 'message_flees', True))
     yield 'không kết nối lại' in bot.result and 60.0 <= secs < 61.0 and not win.taps, 'thông báo luôn mất trước cú bấm: vẫn dừng', f'{secs:.1f} giây'
+
+    for name in ('ready', 'try_again'):
+        def loss_after_the_tap(game):
+            at = game.clock.now - game.times(name)[0] if game.times(name) else 0.0
+            back = game.times('Reconnect')
+            game.screen = 'connection' if at >= 9.0 and not back else name
+            game.spins = 1.0 <= at < 18.0 and (at < 9.0 or bool(back))
+        bot, win, _logs, _secs = play(name, lambda _g, _tap: True, loss_after_the_tap)
+        taps = win.times(name)
+        yield len(taps) > 1 and len(win.times('Reconnect')) == 1 and taps[1] - taps[0] >= 18.0 + arb.ANSWER_WAIT, \
+            f'{name}: vòng xoay, mất kết nối, bấm kết nối lại, vòng xoay đến giây 18 -> chờ đủ rồi mới bấm lại', win.taps[:4]
 
     def lost_before_and_after_the_team(game):
         at = game.clock.now - game.bot.started.timestamp()
@@ -611,6 +630,68 @@ def busy_after_the_player_starts():
         bot, win, _logs, _secs = play('story_team', lambda _g, tap: tap == 'Reconnect', later,
                                       lambda g: setattr(g, 'battle_secs', 1e9))
         yield bot.outcome == 'done' and bot.runs_done == 1, f'người chơi bấm Start rồi {busy} 5 giây: vẫn là một trận', bot.result
+
+
+def spinner_before_a_repeated_tap():
+    places = {'Buy': 'energy_popup', 'Leif': 'energy_popup', 'Cancel': 'energy_popup', 'ready': 'ready', 'clear': 'ready',
+              'result': 'ready', 'tap_close': 'tap_close', 'try_again': 'try_again', 'Ready': 'stage'}
+
+    def run(name, spins, answer=None):
+        def since(game):
+            return game.clock.now - game.times(name)[0] if game.times(name) else -1.0
+
+        def react(game, tap):
+            if tap == name and answer is not None and since(game) < answer:
+                return True
+            return works(game, tap)
+
+        def works(game, tap):
+            if tap == 'Leif':
+                game.leif_selected = True
+            elif tap in ('Buy', 'Cancel', 'Ready'):
+                game.go('ready')
+            return tap in ('Leif', 'Buy', 'Cancel', 'Ready')
+
+        def later(game):
+            game.spins = spins(since(game))
+            if answer is not None and since(game) >= answer and not getattr(game, 'answered', False):
+                game.answered = True
+                if not works(game, name):
+                    game.go(AFTER[name])
+        return play(places[name], react, later, lambda g: setattr(g, 'leif_selected', name != 'Leif'),
+                    buy_energy_with_leif=name != 'Cancel', tap_delay=True)
+
+    for name in places:
+        for start in (0.8, *(2.2 + i / 10 for i in range(8))):
+            bot, win, _logs, _secs = run(name, lambda at: start <= at < 10.0, 12.2)
+            late = [at for at in win.times(name) if start <= at - win.times(name)[0] < 12.2]
+            yield (bot.outcome == 'done' and not late and bot.leif_used == (name in ('Buy', 'Leif'))), \
+                f'{name}: vòng xoay từ giây {start:.1f} đến 10, kết quả ở giây 12,2 -> không bấm lại', (bot.result, win.taps[:4])
+        bot, win, logs, secs = run(name, lambda at: at >= 0.5 and at % 2 < 1, 1e9)
+        yield (bot.outcome == 'failed' and len(win.times(name)) == 1 and secs - bot.spinner_secs < arb.UNKNOWN_WAIT + 12
+               and bot.leif_used == 0 and unproven(logs) == (name == 'Buy')), \
+            f'{name}: vòng xoay chớp tắt mỗi giây -> không bấm lại, dừng', (bot.result, secs, win.taps[:4])
+
+
+def dark_after_the_spinner():
+    """The Ready screen comes back from a fade after the spinner: Start gets its whole wait again."""
+    for start in (2.0, 2.5, 2.6, 2.7):
+        for dark in (0.3, 0.8, 1.5, 3.5):
+            answer = 12.2 + (dark if dark >= arb.GONE_HOLD_STATE['ready'] else 0.0)
+
+            def later(game):
+                taps = game.times('ready')
+                at = game.clock.now - taps[0] if taps else -1.0
+                game.spins = start <= at < 10.0
+                if 0 <= at < answer:
+                    game.screen = 'unknown' if start <= at < 10.0 + dark else 'ready'
+                elif at >= answer and game.screen == 'ready' and not getattr(game, 'answered', False):
+                    game.answered = True
+                    game.go('battle')
+            bot, win, _logs, _secs = play('ready', lambda g, tap: tap == 'ready', later, tap_delay=True)
+            late = [at for at in win.times('ready') if start <= at - win.times('ready')[0]]
+            yield bot.outcome == 'done' and not late, \
+                f'Start: vòng xoay từ giây {start}, tối thêm {dark} giây -> không bấm lại', (bot.result, win.taps[:4])
 
 
 def button_that_blinks():
@@ -709,7 +790,7 @@ def run_log():
     bot, win, _logs, _secs = play('ready', ignore('ready', 99))
     lines = log_lines(bot)
     tries = [rf'\[TRACE\] {text}' for n in (1, 2, 3) for text in (
-        rf'tap Start \(845, 495\) try {n}/3 picture=\d+ ms: sent$', rf'no answer to Start in 3\.\d s, try {n}/3, too few pictures kept to tell if it moves')]
+        rf'tap Start \(845, 495\) try {n}/3 picture=\d+ ms: sent$', rf'no answer to Start in 2\.[5-9] s, try {n}/3, too few pictures kept to tell if it moves')]
     end = [r'\[TRACE\] \[diag\] stuck frame=960x540', r'\[ERROR\] ', r'\[TRACE\] stop at arb\.py:\d+ act < arb\.py:\d+ _loop < ',
            r'\[TRACE\] last screen ready for \d+\.\d s, ']
     yield (bool(places(lines, r'\[TRACE\] screen ready after', *tries, *end)) and 'try 1/3' not in ''.join(lines[places(lines, *tries)[-1]:])
@@ -757,14 +838,14 @@ def run_log():
     bot, win, _logs, _secs = buying(99, 'covered', 1e9)
     lines = log_lines(bot)
     yield (bool(places(lines, r'\[TRACE\] energy popup: leif_icon=0\.95 .* leif_selected=True', r'\[TRACE\] tap Buy ',
-                       r'\[TRACE\] screen covered \d+ ms after Buy', r'\[TRACE\] waited 15\.\d s for the stage after Buy: last screen covered',
+                       r'\[TRACE\] screen covered \d+ ms after Buy', r'\[TRACE\] waited 60\.\d s for the stage after Buy: last screen covered',
                        r'\[TRACE\] Buy not proven: .* leif_number_changed=0 px limit=3', r'\[WARN\] ', r'\[ERROR\] '))
            and ' code=err_after_buy ' in lines[-1]), 'nhật ký: mua không rõ kết quả thì ghi vì sao', lines[-6:]
 
     bot, win, _logs, _secs = play('energy_popup', lambda g, tap: tap != 'Cancel' or g.go('ready') or True,
                                   prepare=lambda g: setattr(g, 'leif_selected', False), buy_energy_with_leif=True)
     lines = log_lines(bot)
-    yield (bool(places(lines, r'\[TRACE\] no answer to Leif option in 3\.\d s, try 3/3', r'\[TRACE\] tap Cancel ',
+    yield (bool(places(lines, r'\[TRACE\] no answer to Leif option in 2\.[5-9] s, try 3/3', r'\[TRACE\] tap Cancel ',
                        r'\[TRACE\] \[diag\] leif_select before Cancel: .* leif_border=50 ', r'\[ERROR\] '))
            and ' code=err_leif_select ' in lines[-1]), 'nhật ký: không chọn được Leif thì ghi điểm số', lines[-6:]
 
@@ -832,7 +913,7 @@ def frozen_capture():
 def main():
     checks = [*repeated_taps(), *late_success(), *popup_chain(), *purchases(), *stop_before_a_tap(), *stop_inside_the_real_click(), *popup_leaves_before_tap(),
               *popup_buttons(),
-              *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *next_stages(), *run_log(),
+              *busy_screens(), *connection_in_battle(), *dead_connection(), *battle_clock(), *busy_after_the_player_starts(), *button_that_blinks(), *spinner_before_a_repeated_tap(), *dark_after_the_spinner(), *next_stages(), *run_log(),
               *frozen_capture()]
     return _common.report([(name, passed, detail) for passed, name, detail in checks])
 

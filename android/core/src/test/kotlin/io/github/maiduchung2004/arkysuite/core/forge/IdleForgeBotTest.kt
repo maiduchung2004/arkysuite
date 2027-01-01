@@ -2,6 +2,7 @@ package io.github.maiduchung2004.arkysuite.core.forge
 
 import io.github.maiduchung2004.arkysuite.core.bot.BotError
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.forge.IdleForgeBot.UpgradeVerdict
@@ -270,7 +271,7 @@ class IdleForgeBotTest {
         val g = FakeForge(full = true, dropStorageTaps = 9)
         val r = run(g, 60_000, settings = s(upgrade = false))
         assertEquals(r.toString(), StopReason.FORGE_NO_EFFECT, r.reason)
-        for (n in 1..IdleForgeBot.TAPS) assertEquals(traces(g).toString(), 1, unanswered(g, "storage", n))
+        for (n in 1..RunWaits.TAPS) assertEquals(traces(g).toString(), 1, unanswered(g, "storage", n))
         val stop = traces(g).single { it.startsWith("stop ") }
         assertTrue(stop, stop.startsWith("stop code=${StopReason.FORGE_NO_EFFECT.key} screen=main last tap=storage ") && "cause=storage_not_open" in stop)
     }
@@ -332,7 +333,7 @@ class IdleForgeBotTest {
     private fun traced(g: FakeForge, msg: String) = g.logs.count { it.key == "trace" && it.args == listOf(msg) }
 
     private fun unanswered(g: FakeForge, button: String, tries: Int) = g.logs.count {
-        it.key == "trace" && it.args.single().run { startsWith("no answer to $button in ") && endsWith(" s, try $tries/${IdleForgeBot.TAPS}, picture still for 0.0 s") }
+        it.key == "trace" && it.args.single().run { startsWith("no answer to $button in ") && endsWith(" s, try $tries/${RunWaits.TAPS}, picture still for 0.0 s") }
     }
 
     @Test
@@ -345,7 +346,7 @@ class IdleForgeBotTest {
         assertEquals(1, unanswered(g, "storage", 1))
         assertEquals(1, g.logs.count { it.key == "log_forge_storage_full" })
         val (t1, t2) = g.taps.filter { it.state == "main" }.map { it.at }
-        assertTrue("taps at $t1, $t2", t2 - t1 >= IdleForgeBot.ANSWER_WAIT)
+        assertTrue("taps at $t1, $t2", t2 - t1 >= RunWaits.ANSWER_WAIT)
         clean(r)
     }
 
@@ -363,12 +364,12 @@ class IdleForgeBotTest {
     fun storageTapIgnoredThreeTimes_noEffect() = both { wide ->
         val g = FakeForge(full = true, dropStorageTaps = 99, wide = wide)
         val r = run(g, 30_000, settings = s(upgrade = false))
-        assertEquals(r.toString(), List(IdleForgeBot.TAPS) { "storage" }, r.acts)
+        assertEquals(r.toString(), List(RunWaits.TAPS) { "storage" }, r.acts)
         assertEquals(StopReason.FORGE_NO_EFFECT, r.reason)
         assertEquals(listOf(IdleForgeBot.W_STORAGE, "3"), r.bot.stopArgs)
         val at = g.taps.map { it.at }
-        for (i in 1 until at.size) assertTrue("taps at $at", at[i] - at[i - 1] >= IdleForgeBot.ANSWER_WAIT)
-        assertTrue(g.clock.t - at.last() in IdleForgeBot.ANSWER_WAIT..IdleForgeBot.ANSWER_WAIT + 1_000)
+        for (i in 1 until at.size) assertTrue("taps at $at", at[i] - at[i - 1] >= RunWaits.ANSWER_WAIT)
+        assertTrue(g.clock.t - at.last() in RunWaits.ANSWER_WAIT..RunWaits.ANSWER_WAIT + 1_000)
         clean(r)
     }
 
@@ -451,7 +452,7 @@ class IdleForgeBotTest {
         assertEquals(StopReason.USER, r.reason)
         assertEquals(1, unanswered(g, "Sell All", 1))
         val (t1, t2) = g.taps.filter { it.state == "storage" }.map { it.at }
-        assertTrue("presses at $t1, $t2", t2 - t1 >= IdleForgeBot.ANSWER_WAIT)
+        assertTrue("presses at $t1, $t2", t2 - t1 >= RunWaits.ANSWER_WAIT)
         clean(r)
     }
 
@@ -483,7 +484,7 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllTookEffect_popupStaysLong_noSecondPress() {
-        val g = FakeForge(full = true, sellDelay = 3_000)
+        val g = FakeForge(full = true, sellDelay = 2_000)
         val r = run(g, 15_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("storage", "sell_all"), r.acts)
         assertEquals(1, g.sellPresses)
@@ -493,7 +494,7 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllAckSlowerThanFrames_shorterThanWait_noSecondPress() {
-        val g = FakeForge(full = true, sellAckDelay = IdleForgeBot.ANSWER_WAIT - 1_000)
+        val g = FakeForge(full = true, sellAckDelay = RunWaits.ANSWER_WAIT - 1_000)
         val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("storage", "sell_all"), r.acts)
         assertEquals(1, g.sellPresses)
@@ -503,7 +504,7 @@ class IdleForgeBotTest {
 
     @Test
     fun sellAllAckSlowerThanWait_knownLimit_secondPressOnSale() {
-        val g = FakeForge(full = true, sellAckDelay = IdleForgeBot.ANSWER_WAIT + 1_000)
+        val g = FakeForge(full = true, sellAckDelay = RunWaits.ANSWER_WAIT + 1_000)
         val r = run(g, 20_000, settings = s(upgrade = false)) { f, b -> b.stats.sold == 1 && f.state == "main" }
         assertEquals(r.toString(), listOf("storage", "sell_all", "sell_all"), r.acts)
         assertEquals(2, g.sellPresses)
@@ -523,7 +524,7 @@ class IdleForgeBotTest {
         val r = run(g, 30_000, settings = s(upgrade = false)) { _, b -> b.stats.sold == 1 }
         assertEquals(r.toString(), listOf("storage", "sell_all", "sell_all", "sell_all", "tap_close"), r.acts)
         val gap = closeAfterLastPress(g)
-        assertTrue("gap $gap", gap >= IdleForgeBot.ANSWER_WAIT && gap < IdleForgeBot.ANSWER_WAIT + 1_500)
+        assertTrue("gap $gap", gap >= RunWaits.ANSWER_WAIT && gap < RunWaits.ANSWER_WAIT + 1_500)
         val h = FakeForge(full = true, sellStays = true, dropSellTaps = 1)
         h.onGrab = {
             if (h.sells == 0 && unanswered(h, "Sell All", 1) == 1) { h.sells = 1; h.full = false }
@@ -531,7 +532,7 @@ class IdleForgeBotTest {
         val r2 = run(h, 30_000, settings = s(upgrade = false)) { _, b -> b.stats.sold == 1 }
         assertEquals(r2.toString(), listOf("storage", "sell_all", "tap_close"), r2.acts)
         val gap2 = closeAfterLastPress(h)
-        assertTrue("gap $gap2", gap2 >= IdleForgeBot.ANSWER_WAIT && gap2 < IdleForgeBot.ANSWER_WAIT * 2 + 1_500)
+        assertTrue("gap $gap2", gap2 >= RunWaits.ANSWER_WAIT && gap2 < RunWaits.ANSWER_WAIT * 2 + 1_500)
     }
 
     @Test
@@ -546,10 +547,10 @@ class IdleForgeBotTest {
     fun sellAllIgnoredThreeTimes_noEffect_neverFourthPress() = both { wide ->
         val g = FakeForge(full = true, dropSellTaps = 99, wide = wide)
         val r = run(g, 40_000, settings = s(upgrade = false))
-        assertEquals(r.toString(), listOf("storage") + List(IdleForgeBot.TAPS) { "sell_all" }, r.acts)
+        assertEquals(r.toString(), listOf("storage") + List(RunWaits.TAPS) { "sell_all" }, r.acts)
         assertEquals(StopReason.FORGE_NO_EFFECT, r.reason)
         assertEquals(listOf("Sell All", "3"), r.bot.stopArgs)
-        assertEquals(IdleForgeBot.TAPS, g.sellPresses)
+        assertEquals(RunWaits.TAPS, g.sellPresses)
         assertEquals(0, g.sells)
         clean(r)
     }
@@ -598,7 +599,7 @@ class IdleForgeBotTest {
         assertEquals(r.toString(), StopReason.FORGE_UPGRADE_NO_CHANGE, r.reason)
         assertEquals(listOf("3"), r.bot.stopArgs)
         assertTrue(r.bot.failed)
-        assertEquals(List(IdleForgeBot.TAPS) { "buy 1" }, r.acts.filter { it.startsWith("buy") })
+        assertEquals(List(RunWaits.TAPS) { "buy 1" }, r.acts.filter { it.startsWith("buy") })
         assertTrue(r.g.diagTags.contains("dump_error"))
         clean(r)
     }
@@ -623,7 +624,7 @@ class IdleForgeBotTest {
     @Test
     fun t06c_upgradeIgnoredThreeTimes_stops() {
         val r = run(FakeForge(cards = listOf(1 to 1), dropUpgradeTaps = 99), 30_000)
-        assertEquals(r.toString(), List(IdleForgeBot.TAPS) { "upgrade_btn" }, r.acts)
+        assertEquals(r.toString(), List(RunWaits.TAPS) { "upgrade_btn" }, r.acts)
         assertEquals(StopReason.FORGE_NO_EFFECT, r.reason)
         assertEquals(listOf("Upgrade", "3"), r.bot.stopArgs)
     }
@@ -724,7 +725,7 @@ class IdleForgeBotTest {
     @Test
     fun t09_feverNoEffect_threeTaps_thenStop() {
         val r = run(FakeForge(fever = "100", ignoreFever = true), 30_000, settings = s(upgrade = false))
-        assertEquals(r.toString(), List(IdleForgeBot.TAPS) { "fever" }, r.acts)
+        assertEquals(r.toString(), List(RunWaits.TAPS) { "fever" }, r.acts)
         assertEquals(StopReason.FORGE_FEVER_NO_EFFECT, r.reason)
         assertEquals(listOf("3"), r.bot.stopArgs)
         assertEquals(0, r.bot.stats.fevers)
@@ -757,7 +758,7 @@ class IdleForgeBotTest {
         val r = run(g, 20_000, settings = s(upgrade = false)) { _, b -> b.stats.fevers == 1 }
         assertEquals(r.toString(), StopReason.USER, r.reason)
         assertEquals(r.toString(), listOf("fever", "fever", "fever"), r.acts)
-        for (i in 1..2) assertTrue(r.toString(), g.times[i] - g.times[i - 1] >= IdleForgeBot.ANSWER_WAIT)
+        for (i in 1..2) assertTrue(r.toString(), g.times[i] - g.times[i - 1] >= RunWaits.ANSWER_WAIT)
         assertEquals(1, r.bot.stats.fevers)
         assertEquals("active", g.fever)
         assertTrue(r.bot.toString(), g.logs.any { "Artena is tired, trying again" in it.args.joinToString() })
@@ -869,9 +870,9 @@ class IdleForgeBotTest {
         val g = FakeForge(fever = "100", wide = wide)
         feverPause(g) { g.state = "countdown" }
         g.onGrab = { if (tracesWith(g, "FEVER check") > 0) g.tiredUntil = Long.MAX_VALUE }
-        val r = run(g, 40_000, settings = s(upgrade = false))
+        val r = run(g, 100_000, settings = s(upgrade = false))
         assertEquals(r.toString(), StopReason.FORGE_UNKNOWN_SCREEN, r.reason)
-        assertEquals(r.toString(), listOf("30"), r.bot.stopArgs)
+        assertEquals(r.toString(), listOf("60"), r.bot.stopArgs)
         assertEquals(0, g.tapperCalls)
     }
 
@@ -929,7 +930,7 @@ class IdleForgeBotTest {
         assertFalse(r.bot.failed)
         assertEquals(1, r.bot.stats.challengeFails)
         val (t1, t2) = g.taps.filter { it.state == "challenge_failed" }.map { it.at }
-        assertTrue("taps at $t1, $t2", t2 - t1 >= IdleForgeBot.ANSWER_WAIT)
+        assertTrue("taps at $t1, $t2", t2 - t1 >= RunWaits.ANSWER_WAIT)
         assertEquals(1, unanswered(g, "Back", 1))
         clean(r)
     }
@@ -938,7 +939,7 @@ class IdleForgeBotTest {
     fun confirmIgnoredThreeTimes_noEffect_count() {
         val g = FakeForge(dots = 4, lit = true, dropResultTaps = 99)
         val r = run(g, 60_000, settings = s(upgrade = false))
-        assertEquals(r.toString(), listOf("challenge_label", "challenge_btn") + List(IdleForgeBot.TAPS) { "confirm" }, r.acts)
+        assertEquals(r.toString(), listOf("challenge_label", "challenge_btn") + List(RunWaits.TAPS) { "confirm" }, r.acts)
         assertEquals(StopReason.FORGE_NO_EFFECT, r.reason)
         assertEquals(listOf("Confirm", "3"), r.bot.stopArgs)
         assertEquals(0, r.bot.stats.challenges)
@@ -1171,10 +1172,10 @@ class IdleForgeBotTest {
         val g = FakeForge()
         val t0 = g.clock.t
         g.onGrab = { if (g.clock.t >= t0 + 600 && g.state == "main") g.state = "unknown" }
-        val r = run(g, 20_000)
+        val r = run(g, 80_000)
         assertEquals(r.toString(), emptyList<String>(), r.acts)
         assertEquals(StopReason.FORGE_UNKNOWN_POPUP, r.reason)
-        assertTrue(g.clock.t - t0 < IdleForgeBot.COVERED_WAIT + 2_000)
+        assertTrue(g.clock.t - t0 < RunWaits.UNKNOWN_WAIT + 2_000)
         assertTrue(g.diagTags.contains("unknown_popup") && g.diagTags.contains("dump_error"))
         assertEquals("diag/unknown_popup.jpg", r.bot.stopDiagPath)
     }
@@ -1240,11 +1241,11 @@ class IdleForgeBotTest {
     fun t17d_missionNoEffect_threeTaps_stop() {
         val g = FakeForge(missions = listOf(0), ignoreMission = true)
         val r = run(g, 30_000)
-        assertEquals(r.toString(), List(IdleForgeBot.TAPS) { "mission" }, r.acts)
+        assertEquals(r.toString(), List(RunWaits.TAPS) { "mission" }, r.acts)
         assertEquals(StopReason.FORGE_NO_EFFECT, r.reason)
         assertEquals(listOf("@log_forge_what_mission", "3"), r.bot.stopArgs)
         assertEquals(0, r.bot.stats.missions)
-        for (i in 1 until g.times.size) assertTrue(r.toString(), g.times[i] - g.times[i - 1] >= IdleForgeBot.ANSWER_WAIT)
+        for (i in 1 until g.times.size) assertTrue(r.toString(), g.times[i] - g.times[i - 1] >= RunWaits.ANSWER_WAIT)
     }
 
     @Test
@@ -1508,8 +1509,8 @@ class IdleForgeBotTest {
     fun request_unchanged_tappedThreeTimes_noEffect() {
         val g = FakeForge(reqDone = 2, ignoreRequest = true)
         val r = run(g, 120_000)
-        assertEquals(r.toString(), listOf("request_btn") + List(IdleForgeBot.TAPS) { "request_card" }, r.acts)
-        assertEquals(IdleForgeBot.TAPS, g.reqClaims)
+        assertEquals(r.toString(), listOf("request_btn") + List(RunWaits.TAPS) { "request_card" }, r.acts)
+        assertEquals(RunWaits.TAPS, g.reqClaims)
         assertEquals(0, r.bot.stats.requests)
         assertEquals(StopReason.FORGE_NO_EFFECT, r.reason)
         assertEquals(listOf(IdleForgeBot.W_REQUEST_CARD, "3"), r.bot.stopArgs)
@@ -1521,7 +1522,7 @@ class IdleForgeBotTest {
         val store = MemoryDayStore()
         val g = FakeForge(reqDone = 2, ignoreRequest = true, reqHideFrames = 2)
         val r = run(g, 120_000, store = store)
-        assertEquals(r.toString(), listOf("request_btn") + List(IdleForgeBot.TAPS) { "request_card" }, r.acts)
+        assertEquals(r.toString(), listOf("request_btn") + List(RunWaits.TAPS) { "request_card" }, r.acts)
         assertEquals(0, r.bot.stats.requests)
         assertEquals(null, store.value)
         assertEquals(StopReason.FORGE_NO_EFFECT, r.reason)
@@ -1618,7 +1619,7 @@ class IdleForgeBotTest {
 
     @Test
     fun request_bannerLongerThanTheWait_afterClaim_oneCloseTapIgnored_stopsUnknownPopup() {
-        val g = FakeForge(reqDone = 2, completeAfter = listOf(true), bannerFor = IdleForgeBot.COVERED_WAIT + 30_000)
+        val g = FakeForge(reqDone = 2, completeAfter = listOf(true), bannerFor = RunWaits.UNKNOWN_WAIT + 30_000)
         g.ignores = { it == "tap_close" }
         val r = run(g, 120_000)
         assertEquals(r.toString(), listOf("request_btn", "request_card", "tap_close"), r.acts)
@@ -1631,7 +1632,7 @@ class IdleForgeBotTest {
 
     @Test
     fun request_popupOpenAtStartUnderBannerThatStays_stopsUnknownPopup_noTap() = both { wide ->
-        val g = FakeForge(state = "request", bannerNow = IdleForgeBot.COVERED_WAIT + 30_000, wide = wide)
+        val g = FakeForge(state = "request", bannerNow = RunWaits.UNKNOWN_WAIT + 30_000, wide = wide)
         val r = run(g, 120_000)
         assertTrue("${g.taps}", g.taps.isEmpty())
         assertEquals(r.toString(), StopReason.FORGE_UNKNOWN_POPUP, r.reason)
@@ -1751,10 +1752,10 @@ class IdleForgeBotTest {
         assertTrue(g.hasLog("wait_forge_game", "com.android.launcher"))
         assertTrue(g.hasLog("log_forge_game_back"))
         assertEquals(1, g.confirmCalls)
-        assertEquals(IdleForgeBot.GAME_SEEN_FRAMES, g.visibleChecks.size)
+        assertEquals(RunWaits.GAME_SEEN_FRAMES, g.visibleChecks.size)
         val next = g.taps.first { it.at >= t0 }
         assertTrue("tapped ${next.at - t0} ms after the late event",
-            next.at - t0 >= IdleForgeBot.GAME_SEEN_FRAMES * IdleForgeBot.GAME_SEEN_EVERY)
+            next.at - t0 >= RunWaits.GAME_SEEN_FRAMES * RunWaits.GAME_SEEN_EVERY)
         assertEquals(1, r.bot.stats.fevers)
         clean(r)
     }
@@ -1885,24 +1886,24 @@ class IdleForgeBotTest {
         val g = FakeForge()
         val t0 = g.clock.t
         g.onGrab = { if (g.clock.t >= t0 + 600 && g.state == "main") g.state = "covered_levelup" }
-        val r = run(g, 20_000)
+        val r = run(g, 80_000)
         assertEquals(r.toString(), emptyList<String>(), r.acts)
         assertEquals(StopReason.FORGE_UNKNOWN_POPUP, r.reason)
         val g2 = FakeForge(full = true, sellDialog = true)
-        val r2 = run(g2, 30_000, settings = s(upgrade = false))
+        val r2 = run(g2, 100_000, settings = s(upgrade = false))
         assertEquals(r2.toString(), listOf("storage", "sell_all"), r2.acts)
         assertTrue(r2.bot.failed)
         assertEquals(0, r2.bot.stats.sold)
     }
 
     @Test
-    fun t26_unknownPopupAfterChallenge_stopBeforeGraceEnds() {
-        val g = FakeForge(dots = 4, lit = true, challengeResult = "unknown", afterChallenge = 60_000)
+    fun t26_unknownPopupAfterChallenge_stops() {
+        val g = FakeForge(dots = 4, lit = true, challengeResult = "unknown", afterChallenge = 90_000)
         val t0 = g.clock.t
-        val r = run(g, 60_000, settings = s(upgrade = false))
+        val r = run(g, 100_000, settings = s(upgrade = false))
         assertEquals(r.toString(), listOf("challenge_label", "challenge_btn"), r.acts)
         assertEquals(StopReason.FORGE_UNKNOWN_POPUP, r.reason)
-        assertTrue(g.clock.t - t0 < IdleForgeBot.CHALLENGE_WAIT + 1_500)
+        assertTrue(g.clock.t - t0 < RunWaits.UNKNOWN_WAIT + 3_000)
     }
 
     @Test
@@ -2453,10 +2454,10 @@ class IdleForgeBotTest {
     fun unknownInsteadOfUpgradePanel_stillStops() {
         val g = FakeForge(cards = listOf(1 to 1))
         popupAfterTap(g, "upgrade_btn", popup = "unknown") { g.dropUpgradeTaps = 1 }
-        val r = run(g, 30_000)
+        val r = run(g, 100_000)
         assertEquals(r.toString(), listOf("upgrade_btn"), r.acts)
         assertEquals(StopReason.FORGE_UNKNOWN_POPUP, r.reason)
-        assertTrue(r.toString(), g.clock.t - g.times.last() >= IdleForgeBot.COVERED_WAIT)
+        assertTrue(r.toString(), g.clock.t - g.times.last() >= RunWaits.UNKNOWN_WAIT)
     }
 
     @Test
@@ -2596,7 +2597,7 @@ class IdleForgeBotTest {
         val g2 = FakeForge(retryDialog = "lit")
         val t0 = g2.clock.t
         g2.onTime = { if (g2.clock.t >= t0 + 600 && g2.state == "main") g2.state = "retry_confirm" }
-        val r2 = run(g2, 20_000)
+        val r2 = run(g2, 80_000)
         assertEquals(r2.toString(), StopReason.FORGE_UNKNOWN_POPUP, r2.reason)
         assertTrue(r2.toString(), g2.taps.isEmpty())
         val g3 = lost2(retryDialog = "vanish")
@@ -2617,9 +2618,9 @@ class IdleForgeBotTest {
         clean(r)
         val g2 = lost2(wide, dropRetryTaps = 99)
         val r2 = run(g2, 300_000)
-        assertEquals(r2.toString(), IdleForgeBot.TAPS, r2.acts.count { it == "retry" })
+        assertEquals(r2.toString(), RunWaits.TAPS, r2.acts.count { it == "retry" })
         assertEquals(StopReason.FORGE_NO_EFFECT, r2.reason)
-        assertEquals(listOf("Retry", IdleForgeBot.TAPS.toString()), r2.bot.stopArgs)
+        assertEquals(listOf("Retry", RunWaits.TAPS.toString()), r2.bot.stopArgs)
         assertEquals(1, r2.bot.stats.challengeFails)
         for (to in listOf("run_main", "main")) {
             val g3 = lost2(wide, retryTo = to)
@@ -2788,10 +2789,10 @@ class IdleForgeBotTest {
         val sleeps = ArrayList<Long>()
         g.onSleep = { sleeps.add(it) }
         val r = run(g, 5_000, stopTwice = true) { _, _ -> sleeps.size >= 16 }
-        val expectedSlices = (IdleForgeBot.CHALLENGE_SLEEP / IdleForgeBot.WAIT_SLICE).toInt()
+        val expectedSlices = (IdleForgeBot.CHALLENGE_SLEEP / RunWaits.WAIT_SLICE).toInt()
         assertEquals(800L, IdleForgeBot.CHALLENGE_SLEEP)
         assertEquals(8, expectedSlices)
-        assertTrue(sleeps.toString(), sleeps.count { it == IdleForgeBot.WAIT_SLICE } >= expectedSlices)
+        assertTrue(sleeps.toString(), sleeps.count { it == RunWaits.WAIT_SLICE } >= expectedSlices)
         clean(r)
 
         val g2 = FakeForge(state = "run")
@@ -2800,7 +2801,7 @@ class IdleForgeBotTest {
         val r2 = run(g2, 5_000, stopTwice = true) { _, _ -> sleeps2.size >= 2 }
         assertEquals(StopReason.USER, r2.reason)
         assertTrue(sleeps2.toString(), sleeps2.size <= 3)
-        assertTrue(sleeps2.toString(), sleeps2.all { it == IdleForgeBot.WAIT_SLICE })
+        assertTrue(sleeps2.toString(), sleeps2.all { it == RunWaits.WAIT_SLICE })
         clean(r2)
     }
 

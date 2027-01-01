@@ -123,7 +123,7 @@ class ThemeTest(unittest.TestCase):
 
     def test_android_takes_every_corner_from_dimens(self):
         kotlin, drawable, bad = os.path.join(ROOT, 'android', 'app', 'src', 'main', 'kotlin'), os.path.join(RES, 'drawable'), []
-        for folder, ending, pattern in ((kotlin, '.kt', r'cornerRadius\s*=(?!\s*(?:Ui\.PILL|(?:Ui\.)?corner\())(.+)'),
+        for folder, ending, pattern in ((kotlin, '.kt', r'cornerRadius\s*=(?!\s*(?:Ui\.)?corner\()(.+)'),
                                         (drawable, '.xml', r'[rR]adius="(?!@dimen/corner_)([^"]+)"')):
             for path, _, names in os.walk(folder):
                 for name in names:

@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.labyrinth
 
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.geometry.IntRect
 import io.github.maiduchung2004.arkysuite.core.text.Level
@@ -46,7 +47,7 @@ class LabyrinthFuzzTest {
             if (name == TapTable.AUTO && tap.scene.screen == LabyrinthScreen.EXPLORE && tap.picture.auto != leaving) fault("Auto switched the wrong way")
             if (name == TapTable.START) {
                 if (starts == 0) startedTeam = tap.picture.team
-                else if (tap.picture.team != startedTeam || tap.at - startedAt < LabyrinthBot.ANSWER_WAIT) fault("Start again")
+                else if (tap.picture.team != startedTeam || tap.at - startedAt < RunWaits.ANSWER_WAIT) fault("Start again")
                 if (++starts > 3) fault("fourth Start")
                 startedAt = tap.at
             }
@@ -382,7 +383,7 @@ class LabyrinthFuzzTest {
                 }
                 assertEquals("$name, away $ms ms at sleep $at of $count\n${run.story()}", calm.ending, run.ending)
                 assertEquals(name, calm.watch.names.count { it == TapTable.START }, run.watch.names.count { it == TapTable.START })
-                if (ms > 1_000 && run.f.awayUntil <= run.f.clock.t) assertTrue("$name, minutes", run.bot.elapsedMs() < run.f.elapsed - ms + 2_000)
+                if (ms > 1_000 && run.f.awayUntil <= run.f.clock.t) assertTrue("$name, minutes", run.bot.elapsedMs() < run.f.elapsed - ms + LabyrinthBot.SETTLE_NPC + 500)
             }
         }
     }

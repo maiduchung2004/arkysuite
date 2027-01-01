@@ -11,6 +11,7 @@ LIVE = os.path.join(CALIB, 'epic_seven_1.0.1057')
 def make_bot(v, frames):
     """frames(seconds since the wait started) -> screen image."""
     bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.stats = shop.Stats()
     bot._stop = threading.Event()
     bot.vision = v
     bot.diagnostics = False

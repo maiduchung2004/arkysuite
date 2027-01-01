@@ -16,7 +16,7 @@ import threading
 import time
 import tkinter as tk
 import traceback
-from tkinter import messagebox, ttk
+from tkinter import ttk
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared'))
 import numpy_threads
@@ -34,6 +34,7 @@ import gamewin
 import i18n
 import mask
 import record
+import message_box as messagebox
 import report
 import run_records
 import screens
@@ -462,6 +463,7 @@ class App:
         self.style = ttk.Style(root)
         self.style.theme_use('clam')
         self.skin = Skin(root, self.style)
+        messagebox.setup(root, lambda: (self.skin.colors, i18n.get_language()))
         self.skin.apply(self.palette())
         self.pictures = Pictures(root)
         self.names, self.items = art.hero_names() if os.path.exists(art.HEROES) else {}, art.item_names()

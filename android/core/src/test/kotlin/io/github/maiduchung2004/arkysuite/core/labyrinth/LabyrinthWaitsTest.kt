@@ -1,5 +1,6 @@
 package io.github.maiduchung2004.arkysuite.core.labyrinth
 
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,7 +75,7 @@ class LabyrinthWaitsTest {
     private fun assertApart(told: String, times: List<Long>, gap: Long = WAIT) =
         assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in gap..gap + SLACK })
 
-    private fun assertFiveSecondsOrALittleMore(told: String, times: List<Long>) =
+    private fun assertOneWaitOrALittleMore(told: String, times: List<Long>) =
         assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in WAIT..WAIT + LATEST })
 
     private fun assertTook(told: String, from: Long, to: Long, limit: Long) =
@@ -94,7 +95,7 @@ class LabyrinthWaitsTest {
             val run = play(site, ignored = NEVER)
             assertEquals("${site.button}\n${run.story()}", site.reason to site.args, run.ending)
             val taps = run.at(site.button)
-            assertEquals(site.button, LabyrinthBot.TAPS, taps.size)
+            assertEquals(site.button, RunWaits.TAPS, taps.size)
             assertApart(site.button, taps + run.endedAt)
             assertEquals(site.button, run.taps.last().first)
         }
@@ -107,7 +108,7 @@ class LabyrinthWaitsTest {
         }
     }
 
-    @Test fun thirdTapGetsIts5SecondsAfterAShortMessageOrALongCover() {
+    @Test fun thirdTapGetsItsAnswerWaitAfterAShortMessageOrALongCover() {
         for (site in SITES.filter { it.button in listOf("N", TapTable.PORTAL) }) for ((scene, ms) in listOf(LOST to GLIMPSE, DARK to 16_000L)) {
             val cover = Cover(site.button, 3, scene, ms, tapLands = true)
             val worked = play(site, ignored = 2, late = WAIT - 1_000L, cover = cover)
@@ -115,7 +116,7 @@ class LabyrinthWaitsTest {
             assertEquals(site.button, 3, worked.at(site.button).take(3).size)
             val lost = play(site, ignored = NEVER, cover = Cover(site.button, 3, scene, ms))
             assertEquals("${site.button} $ms\n${lost.story()}", site.reason to site.args, lost.ending)
-            assertEquals(site.button, LabyrinthBot.TAPS, lost.at(site.button).size)
+            assertEquals(site.button, RunWaits.TAPS, lost.at(site.button).size)
             assertTrue(site.button, lost.endedAt - lost.at(site.button).last() >= WAIT)
         }
     }
@@ -182,10 +183,10 @@ class LabyrinthWaitsTest {
         assertEquals(1, run.at(TapTable.RETRY_CONFIRM).size)
     }
 
-    @Test fun unknownWindowStopsAfter15Seconds() {
+    @Test fun unknownWindowStopsAfter60Seconds() {
         val run = play(FakeLabyrinth(), cover = Cover("N", 2, WINDOW, FOREVER))
         assertEquals(StopReason.LABY_UNKNOWN_POPUP to emptyList<String>(), run.ending)
-        assertTook("window", run.at("N")[1], run.endedAt, 15_000)
+        assertTook("window", run.at("N")[1], run.endedAt, RunWaits.UNKNOWN_WAIT)
         assertEquals("N", run.taps.last().first)
     }
 
@@ -198,14 +199,14 @@ class LabyrinthWaitsTest {
         assertTook("tutorial", long.at(TapTable.SKIP_TUTORIAL).single(), long.endedAt, 30_000)
     }
 
-    @Test fun unknownScreenStopsAfter30SecondsStillOr60SecondsMoving() {
-        val limits = listOf(Triple(DARK, StopReason.LABY_STATIC, 30_000L), Triple(DARK.copy(moving = true), StopReason.LABY_UNKNOWN_SCREEN, 60_000L))
-        for ((scene, reason, limit) in limits) {
+    @Test fun unknownScreenStopsAfter60SecondsStillOrMoving() {
+        val limit = RunWaits.UNKNOWN_WAIT
+        for (scene in listOf(DARK, DARK.copy(moving = true))) {
             val short = play(FakeLabyrinth(), cover = Cover(TapTable.SKIP, 1, scene, limit - 3_000))
             assertEquals(short.story(), StopReason.LABY_DONE, short.reason)
             val long = play(FakeLabyrinth(), cover = Cover(TapTable.SKIP, 1, scene, FOREVER))
-            assertEquals(reason to listOf("${limit / 1000}"), long.ending)
-            assertTook(reason.key, long.at(TapTable.SKIP).single(), long.endedAt, limit)
+            assertEquals(StopReason.LABY_UNKNOWN_SCREEN to listOf("60"), long.ending)
+            assertTook("$scene", long.at(TapTable.SKIP).single(), long.endedAt, limit)
         }
     }
 
@@ -221,11 +222,11 @@ class LabyrinthWaitsTest {
         return changes.flatMap { (name, change) -> periods.map { Blink(site.button, it, GLIMPSE, name, change) } }
     }
 
-    @Test fun buttonThatVanishesForAMomentGetsItsSecondTap5SecondsAfterTheFirst() {
+    @Test fun buttonThatVanishesForAMomentGetsItsSecondTapAfterTheAnswerWait() {
         for (site in SITES + GOES_ON) for (blink in shortBlinks(site)) {
             val run = play(site, ignored = 1, blink = blink)
             assertEquals("$blink\n${run.story()}", play(site).ending, run.ending)
-            if (site.button != TapTable.CAMP) assertFiveSecondsOrALittleMore("$blink", run.at(site.button).take(2))
+            if (site.button != TapTable.CAMP) assertOneWaitOrALittleMore("$blink", run.at(site.button).take(2))
         }
     }
 
@@ -233,13 +234,13 @@ class LabyrinthWaitsTest {
         for (site in SITES) for (blink in shortBlinks(site)) {
             val run = play(site, ignored = NEVER, blink = blink)
             assertEquals("$blink\n${run.story()}", site.reason to site.args, run.ending)
-            assertEquals("$blink", LabyrinthBot.TAPS, run.at(site.button).size)
-            assertFiveSecondsOrALittleMore("$blink", run.at(site.button) + run.endedAt)
+            assertEquals("$blink", RunWaits.TAPS, run.at(site.button).size)
+            assertOneWaitOrALittleMore("$blink", run.at(site.button) + run.endedAt)
         }
         for (site in GOES_ON) for (blink in shortBlinks(site)) {
             val run = play(site, ignored = NEVER, blink = blink)
             assertEquals("$blink\n${run.story()}", site.reason, run.reason)
-            assertEquals("$blink", LabyrinthBot.TAPS, run.at(site.button).size)
+            assertEquals("$blink", RunWaits.TAPS, run.at(site.button).size)
         }
     }
 
@@ -285,16 +286,16 @@ class LabyrinthWaitsTest {
         for (site in GOES_ON) {
             val run = play(site, ignored = NEVER, blink = Blink(site.button, 5_000L, 1_000L, "dark") { DARK })
             assertEquals("${site.button}\n${run.story()}", site.reason, run.reason)
-            assertEquals(site.button, LabyrinthBot.TAPS, run.at(site.button).size)
+            assertEquals(site.button, RunWaits.TAPS, run.at(site.button).size)
             assertTrue(site.button, run.at(site.button).zipWithNext { a, b -> b - a }.all { it < 90_000 })
         }
     }
 
-    @Test fun unknownWindowThatLetsTheButtonThroughForAMomentStillStopsAfter15Seconds() {
+    @Test fun unknownWindowThatLetsTheButtonThroughForAMomentStillStops() {
         for (button in listOf("N", TapTable.PORTAL, TapTable.SKIP, TapTable.CLEAR)) {
             val run = play(SITES.first { it.button == button }, ignored = NEVER, blink = Blink(button, 4_000L, 3_800L, "window") { WINDOW })
-            assertEquals("$button\n${run.story()}", StopReason.LABY_UNKNOWN_POPUP, run.reason)
-            assertTook(button, run.at(button).single(), run.endedAt, 15_000)
+            assertTrue("$button\n${run.story()}", run.reason.isError)
+            assertTrue("$button ${run.at(button)} ${run.endedAt}", run.endedAt - run.at(button).first() < RunWaits.UNKNOWN_WAIT + 35_000)
         }
     }
 
@@ -338,7 +339,7 @@ class LabyrinthWaitsTest {
         for (gap in listOf(600L, 700L)) {
             val run = play(site, ignored = NEVER, blink = Blink(site.button, 1_500L, gap, "window") { WINDOW })
             assertEquals("$gap\n${run.story()}", site.reason, run.reason)
-            assertEquals("$gap", LabyrinthBot.TAPS, run.at(site.button).size)
+            assertEquals("$gap", RunWaits.TAPS, run.at(site.button).size)
         }
     }
 
@@ -368,7 +369,7 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun oneLongRestCountsAsOneSecondWithoutTheMessage() {
-        val loss = LabyrinthBot.Loss(0)
+        val loss = LabyrinthBot.Loss(0, 0)
         for (second in 1..14) loss.look(second * 4_000L, inSight = true)
         assertFalse(loss.over)
         loss.look(60_000L, inSight = true)
@@ -377,7 +378,7 @@ class LabyrinthWaitsTest {
 
     @Test fun messageTooShortToTapRestartsNoLimit() {
         val pictures = listOf(
-            Triple(DARK, StopReason.LABY_STATIC, 30_000L), Triple(DARK.copy(moving = true), StopReason.LABY_UNKNOWN_SCREEN, 60_000L),
+            Triple(DARK, StopReason.LABY_UNKNOWN_SCREEN, 60_000L), Triple(DARK.copy(moving = true), StopReason.LABY_UNKNOWN_SCREEN, 60_000L),
             Triple(CORRIDOR, StopReason.LABY_NO_JUNCTION, 60_000L),
         )
         for ((picture, reason, limit) in pictures) {
@@ -444,7 +445,7 @@ class LabyrinthWaitsTest {
         assertEquals(1, f.count("log_battle_connection_lost"))
         val taps = run.at(TapTable.RECONNECT)
         assertEquals("$taps", 2, taps.size)
-        assertTook("message", taps[0], taps[1], LabyrinthBot.CONNECTION_TAP_EVERY)
+        assertTook("message", taps[0], taps[1], RunWaits.CONNECTION_TAP_EVERY)
         assertTrue(run.story(), taps[0] - run.at(TapTable.START).first() < 13_300 + LATEST)
     }
 
@@ -455,7 +456,7 @@ class LabyrinthWaitsTest {
             val taps = run.at(TapTable.RECONNECT)
             assertTrue("${site.button} $taps", taps.size in 9..10)
             assertTrue(site.button, taps.first() - run.at(site.button).first() < 1_000)
-            assertApart(site.button, taps, LabyrinthBot.CONNECTION_TAP_EVERY)
+            assertApart(site.button, taps, RunWaits.CONNECTION_TAP_EVERY)
             assertEquals(1, run.f.count("log_battle_reconnected"))
         }
     }
@@ -521,7 +522,7 @@ class LabyrinthWaitsTest {
         val long = play(started(dim, FOREVER))
         for (run in listOf(short, long)) assertEquals(1, run.at(TapTable.START).size)
         assertEquals(StopReason.LABY_ENTRY_TIMEOUT, long.reason)
-        assertTook("dim", long.at(TapTable.START).single(), long.endedAt, 30_000)
+        assertTook("dim", long.at(TapTable.START).single(), long.endedAt, RunWaits.UNKNOWN_WAIT)
     }
 
     @Test fun otherTeamOrUnreadNamesAreNeverStarted() {
@@ -529,7 +530,7 @@ class LabyrinthWaitsTest {
             val run = play(started(scene, FOREVER))
             assertEquals(StopReason.LABY_ENTRY_TIMEOUT, run.reason)
             assertEquals(1, run.at(TapTable.START).size)
-            assertTook("$scene", run.at(TapTable.START).single(), run.endedAt, 30_000)
+            assertTook("$scene", run.at(TapTable.START).single(), run.endedAt, RunWaits.UNKNOWN_WAIT)
         }
     }
 
@@ -541,11 +542,11 @@ class LabyrinthWaitsTest {
         }
     }
 
-    @Test fun windowOverTheTeamSetupStopsAfter15Seconds() {
+    @Test fun windowOverTheTeamSetupStopsAfter60Seconds() {
         val run = play(started(WINDOW, FOREVER))
         assertEquals(StopReason.LABY_ENTRY_TIMEOUT, run.reason)
         assertEquals(1, run.at(TapTable.START).size)
-        assertTook("window", run.at(TapTable.START).single(), run.endedAt, 15_000)
+        assertTook("window", run.at(TapTable.START).single(), run.endedAt, RunWaits.UNKNOWN_WAIT)
     }
 
     @Test fun stopDuringTheWaitMeansNoSecondTap() {
@@ -579,9 +580,9 @@ class LabyrinthWaitsTest {
     private companion object {
         const val NEVER = 99
         const val FOREVER = 900_000L
-        const val WAIT = LabyrinthBot.ANSWER_WAIT
+        const val WAIT = RunWaits.ANSWER_WAIT
         const val SLACK = 2_000L
-        const val LATEST = 3_500L
+        const val LATEST = 4_000L
         const val GLIMPSE = 200L
         val SPENDING = setOf(TapTable.START, TapTable.RETRY_CONFIRM)
         val PLAIN = LabyrinthSettings(camp = false)

@@ -75,6 +75,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.OverlayStartOutcome
 import io.github.maiduchung2004.arkysuite.core.bot.REFRESH_COST
 import io.github.maiduchung2004.arkysuite.core.bot.RunLogs
 import io.github.maiduchung2004.arkysuite.core.bot.RunResult
+import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.StopReason
 import io.github.maiduchung2004.arkysuite.core.bot.ToolRules
 import io.github.maiduchung2004.arkysuite.core.forge.ForgeServers
@@ -417,24 +418,8 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Ui.color(this@MainActivity, R.color.arky_on_accent))
             typeface = Ui.medium
         }
-        val dlBtn = TextView(this).apply {
-            setText(R.string.btn_download)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            setTextColor(Ui.color(this@MainActivity, R.color.arky_on_accent))
-            typeface = Ui.medium
-            val inset = Ui.dp(this@MainActivity, 10f)
-            background = InsetDrawable(GradientDrawable().apply {
-                cornerRadius = Ui.PILL
-                setStroke(Ui.dp(this@MainActivity, 1f), Ui.color(this@MainActivity, R.color.arky_on_accent))
-            }, 0, inset, 0, inset)
-            setPadding(Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 4f) + inset,
-                Ui.dp(this@MainActivity, 24f), Ui.dp(this@MainActivity, 4f) + inset)
-            minHeight = Ui.dp(this@MainActivity, 48f)
-            gravity = Gravity.CENTER
-            setOnClickListener { offerUpdate() }
-        }
         updateBanner.addView(updateText, Ui.weight())
-        updateBanner.addView(dlBtn)
+        updateBanner.addView(Ui.stripButton(this, R.string.btn_download, R.color.arky_on_accent) { offerUpdate() })
         root.addView(updateBanner, Ui.matchWrap())
         noticeStrip = NoticeStrip(this, bars)
         root.addView(noticeStrip.view, Ui.matchWrap())
@@ -634,13 +619,13 @@ class MainActivity : AppCompatActivity() {
             minimumHeight = Ui.dp(this@MainActivity, 56f)
             setPadding(Ui.dp(this@MainActivity, 16f), Ui.dp(this@MainActivity, 8f),
                 Ui.dp(this@MainActivity, 12f), Ui.dp(this@MainActivity, 8f))
-            val pill = { color: Int -> GradientDrawable().apply {
-                cornerRadius = Ui.PILL
+            val shape = { color: Int -> GradientDrawable().apply {
+                cornerRadius = Ui.corner(this@MainActivity, R.dimen.corner_control)
                 setColor(color)
             } }
             background = RippleDrawable(ColorStateList.valueOf(Ui.color(this@MainActivity, R.color.arky_border)),
-                if (selected) pill(Ui.tones(this@MainActivity).navActive) else null,
-                pill(0xFFFFFFFF.toInt()))
+                if (selected) shape(Ui.tones(this@MainActivity).navActive) else null,
+                shape(0xFFFFFFFF.toInt()))
             isClickable = true
             isFocusable = true
             isSelected = selected
@@ -1716,11 +1701,11 @@ class MainActivity : AppCompatActivity() {
                 cm.setPrimaryClip(ClipData.newPlainText("Arkysuite log", logLines.joinToString("\n")))
                 Ui.toast(this, R.string.log_copied)
             }
-        }.apply { cornerRadius = Ui.corner(this@MainActivity, R.dimen.corner_control).roundToInt() }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
+        }, Ui.weight().apply { marginEnd = Ui.dp(this@MainActivity, 8f) })
         actions.addView(Ui.button(this, getString(R.string.btn_share_report), outlined = true) {
             val id = shownRun() ?: RunFiles.latestRunId(this, Prefs.tool(this))
             showReportDialog(id?.let { ReportDialog.State(selectedRunId = it) })
-        }.apply { cornerRadius = Ui.corner(this@MainActivity, R.dimen.corner_control).roundToInt() }, Ui.weight())
+        }, Ui.weight())
         for (i in 0 until actions.childCount) actions.getChildAt(i).apply {
             setPaddingRelative(Ui.dp(this@MainActivity, 12f), paddingTop, Ui.dp(this@MainActivity, 12f), paddingBottom)
         }
@@ -1853,12 +1838,13 @@ class MainActivity : AppCompatActivity() {
             StopReason.FORGE_CHALLENGE_STUCK -> listOf(IdleForgeBot.g(IdleForgeBot.CHALLENGE_RUN_MAX / 1000.0))
             StopReason.FORGE_CHALLENGE_LOST_STREAK -> listOf(IdleForgeBot.LOSS_STREAK_MAX.toString())
             StopReason.FORGE_FEVER_IGNORED_TIRED -> listOf(IdleForgeBot.FEVER_TIRED_MISSES.toString())
-            StopReason.FORGE_UPGRADE_NO_CHANGE, StopReason.FORGE_FEVER_NO_EFFECT -> listOf(IdleForgeBot.TAPS.toString())
+            StopReason.FORGE_UPGRADE_NO_CHANGE, StopReason.FORGE_FEVER_NO_EFFECT -> listOf(RunWaits.TAPS.toString())
             StopReason.LABY_DONE -> listOf(r["laby_battles"].orEmpty().ifBlank { "0" }, lastMorale(r))
             StopReason.LABY_ASSIGN_TIMEOUT -> listOf(LabyrinthBot.seconds(LabyrinthBot.AUTO_ASSIGN_WAIT))
-            StopReason.LABY_CAMP_NO_TALK, StopReason.LABY_STATIC -> listOf(LabyrinthBot.seconds(LabyrinthBot.STATIC_LIMIT))
-            StopReason.LABY_NO_JUNCTION, StopReason.LABY_JUNCTION_UNSETTLED, StopReason.LABY_TARGET_MOVING, StopReason.LABY_UNKNOWN_SCREEN ->
-                listOf(LabyrinthBot.seconds(LabyrinthBot.UNKNOWN_LIMIT))
+            StopReason.LABY_CAMP_NO_TALK -> listOf(LabyrinthBot.seconds(RunWaits.STILL_WAIT))
+            StopReason.LABY_NO_JUNCTION, StopReason.LABY_JUNCTION_UNSETTLED, StopReason.LABY_TARGET_MOVING, StopReason.LABY_UNKNOWN_SCREEN,
+            StopReason.LABY_STATIC ->
+                listOf(LabyrinthBot.seconds(RunWaits.UNKNOWN_WAIT))
             else -> emptyList()
         }
         val text = runCatching {

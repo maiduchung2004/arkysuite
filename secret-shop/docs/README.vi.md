@@ -112,7 +112,7 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 - Bấm **Dừng** khi popup refresh đang mở thì tool bấm *Cancel*, không tốn Skystone.
 - Ngay trước khi bấm **Confirm**, và sau khi chờ chuột của bạn, tool kiểm tra lại màn hình rồi mới bấm.
 - Game mất kết nối thì tool chạm vào thông báo để game kết nối lại.
-- Có cửa sổ che shop hoặc màn hình khác mở ra thì tool không bấm: chờ shop trở lại (shop bị che: 15 giây, màn hình khác: 30–60 giây)
+- Có cửa sổ che shop hoặc màn hình khác mở ra thì tool không bấm: chờ shop trở lại (tối đa 60 giây)
   rồi quét lại danh sách. Shop không trở lại thì tool dừng và lưu ảnh.
 
 ## Xử lý lỗi
@@ -131,7 +131,7 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 | Màn hình game đã đổi ngay trước khi bấm | Quay lại Secret Shop rồi bắt đầu lại |
 | Cần quyền admin / Windows chặn tool bấm vào game | Game đang chạy bằng quyền admin: chọn **Yes** để mở lại tool bằng quyền admin |
 | Không đọc được hoặc đọc sai số vàng / Skystone | Tool vẫn chạy tiếp với số tự tính. Khi chạy xong, hãy bấm **Báo lỗi** trong hộp hỏi |
-| Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tối đa 5 phút; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
+| Cửa sổ game quá nhỏ / đang thu nhỏ / tràn ra ngoài màn hình | Kéo rộng ít nhất 720 px, mở lại hoặc kéo vào trong màn hình (**Bắt đầu**: tool chờ tới khi thấy cửa sổ; **Quét thử**: dừng ngay). Với MEmu, phần hình game trong cửa sổ phải rộng ít nhất 720 px, nên kéo cửa sổ rộng hơn một chút |
 | Game đang ở chế độ toàn màn hình | Chuyển game sang chế độ cửa sổ |
 
 **Báo lỗi:** dùng nút con bọ ở góc trên bên phải ([SUPPORT.vi.md](../../docs/SUPPORT.vi.md)). Secret Shop gửi kèm cỡ cửa sổ game

@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import random
 
+from run_waits import ANSWER_WAIT, CONNECTION_TAP_EVERY, CONNECTION_WAIT, SAME_LOSS, TAPS, UNKNOWN_WAIT
+
 MODES = ('npc', 'battle')
 ALL_SLOTS = (0, 1, 2)
 NPC_SLOT = 2
@@ -15,10 +17,17 @@ FRIENDSHIP = 'Friendship Points'
 GOLD_PER_REFRESH = 5000
 MAX_COOLDOWN_WAIT = 600.0
 UNVERIFIED_HERO_LIMIT = 3
-# Seconds a purchase popup is in sight before it is judged and gets its only tap: the game ignores a tap while the popup
-# still opens. Measured on BlueStacks: a tap after 0.1 s was ignored, after 0.6 s it bought.
+# Seconds a screen must be in sight before its first tap: the game draws the button but ignores a tap while the screen
+# still opens. Measured: Buy ignored at 0.1 and taken at 0.6; the result's Confirm ignored at 0.15. Lists and team
+# screens took every first tap (77 of 77).
 POPUP_SETTLE = 0.6
-# Taps on a list: tried again after 3 s, at most 3 times on one list (specs/WAITS.md W1, T5).
+RESULT_SETTLE = 1.5
+SETTLE = {
+    **dict.fromkeys(('victory', 'quick_victory', 'defeat'), RESULT_SETTLE),
+    **dict.fromkeys(('friendship_up', 'promotion_reward', 'rank_up', 'purchase_flags', 'purchase_quick_match',
+                     'popup_refresh_free', 'popup_refresh_paid'), POPUP_SETTLE),
+}
+# Taps on a list: tried again after ANSWER_WAIT, at most TAPS times on one list (specs/WAITS.md W1, T5).
 LIST_TAPS = ('select_npc', 'slot_0', 'slot_1', 'slot_2', 'challenge', 'refresh_free')
 FILTER_MODES = ('pick', 'avoid')
 MAX_FILTER_HEROES = 4
@@ -93,6 +102,12 @@ class ArenaRun:
     """Call advance once per fresh frame, then send a returned action at most once."""
 
     RESULTS = {'victory', 'quick_victory', 'defeat'}
+    FIGHTS = {'start', 'auto', 'quick_match'}
+    AFTER_RESULT = ('confirm_result', 'confirm_rank_up', 'close_promotion', 'close_friendship')
+    MAX_FRIENDSHIP_POPUPS = 4  # one for each hero of the team
+    # The button turns while AUTO is on and then looks off in single pictures, so it must stand still as off.
+    AUTO_OFF_LOOKS = 5
+    AUTO_OFF_SECONDS = 0.6
     NPC_TEAM = {'npc_team_ready', 'npc_team_quick'}
     BATTLE_TEAM = {'battle_team_ready', 'battle_team_quick'}
     OPPONENTS = {'opponents', 'opponents_selected', 'opponents_retry'}
@@ -104,6 +119,7 @@ class ArenaRun:
         self.pending = None
         self.sent_screen = None
         self.sent_at = started
+        self.answer_from = started  # the server still answers under its spinner: every answer wait starts again after it
         self.seen_at = started
         self.screen = self.selected_slot = None
         self.battles = self.wins = self.losses = self.loss_streak = self.purchases = 0
@@ -151,6 +167,9 @@ class ArenaRun:
         self.connection_seen = None
         self.connection_tap = None
         self.repeat_attempts = 0
+        self.auto_off_looks = 0  # in a row, since seen_at
+        self.friendship_popups = 0  # in this battle
+        self.popup_over = None  # the step the friendship popup came up on
 
     @property
     def refreshes(self):
@@ -249,9 +268,9 @@ class ArenaRun:
         if point is None:
             return self.stop('UNVERIFIED_TARGET')
         tries, tapped_at = self.list_taps.get(name, (0, now))
-        if tries and now - tapped_at < 3:
+        if tries and now - max(tapped_at, self.answer_from) < ANSWER_WAIT:
             return None
-        if tries == 3:
+        if tries == TAPS:
             return self.stop('NO_ANSWER')
         if name in LIST_TAPS:
             self.list_taps[name] = tries + 1, now
@@ -297,9 +316,13 @@ class ArenaRun:
             return self.stop('TIME_LIMIT')
         screen = frame.screen
         previous_screen = self.screen
+        if previous_screen == 'covered' and screen != 'covered':
+            self.sent_at += now - self.seen_at
+            self.answer_from = min(now, self.answer_from + now - self.seen_at)
         if (screen, frame.selected_slot) != (self.screen, self.selected_slot):
             self.screen, self.selected_slot = screen, frame.selected_slot
             self.seen_at = now
+        self.auto_off_looks = self.auto_off_looks + 1 if screen == 'battle_auto_off' else 0
         if screen in self.OPPONENTS:
             if frame is not self.list_frame:
                 self._note_list(frame, now, filter_result)
@@ -309,12 +332,14 @@ class ArenaRun:
             return self.stop(screen.upper())
         if screen == 'connection_lost':
             return self._connection_retry(frame, now, previous_screen)
-        if self.connection_seen is not None and now - self.connection_seen >= 15 and screen != 'covered':
+        if self.connection_seen is not None and now - self.connection_seen >= SAME_LOSS and screen != 'covered':
             self.connection_since = self.connection_seen = self.connection_tap = None
         if screen == 'purchase_quick_match' and self.pending not in ('quick_match', 'cancel_quick_match'):
             return self.stop('UNEXPECTED_POPUP')
         if screen == 'popup_refresh_paid' and self.pending not in ('refresh_paid', 'confirm_refresh_paid', 'cancel_refresh'):
             return self.stop('UNEXPECTED_POPUP')
+        if now - self.seen_at < SETTLE.get(screen, 0):
+            return None
         if self.pending:
             return self._resolve(frame, now, filter_result=filter_result)
         if screen == 'promotion_reward':
@@ -332,7 +357,7 @@ class ArenaRun:
                 return self.send(frame, 'select_npc', now)
         elif screen in self.OPPONENTS:
             return self._pick_opponent(frame, now, filter_result=filter_result)
-        if now - self.seen_at >= (15 if screen == 'covered' else 30):
+        if now - self.seen_at >= UNKNOWN_WAIT:
             return self.stop('COVERED_LIMIT' if screen == 'covered' else 'UNKNOWN_LIMIT')
         return None
 
@@ -397,12 +422,25 @@ class ArenaRun:
     def _resolve(self, frame, now, filter_result=None):
         screen = frame.screen
         elapsed = now - self.sent_at
+        unanswered = now - max(self.sent_at, self.answer_from) >= ANSWER_WAIT
         pending = self.pending
+        if screen == 'friendship_up' and self.friendship_popups < self.MAX_FRIENDSHIP_POPUPS:
+            # Gone and back again, with no spinner in between, is the popup of the next hero.
+            if pending in self.FIGHTS or pending in self.AFTER_RESULT and (
+                    pending != 'close_friendship' or self.seen_at > self.sent_at >= self.answer_from):
+                if pending != 'close_friendship':
+                    self.popup_over = pending
+                self.friendship_popups += 1
+                return self.send(frame, 'close_friendship', now)
+        if pending == 'close_friendship' and screen in self.RESULTS:
+            if self.popup_over not in self.FIGHTS:
+                return self.send(frame, 'confirm_result', now)
+            pending = self.pending = self.popup_over  # the result under the popup is not counted yet
         team_screens = self._team_screens()
         if pending == 'select_npc':
             if screen == 'npc_selected' and frame.selected_slot == NPC_SLOT:
                 return self.send(frame, 'challenge', now)
-            if screen in ('npc_list', 'npc_selected') and elapsed >= 3:
+            if screen in ('npc_list', 'npc_selected') and unanswered:
                 return self.send(frame, pending, now)
         elif pending in ('slot_0', 'slot_1', 'slot_2'):
             if screen == 'opponents_retry' and frame.selected_slot == self.target_slot:
@@ -423,7 +461,7 @@ class ArenaRun:
                     if (screen == 'opponents_selected' and frame.selected_slot == self.target_slot
                             and self.target_slot not in frame.lost_slots):
                         return self.send(frame, 'challenge', now)
-                    if elapsed >= 3:
+                    if unanswered:
                         return self.send(frame, pending, now)
         elif pending == 'refresh_free':
             if screen == 'popup_refresh_free':
@@ -431,7 +469,7 @@ class ArenaRun:
                 if refused:
                     return self._cancel_or_stop(frame, now, *refused)
                 return self.send(frame, 'confirm_refresh', now)
-            if screen in self.OPPONENTS and elapsed >= 3:
+            if screen in self.OPPONENTS and unanswered:
                 if 'refresh_free' not in frame.targets:
                     self.pending = None
                     return self._pick_opponent(frame, now, filter_result=filter_result)
@@ -444,8 +482,8 @@ class ArenaRun:
                 if refused:
                     return self._cancel_or_stop(frame, now, *refused)
                 return self._confirm_paid_refresh(frame, now)
-            if screen in self.OPPONENTS and elapsed >= 3:
-                if self.repeat_attempts == 3:
+            if screen in self.OPPONENTS and unanswered:
+                if self.repeat_attempts == TAPS:
                     return self.stop('NO_ANSWER')
                 point = frame.targets.get('refresh_paid')
                 if point is not None and frame.board is not None and frame.gold is not None:
@@ -463,8 +501,8 @@ class ArenaRun:
                 if elapsed >= 9:
                     return self.stop('NO_ANSWER')
                 return None
-            if screen == 'popup_refresh_free' and elapsed >= 3:
-                if self.repeat_attempts == 3:
+            if screen == 'popup_refresh_free' and unanswered:
+                if self.repeat_attempts == TAPS:
                     return self.stop('NO_ANSWER')
                 point = frame.targets.get('confirm_refresh')
                 if point is not None:
@@ -490,8 +528,8 @@ class ArenaRun:
                     self.stop_after_cancel = None
                     return self.stop(reason)
                 return self.advance(frame, now, filter_result=filter_result)
-            if screen in ('popup_refresh_free', 'popup_refresh_paid') and elapsed >= 3:
-                if self.repeat_attempts == 3:
+            if screen in ('popup_refresh_free', 'popup_refresh_paid') and unanswered:
+                if self.repeat_attempts == TAPS:
                     return self.stop('NO_ANSWER')
                 point = frame.targets.get('cancel_refresh')
                 if point is not None:
@@ -520,7 +558,8 @@ class ArenaRun:
                 return self._buy_flags(frame, now)
             if pending == 'start' and screen == 'battle_auto_off':
                 self.activity = True
-                return self.send(frame, 'auto', now)
+                self.pending, self.sent_screen, self.sent_at, self.repeat_attempts = 'auto', screen, now, 0
+                return None
             if screen in self.RESULTS:
                 if (screen == 'quick_victory') != (pending == 'quick_match'):
                     return self.stop('UNEXPECTED_RESULT')
@@ -530,15 +569,22 @@ class ArenaRun:
             if screen in ('victory', 'defeat'):
                 self.count_result(screen, now)
                 return self.send(frame, 'confirm_result', now)
-            if screen == 'covered' and now - self.seen_at >= 15:
+            if screen == 'covered' and now - self.seen_at >= UNKNOWN_WAIT:
                 return self.stop('COVERED_LIMIT')
             if elapsed >= 600:
                 return self.stop('BATTLE_TIMEOUT')
+            still_off = self.auto_off_looks >= self.AUTO_OFF_LOOKS and now - self.seen_at >= self.AUTO_OFF_SECONDS
+            if still_off and (unanswered or not self.repeat_attempts):
+                if self.repeat_attempts == TAPS:
+                    return self.stop('NO_ANSWER')
+                self.sent_at = now
+                self.repeat_attempts += 1
+                return Action('auto', frame.targets['auto'])
             return None
-        elif pending in ('confirm_result', 'confirm_rank_up', 'close_promotion'):
-            if pending in ('confirm_result', 'confirm_rank_up') and screen == 'promotion_reward':
+        elif pending in self.AFTER_RESULT and not (pending == 'close_friendship' and self.popup_over in self.FIGHTS):
+            if pending != 'close_promotion' and screen == 'promotion_reward':
                 return self.send(frame, 'close_promotion', now)
-            if pending in ('confirm_result', 'close_promotion') and screen == 'rank_up':
+            if pending != 'confirm_rank_up' and screen == 'rank_up':
                 return self.send(frame, 'confirm_rank_up', now)
             in_lobby = (screen in self.OPPONENTS) if self.options.mode == 'battle' else (screen == 'npc_list')
             if in_lobby:
@@ -549,11 +595,11 @@ class ArenaRun:
                         and self.loss_streak >= self.options.max_losses):
                     return self.stop('LOSS_LIMIT')
                 return self.advance(frame, now, filter_result=filter_result)
-        if screen == 'covered' and now - self.seen_at >= 15:
-            return self.stop('COVERED_LIMIT')
-        if pending in ('challenge', 'cancel_quick_match', 'confirm_result', 'confirm_rank_up', 'close_promotion'):
-            if screen == self.sent_screen and elapsed >= 3:
-                if self.repeat_attempts == 3:
+        if screen == 'covered' and pending != 'buy_flags':
+            return self.stop('COVERED_LIMIT') if now - self.seen_at >= UNKNOWN_WAIT else None
+        if pending in ('challenge', 'cancel_quick_match', *self.AFTER_RESULT):
+            if screen == self.sent_screen and unanswered:
+                if self.repeat_attempts == TAPS:
                     return self.stop('NO_ANSWER')
                 if pending == 'challenge' and self.options.mode == 'battle':
                     allowed = self._target_allowed(frame, filter_result)
@@ -566,8 +612,7 @@ class ArenaRun:
                     self.sent_at = now
                     self.repeat_attempts += 1
                     return Action(pending, frame.targets[pending])
-        timeout = {'select_npc': 3, 'slot_0': 3, 'slot_1': 3, 'slot_2': 3,
-                   'buy_flags': 15, 'start': 30, 'quick_match': 30}.get(pending, 9)
+        timeout = {'buy_flags': 15, 'start': 30, 'quick_match': 30}.get(pending, 9)
         if elapsed >= timeout:
             return self.stop('PURCHASE_UNPROVEN' if pending == 'buy_flags' else 'NO_ANSWER')
         return None
@@ -592,8 +637,6 @@ class ArenaRun:
         cap = self.options.max_refresh_gold
         if not self.options.buy_refresh_gold or (cap is not None and self.gold_refreshes >= cap):
             why = f'limit of {cap} reached'
-        elif now - self.seen_at < POPUP_SETTLE:
-            return None
         elif 'confirm_refresh_paid' not in frame.targets or not frame.refresh_cost:
             why = 'price not read'
         elif frame.remaining_refreshes is None or frame.remaining_refreshes <= 0:
@@ -607,6 +650,7 @@ class ArenaRun:
         return self._cancel_or_stop(frame, now, why)
 
     def _start_battle(self, frame, now):
+        self.friendship_popups = 0
         quick = frame.screen.endswith('_quick')
         if quick != self.quick_enabled:
             if not quick and 'quick_toggle' not in frame.targets:
@@ -619,8 +663,6 @@ class ArenaRun:
         cap = self.options.max_flag_skystone
         if not self.options.buy_flag_skystone or (cap is not None and self.purchases >= cap):
             return self.stop('OUT_OF_FLAGS')
-        if now - self.seen_at < POPUP_SETTLE:
-            return None
         if ('buy_flags' not in frame.targets or not frame.price or frame.skystone is None
                 or frame.currency not in (FRIENDSHIP, SKYSTONE)):
             # The popup may still be opening.
@@ -642,7 +684,7 @@ class ArenaRun:
     def _connection_retry(self, frame, now, previous_screen):
         if self.connection_since is None:
             self.connection_since = now
-        elif now - self.connection_since >= 60:
+        elif now - self.connection_since >= CONNECTION_WAIT:
             return self.stop('CONNECTION_LOST')
         if previous_screen == 'connection_lost' and self.connection_seen is not None:
             gone = now - self.connection_seen
@@ -650,7 +692,7 @@ class ArenaRun:
             self.list_taps = {name: (tries, at + gone) for name, (tries, at) in self.list_taps.items()}
         self.connection_seen = now
         point = frame.targets.get('connection_retry')
-        if point is not None and (self.connection_tap is None or now - self.connection_tap >= 5):
+        if point is not None and (self.connection_tap is None or now - self.connection_tap >= CONNECTION_TAP_EVERY):
             self.connection_tap = now
             return Action('connection_retry', point)
         return None

@@ -39,7 +39,6 @@ import io.github.maiduchung2004.arkysuite.core.feedback.FeedbackCore
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 import kotlin.random.Random
 
 internal class DonateDialog(private val a: Activity) {
@@ -248,13 +247,12 @@ internal class DonateDialog(private val a: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val chipInsetV = Ui.dp(a, 6f)
-        val chipH = Ui.dp(a, 46f)
+        val chipInsetV = Ui.dp(a, 7f)
+        val chipH = Ui.dp(a, 48f)
         val chipGap = Ui.dp(a, 6f)
         val chips = amounts.map { amt ->
             val label = if (amt == 0) a.getString(R.string.donate_amount_custom) else "${amt / 1000}k"
             val btn = Ui.button(a, label, outlined = true) {}.apply {
-                cornerRadius = Ui.corner(a, R.dimen.corner_control).roundToInt()
                 insetTop = chipInsetV
                 insetBottom = chipInsetV
                 minWidth = 0
@@ -302,7 +300,7 @@ internal class DonateDialog(private val a: Activity) {
 
         val actionRow = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
         }
         lateinit var memoBtn: com.google.android.material.button.MaterialButton
         memoBtn = Ui.button(a, "", outlined = true) {
@@ -324,13 +322,11 @@ internal class DonateDialog(private val a: Activity) {
             mainThread.postDelayed(reset, 1500L)
         }.apply {
             visibility = View.GONE
-            cornerRadius = Ui.corner(a, R.dimen.corner_control).roundToInt()
             typeface = Ui.medium
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             maxLines = 1
             letterSpacing = 0f
-            minHeight = Ui.dp(a, 44f)
-            minimumHeight = 0
+            minHeight = Ui.dp(a, 48f)
             insetTop = 0
             insetBottom = 0
             val hp = Ui.dp(a, 8f)
@@ -401,19 +397,18 @@ internal class DonateDialog(private val a: Activity) {
                 }
             }
         }.apply {
-            cornerRadius = Ui.corner(a, R.dimen.corner_action).roundToInt()
             backgroundTintList = ColorStateList.valueOf(Ui.color(a, R.color.arky_accent))
             setTextColor(Ui.color(a, R.color.arky_on_accent))
             typeface = Ui.medium
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            minHeight = Ui.dp(a, 44f)
+            minHeight = Ui.dp(a, 48f)
             insetTop = 0
             insetBottom = 0
         }
-        actionRow.addView(memoBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+        actionRow.addView(memoBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
             marginEnd = Ui.dp(a, 8f)
         })
-        actionRow.addView(genBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        actionRow.addView(genBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         col.addView(actionRow, Ui.matchWrap(Ui.dp(a, 6f)))
 
         val d = AlertDialog.Builder(a)

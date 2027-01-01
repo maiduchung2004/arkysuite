@@ -432,7 +432,8 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
     }
 
     val vision = object : LabyrinthVision {
-        private fun Img.scene() = (this as Frame).scene
+        /** A picture from outside this fake is an unknown one. */
+        private fun Img.scene() = (this as? Frame)?.scene ?: Scene(null)
         private fun moved(img: Img, at: Pair<Int, Int>) = img.scene().shift.let { Pair(at.first + it.first, at.second + it.second) }
 
         override fun screen(img: Img) = img.scene().screen

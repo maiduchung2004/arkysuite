@@ -50,9 +50,9 @@ bị thu nhỏ, tool chờ tới khi bạn mở lại, hoặc tự mở lại ga
 ## An toàn
 
 - Tool chỉ bấm khi nhận ra đúng màn hình trên ảnh chụp ngay trước mỗi cú bấm. Gặp popup lạ hoặc màn hình lạ thì tool
-  không bấm gì, chờ tối đa 15 giây (popup) hoặc 30 đến 60 giây (màn hình) cho nó đi qua. Hết giờ thì tool dừng
+  không bấm gì, chờ tối đa 60 giây cho nó đi qua. Hết giờ thì tool dừng
   và lưu các ảnh màn hình gần nhất vào `logs\diag\`.
-- Game không nhận cú bấm thì sau 5 giây tool bấm lại đúng nút đó, tổng cộng tối đa 3 cú, và chỉ khi nút vẫn còn trên màn
+- Game không nhận cú bấm thì sau 2,5 giây tool bấm lại đúng nút đó, tổng cộng tối đa 3 cú, và chỉ khi nút vẫn còn trên màn
   hình.
 - Tool kiểm tên mê cung và tên khu trước cú bấm đầu tiên. Tool chỉ bấm lại **Start** khi game không nhận cú bấm: vẫn
   đúng tên, đúng đội và màn hình chưa tối đi.

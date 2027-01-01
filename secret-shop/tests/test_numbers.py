@@ -266,6 +266,7 @@ def main():
         print('  (bỏ qua: không có calib/)')
 
     bot = shop.ShopBot.__new__(shop.ShopBot)
+    bot.stats = shop.Stats()
     bot._stop = threading.Event()
     bot.vision = v
     bot.grab = lambda timeout=15.0: img
