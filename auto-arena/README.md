@@ -1,6 +1,6 @@
 # Auto Arena
 
-Auto Arena supports **NPC** (NPC Challenge) and **Players** (Opponents) modes on the Steam / STOVE client and BlueStacks 5. It was tested with BlueStacks 5, not yet in a real run on Steam / STOVE. Choose a mode in Auto Arena, open the matching tab in Epic Seven, set the limits, then press **Start**.
+Auto Arena supports **NPC** (NPC Challenge) and **Players** (Opponents) modes on the Steam / STOVE client and BlueStacks 5. It was tested with BlueStacks 5, not yet in a real run on Steam / STOVE. Choose a mode in Auto Arena, open the matching tab in Epic Seven, set the limits, then press **Start**. On BlueStacks any landscape resolution from 960 × 540 works; 1920 × 1080 or 1280 × 720 is still a good choice.
 
 - **NPC:** runs the NPC Challenge tab (always fights slot 3) and enables Auto on battle entry.
 - **Players:** picks randomly from your selected eligible opponent slots (numbered 1 to 3, top to bottom), skips lost opponents, resets after a win, supports an optional opponent hero filter (Pick or Avoid up to 4 heroes with match count and Keep win streak), and uses free Refresh or optional Gold / cooldown refresh.

@@ -197,14 +197,11 @@ def ignored_cases():
 
 
 def clear_popup_cases():
-    """Only sizes the tool recognises: wider than 16:9 the squeezed picture never matches a popup."""
     v, out = FRAMES['vision'], []
     for kind, matches, clear in (('buy', v.is_buy_popup, v.is_buy_popup_clear), ('refresh', v.is_refresh_popup, v.is_refresh_popup_clear)):
         frames = {}
         for path in glob.glob(os.path.join(CALIB, 'epic_seven_*', f'popup_{kind}*.png')):
             name, img = os.path.basename(path), load_frame(path)
-            if img.shape[:2] != (shop.BASE_H, shop.BASE_W):
-                continue
             frames[name] = img
             if name.endswith('_1920x1080.png'):
                 raw = shop.imread(path)

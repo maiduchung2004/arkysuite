@@ -146,18 +146,18 @@ class LabyrinthLayout private constructor(val baseW: Int) {
         const val BATTLE_AUTO_WHITE = 0.85
         val BATTLE_AUTO_SPREAD = Pair(6, 6)
 
-        val CAMP_BACK_REGION = center(0, 0, 130, 60)
-        val CAMP_BACK = LabyrinthTap(55, 25, Anchor.CENTER, Pair(6, 4))
+        val CAMP_BACK_REGION = left(0, 0, 130, 60)
+        val CAMP_BACK = LabyrinthTap(55, 25, Anchor.LEFT, Pair(6, 4))
         val CAMP_TOPIC_BACK = LabyrinthTap(55, 25, Anchor.LEFT, Pair(6, 4))
         val CAMP_LEFT_REGION = center(380, 475, 580, 520)
         val CAMP_BUBBLE_REGION = center(150, 150, 820, 440)
         const val CAMP_BUBBLE_LIMIT = 6
         const val CAMP_BUBBLE_DY = 45
         val CAMP_HERO_SPREAD = Pair(6, 6)
-        val CAMP_TOPIC_REGION = right(610, 100, 810, 150)
+        val CAMP_TOPIC_REGION = center(610, 100, 810, 150)
         val CAMP_TOPICS: List<LabyrinthTap> = listOf(
-            LabyrinthTap(710, 192, Anchor.RIGHT, Pair(20, 6)),
-            LabyrinthTap(710, 298, Anchor.RIGHT, Pair(20, 6)),
+            LabyrinthTap(710, 192, Anchor.CENTER, Pair(20, 6)),
+            LabyrinthTap(710, 298, Anchor.CENTER, Pair(20, 6)),
         )
         const val TOPIC_ARROW_DY = 49
         val TOPIC_ARROW_X: List<Int> = listOf(706, 774, 841)

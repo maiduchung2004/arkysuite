@@ -13,10 +13,11 @@ Tool là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt), gi
 
 ## Cách dùng
 
-1. Chọn **Steam / STOVE** hoặc **Giả lập** ở mục **Game** (với giả lập, bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
-   [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)).
+1. Chọn **Steam / STOVE** hoặc **Giả lập** ở mục **Game** (với giả lập, bật ADB và đặt độ phân giải nằm ngang bất kỳ; 1920 × 1080 hoặc
+   1280 × 720 vẫn là lựa chọn tốt; xem [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)).
 2. Chọn **Lặp một bàn** (đánh lại cùng một bàn) hoặc **Cốt truyện** (đánh xong tự chuyển sang bàn tiếp theo, tự bỏ qua cảnh truyện
-   và đóng popup *Story Clear*).
+   và đóng popup *Story Clear*). Cả hai chế độ đều tự bỏ qua cutscene toàn màn hình không có nút Skip bằng cách giữ màn hình.
+   Trong Friendly Stage, tool nói chuyện với NPC trước rồi đi theo hướng màu đỏ.
 3. Mở bàn cần đánh: màn thông tin bàn (nút **Ready**), màn xếp đội (nút **Start** / **Start Quest**) hoặc màn **Try again**. Nút **AUTO** trong trận phải được bật sẵn, hoặc bật *Luôn bật AUTO*.
 4. Nhập số trận / số bàn (để trống = chạy vô hạn). Tuỳ chọn giới hạn: **Mua năng lượng bằng Leif** (kèm **Leif tối đa**: mặc định 1, để trống = vô hạn), **Dừng sau (phút)** và **Một trận tối đa (phút)** (để trống = không giới hạn). Số năng lượng bên trái ô **Leif tối đa** cập nhật khi nhập (80 năng lượng mỗi Leif) và ẩn khi để trống.
 5. Bấm **Bắt đầu**. Dừng bằng **Dừng** hoặc **F8**.
@@ -44,7 +45,8 @@ Chi tiết: [SUPPORT.vi.md](../../docs/SUPPORT.vi.md).
 
 ## An toàn
 
-- Tool chỉ bấm trên màn hình nó nhận ra. Màn hình lạ đứng yên (thua trận, popup mới) hoặc một trận lâu hơn thời gian bạn đặt sẽ làm tool
+- Tool chỉ bấm trên màn hình nó nhận ra. Một ngoại lệ: gặp cảnh toàn màn hình đang chuyển động, tool chạm tối đa ba lần vào chỗ
+  trống, vì sau đó game mới hiện cách bỏ qua cảnh. Màn hình lạ đứng yên (thua trận, popup mới) hoặc một trận lâu hơn thời gian bạn đặt sẽ làm tool
   dừng và lưu ảnh màn hình.
 - Thua trận thì tool dừng và không bấm *Try again*.
 - Tool **không bao giờ tiêu Skystone**: chỉ mua Energy khi Leif đang được chọn, kiểm tra lại ngay trước khi bấm, sai thì bấm huỷ và dừng.

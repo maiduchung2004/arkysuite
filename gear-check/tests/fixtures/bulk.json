@@ -40,6 +40,15 @@
   "enhance_steam_88": [88, "Epic", 3, "helmet", "Destruction", "hp", 884, [["atk_pct", 6], ["spd", 8], ["cc", 5], ["cd", 7]], [1, 2, 1, 1], [0, 3, 0, 0], 46, null, true, false],
   "enhance_steam_88_p6": [88, "Epic", 6, "helmet", "Destruction", "hp", 1216, [["atk_pct", 6], ["spd", 12], ["cc", 5], ["cd", 7]], [1, 3, 1, 1], [0, 7, 0, 0], 57, null, true, false],
   "enhance_steam_88_reopen": [88, "Epic", 3, "weapon", "Health", "atk", 164, [["hp_pct", 8], ["res", 15], ["eff", 8], ["spd", 5]], [1, 2, 1, 1], [0, 0, 0, 0], 49, null, true, false],
+  "modify_weapon": [88, "Epic", 15, "weapon", "Speed", "atk", 515, [["atk_pct", 12], ["hp_pct", 11], ["spd", 17], ["eff", 6]], [2, 2, 4, 1], [0, 0, 0, 0], 88, null, false, false],
+  "modify_weapon_90": [90, "Epic", 15, "weapon", "Speed", "atk", 525, [["atk_pct", 23], ["spd", 7], ["cc", 10], ["cd", 13]], [3, 2, 2, 2], [0, 0, 0, 0], 93, null, false, false],
+  "modify_weapon_85": [85, "Epic", 15, "weapon", "Speed", "atk", 500, [["hp_pct", 21], ["spd", 9], ["eff", 12], ["res", 6]], [3, 3, 2, 1], [0, 0, 0, 0], 81, null, false, false],
+  "modify_weapon_85_2": [85, "Epic", 15, "weapon", "Destruction", "atk", 500, [["atk_pct", 19], ["spd", 6], ["cc", 8], ["cd", 11]], [3, 2, 2, 2], [0, 0, 0, 0], 81, null, false, false],
+  "modify_armor": [88, "Epic", 15, "armor", "Pursuit", "def", 310, [["hp_pct", 11], ["def_pct", 11], ["spd", 17], ["eff", 6]], [2, 2, 4, 1], [0, 0, 0, 0], 88, null, false, false],
+  "modify_helmet": [85, "Epic", 15, "helmet", "Critical", "hp", 2700, [["eff", 12], ["cd", 5], ["def_pct", 20], ["atk_pct", 20]], [2, 1, 3, 3], [0, 0, 0, 0], 82, null, false, false],
+  "enhance_max": [85, "Epic", 15, "helmet", "Critical", "hp", 2700, [["eff", 12], ["cd", 5], ["def_pct", 20], ["atk_pct", 20]], [2, 1, 3, 3], [4, 0, 12, 12], 82, null, false, false],
+  "modify_ring_mod": [90, "Epic", 15, "ring", "Speed", "atk_pct", 65, [["def_pct", 14], ["hp_pct", 9], ["cc", 22], ["cd", 9]], [2, 1, 4, 2], [0, 0, 0, 0], 94, 3, false, false],
+  "enhance_helmet": [85, "Epic", 12, "helmet", "Immunity", "hp", 1944, [["cd", 13], ["cc", 4], ["spd", 8], ["atk_pct", 21]], [2, 1, 2, 3], [0, 0, 0, 0], 76, null, true, false],
   "enhance_rare": [85, "Rare", 0, "armor", "Speed", "def", 60, [["hp_pct", 6], ["eff", 4]], [1, 1], [0, 0], 15, null, false, false],
   "enhance_heroic": [85, "Heroic", 0, "armor", "Speed", "def", 60, [["def_pct", 6], ["hp_pct", 7], ["spd", 3]], [1, 1, 1], [0, 0, 0], 24, null, false, false]
 }

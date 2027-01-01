@@ -54,7 +54,7 @@ def slot_text(slot, name):
 def describe(reader, screen_reader, img, name):
     glance = reader.glance(img)
     if glance is None:
-        return [f'  not a wide picture: {img.shape[1]} x {img.shape[0]}']
+        return [f'  portrait or too small: {img.shape[1]} x {img.shape[0]}']
     canon, stage, score = glance
     screen = screen_reader.read(canon, stage)
     lines = [f'  stage {stage} (score {score:.3f}), screen {screen["screen"]}, first pick {screen["first_pick"]}, rank {screen["rank"]}']

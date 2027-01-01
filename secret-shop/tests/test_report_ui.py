@@ -39,7 +39,7 @@ class FakeBot:
         pass
 
 
-class PhoneGame(app.AdbGame):
+class PhoneGame(app.ShopEmuWindow):
     phones = []
 
     def find(self, emulators=None):
@@ -140,7 +140,7 @@ def main():
     with open(os.path.join(local, 'Arkysuite', 'settings.json'), 'w', encoding='utf-8') as f:
         json.dump({'latest': 'v99.0.0'}, f)
     real_env, real_data, real_stderr = os.environ.get('LOCALAPPDATA'), shop.DATA, sys.stderr
-    real_app = app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest
+    real_app = app.GameWindow.find, app.detect_emulators, app.ShopEmuWindow, app.selftest
     real_error = app.messagebox.showerror
     real_bot, real_files = app.ShopBot, app.report_files
     rec = SimpleNamespace(answer=False)
@@ -287,7 +287,7 @@ def main():
                        'planner': {'covenant_wanted': 605}}, f)
         app.selftest = selftest_spy
         app.detect_emulators = lambda: detects.append(1) or [{'name': 'LDPlayer', 'adb': 'adb.exe'}]
-        app.AdbGame, FakeAdbGame.made = FakeAdbGame, 0
+        app.ShopEmuWindow, FakeAdbGame.made = FakeAdbGame, 0
         hidden = rw.widgets['file_pictures'].winfo_manager()
         files = make_file(a, rw)
         shown = rw.widgets['file_pictures'].winfo_manager()
@@ -331,7 +331,7 @@ def main():
                         and {'settings.txt', 'logs/history.csv', 'logs/run_20261208_120000.log'} <= set(files),
                         f'{sorted(files)} {before}'))
 
-        app.AdbGame, PhoneGame.phones = PhoneGame, [PHONE]
+        app.ShopEmuWindow, PhoneGame.phones = PhoneGame, [PHONE]
         a.find_game()
         wait_until(a.root, lambda: not a.searching, 5)
         app.ShopBot = FakeBot
@@ -375,7 +375,7 @@ def main():
         rw.close()
         close(a)
         a = None
-        app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest = real_app
+        app.GameWindow.find, app.detect_emulators, app.ShopEmuWindow, app.selftest = real_app
         app.GameWindow.find = lambda self: False
 
         sizes = []
@@ -475,7 +475,7 @@ def main():
         else:
             os.environ['LOCALAPPDATA'] = real_env
         shop.DATA, sys.stderr = real_data, real_stderr
-        app.GameWindow.find, app.detect_emulators, app.AdbGame, app.selftest = real_app
+        app.GameWindow.find, app.detect_emulators, app.ShopEmuWindow, app.selftest = real_app
         app.messagebox.showerror = real_error
         app.ShopBot, app.report_files = real_bot, real_files
         for p in sandbox:

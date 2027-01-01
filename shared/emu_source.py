@@ -72,11 +72,11 @@ TEXTS = {
     'err_emu_no_game': {
         'vi': 'Epic Seven chưa mở trong giả lập ({name}). Mở game rồi bấm lại.',
         'en': 'Epic Seven is not open in the emulator ({name}). Open the game, then try again.'},
-    'err_emu_ratio': {
-        'vi': 'Màn hình giả lập đang là {w} × {h}. Trong cài đặt giả lập, chọn độ phân giải 16:9 nằm ngang '
-              '(1280 × 720 hoặc 1920 × 1080) rồi bấm lại.',
-        'en': 'The emulator screen is {w} × {h}. In the emulator settings, choose a 16:9 landscape resolution '
-              '(1280 × 720 or 1920 × 1080), then try again.'},
+    'err_emu_portrait': {
+        'vi': 'Màn hình giả lập đang là {w} × {h}. Trong cài đặt giả lập, chọn một độ phân giải nằm ngang '
+              '(ví dụ 1920 × 1080) rồi bấm lại.',
+        'en': 'The emulator screen is {w} × {h}. In the emulator settings, choose a landscape resolution '
+              '(for example 1920 × 1080), then try again.'},
     'log_source': {'vi': 'Chạy trên: {where}', 'en': 'Running on: {where}'},
     'log_emu_methods': {
         'vi': 'Giả lập: chụp màn hình bằng {capture} ({ms} ms một ảnh), bấm bằng {touch}.',
@@ -481,8 +481,8 @@ class EmulatorSource:
         if not self.window.game_open():
             self._err_fn(self.t('title_error'), self.t('err_emu_no_game', name=self.window.emulator))
             return False
-        if not w or abs(w / h - 16 / 9) > 0.02:
-            self._err_fn(self.t('title_error'), self.t('err_emu_ratio', w=w, h=h))
+        if not w or w < h:
+            self._err_fn(self.t('title_error'), self.t('err_emu_portrait', w=w, h=h))
             return False
         return True
 

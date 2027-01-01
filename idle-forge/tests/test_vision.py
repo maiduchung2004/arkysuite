@@ -144,8 +144,8 @@ for ax in (150, 825):
     sx, sy = forge.SPREAD['price']
     bad = [p for p in ((px - sx, py - sy), (px + sx, py + sy)) if forge.forbidden_zone(p, 'upgrade')]
     check(f'price tap at arrow {ax} allowed on the Upgrade panel', not bad, str(bad))
-check('every no-click area has a name', set(forge.ZONE_KEYS) == set(forge.FORBIDDEN_ZONES),
-      str(set(forge.ZONE_KEYS) ^ set(forge.FORBIDDEN_ZONES)))
+check('every no-click area has a name', set(forge.ZONE_KEYS) == {*forge.FORBIDDEN_ZONES, 'outside_panel'},
+      str(set(forge.ZONE_KEYS) ^ {*forge.FORBIDDEN_ZONES, 'outside_panel'}))
 for zone, (x0, y0, x1, y1) in forge.FORBIDDEN_ZONES.items():
     centre = ((x0 + x1) // 2, (y0 + y1) // 2)
     check(f'no-click area {zone} detected', forge.forbidden_zone(centre, 'main') == zone)

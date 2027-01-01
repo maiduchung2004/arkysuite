@@ -28,8 +28,8 @@ STRINGS = {
         'vi': 'Thiếu ảnh mẫu assets/{name}.png (chạy build_assets.py).'},
     'err_game_closed': {'en': 'The game or the emulator was closed.', 'vi': 'Game hoặc giả lập đã đóng.'},
     'err_small': {
-        'en': 'The game window is too small (needs at least {min}px wide).',
-        'vi': 'Cửa sổ game quá nhỏ (cần rộng ít nhất {min}px).'},
+        'en': 'The game window is too small (needs at least {min} × {min_h} px).',
+        'vi': 'Cửa sổ game quá nhỏ (cần ít nhất {min} × {min_h} px).'},
     'err_no_capture': {
         'en': 'Cannot capture the game screen (is the window minimized, or was the emulator disconnected?).',
         'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ, hoặc giả lập mất kết nối?).'},
@@ -115,6 +115,7 @@ STRINGS = {
     'zone_popup_prev': {'en': 'the "<" arrow of Promotion Rewards', 'vi': 'mũi tên "<" của Promotion Rewards'},
     'zone_popup_next': {'en': 'the ">" arrow of Promotion Rewards', 'vi': 'mũi tên ">" của Promotion Rewards'},
     'zone_retry_popup': {'en': 'the Retry button after a lost Challenge', 'vi': 'nút Retry khi thua Challenge'},
+    'zone_outside_panel': {'en': 'outside the Upgrade panel', 'vi': 'ngoài bảng Upgrade'},
     'job_sell': {'en': 'sell', 'vi': 'bán đồ'},
     'job_upgrade': {'en': 'upgrade', 'vi': 'nâng cấp'},
     'job_challenge': {'en': 'Challenge', 'vi': 'Challenge'},

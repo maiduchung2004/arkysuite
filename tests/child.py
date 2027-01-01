@@ -240,7 +240,10 @@ elif key == 'auto-labyrinth':
 
         def elapsed(self):
             return 5
-    app.LabyrinthBot = FakeLabyrinth
+
+        def progress(self):
+            return '', 0.0
+    app.LabyrinthBot = app.ExploreBot = FakeLabyrinth
     app.App = watched(app.App)
 elif key == 'gear-check':
     real = app.App

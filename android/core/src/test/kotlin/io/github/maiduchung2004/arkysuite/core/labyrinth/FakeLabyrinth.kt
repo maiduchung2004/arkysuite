@@ -119,6 +119,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
     var iconTurn = 450L
     var iconSteps: (Int) -> Int = { it % 2 }
     var iconStill: (Int) -> Int = { 0 }
+    var turningIconAt: ((Long) -> ShortArray)? = null
     var step = 0
         private set
     var freeRetries = 0
@@ -454,6 +455,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
         override fun topbarOk(img: Img) = img.scene().screen == LabyrinthScreen.EXPLORE && img.scene().topbar
         override fun autoIcon(img: Img): ShortArray {
             val turning = img.scene().auto && img.scene().screen == LabyrinthScreen.EXPLORE
+            if (turning) turningIconAt?.let { return it(pictureAt) }
             return (if (turning) iconSteps else iconStill)(img.scene().number).toShort().let { step -> ShortArray(16) { step } }
         }
 
@@ -606,7 +608,7 @@ class FakeLabyrinth(start: LabyrinthScreen? = LabyrinthScreen.AREA_SELECT, val b
         val MINIMAP_BOX = box(0, 0, 165, 96, Anchor.LEFT)
         val TENT_BOX = box(95, 485, 135, 525, Anchor.LEFT)
         val MAP_CLOSE_BOX = box(700, 474, 938, 520, Anchor.RIGHT)
-        val CAMP_BACK_BOX = box(35, 10, 80, 40, Anchor.CENTER)
+        val CAMP_BACK_BOX = box(35, 10, 80, 40, Anchor.LEFT)
         val TOPIC_BACK_BOX = box(35, 10, 80, 40, Anchor.LEFT)
     }
 }

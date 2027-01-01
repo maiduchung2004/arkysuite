@@ -18,6 +18,7 @@ from test_loop_fake import (AL_CALIB, AUTO_BOX, Clock, FakeVision, FakeWindow, G
 
 NEVER = 99
 SLACK = 1.5
+AUTO_LOOK = laby.AUTO_GAPS * laby.AUTO_GAP[1]  # the longest look at the Auto button
 TENT_BOX = (95, 485, 135, 525)
 ONE_BUTTON = {'area_select': 'Select Team', 'team': 'Start', 'tutorial': 'Skip Tutorial', 'skip': 'Skip',
               'story_skip': 'Skip question', 'tap_close': 'Tap to close', 'clear': 'CLEAR', 'mvp': 'Result',
@@ -271,7 +272,9 @@ class RepeatedTapTests(WaitCase):
                 self.assertEqual(bot.outcome, 'done', bot.result)
                 talks = game.at('Talk')
                 self.assertEqual(len(talks), talked)
-                self.assertGreaterEqual(min(b - a for a, b in zip(talks, talks[1:])), laby.ANSWER_WAIT)
+                self.assertGreaterEqual(talks[1] - talks[0], laby.NPC_WAKE_WAIT)
+                self.assertLess(talks[1] - talks[0], laby.ANSWER_WAIT)
+                self.assertTrue(all(b - a >= laby.ANSWER_WAIT for a, b in zip(talks[1:], talks[2:])))
                 self.assertEqual(logged(logs, 'log_npc_no_new_talk'), lost == NEVER)
 
     def test_camp_button_is_tapped_once_per_junction_three_times_in_all(self):
@@ -374,10 +377,11 @@ def blink(name, every, gap, change, lost=NEVER):
 class BlinkingButtonTests(WaitCase):
     LATEST = 4.0
 
-    def assert_one_wait_or_a_little_more(self, times):
-        for a, b in zip(times, times[1:]):
-            self.assertGreaterEqual(b - a, laby.ANSWER_WAIT - 0.01)
-            self.assertLess(b - a, laby.ANSWER_WAIT + self.LATEST)
+    def assert_one_wait_or_a_little_more(self, name, times):
+        for nth, (a, b) in enumerate(zip(times, times[1:])):
+            wait = laby.NPC_WAKE_WAIT if name == 'Talk' and nth == 0 else laby.ANSWER_WAIT
+            self.assertGreaterEqual(b - a, wait - 0.01)
+            self.assertLess(b - a, wait + self.LATEST + (AUTO_LOOK if name == 'Pin' else 0))
 
     def blinks(self):
         for name in ALL_SITES:
@@ -394,7 +398,7 @@ class BlinkingButtonTests(WaitCase):
             with self.subTest(button=name, every=every, change=change):
                 game, bot, _, _ = blink(name, every, gap, change, lost=1)
                 self.assert_same_end(game, bot, normal)
-                self.assert_one_wait_or_a_little_more(game.at(name)[:2] if name != 'Camp' else [])
+                self.assert_one_wait_or_a_little_more(name, game.at(name)[:2] if name != 'Camp' else [])
 
     def test_a_button_that_vanishes_for_a_moment_gets_three_taps_then_the_known_reason(self):
         for name, every, gap, change in self.blinks():
@@ -405,7 +409,7 @@ class BlinkingButtonTests(WaitCase):
                 taps = game.at(name)
                 self.assertEqual(len(taps), laby.TAPS)
                 if name in SITES:
-                    self.assert_one_wait_or_a_little_more(taps + [game.clock.now])
+                    self.assert_one_wait_or_a_little_more(name, taps + [game.clock.now])
 
     def test_a_button_that_keeps_vanishing_for_longer_stops_after_60_seconds(self):
         still = f'err_static secs={laby.UNKNOWN_WAIT:.0f}'
@@ -702,7 +706,7 @@ class LostConnectionTests(WaitCase):
         self.assertEqual(len([1 for line in logs if 'log_connection_lost' in str(line)]), 1)
         taps = game.at('Reconnect')
         self.assertEqual(len(taps), 2)
-        self.assertLess(taps[0] - game.at('Start')[0], 2.0 + TOO_SHORT_TO_TAP + 2.0 + SLACK)
+        self.assertLess(taps[0] - game.at('Start')[0], 2.0 + TOO_SHORT_TO_TAP + 2.0 + AUTO_LOOK + SLACK)
         self.assert_apart(taps, laby.CONNECTION_TAP_EVERY)
 
     def test_after_the_message_a_moving_battle_goes_on_and_a_still_one_stops_after_30_seconds(self):

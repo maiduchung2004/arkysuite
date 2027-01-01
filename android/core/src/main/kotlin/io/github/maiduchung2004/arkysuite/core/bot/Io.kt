@@ -20,6 +20,9 @@ interface FrameSource {
 interface Tapper {
     fun tap(x: Float, y: Float, durationMs: Long): TapResult
     fun drag(x: Float, y0: Float, y1: Float, durationMs: Long): TapResult
+
+    /** One finger down for [durationMs] or until [over], see [LongPress]. A tapper that cannot do it sends nothing. */
+    fun hold(x: Float, y: Float, durationMs: Long, over: () -> Boolean): TapResult = TapResult.NOT_SENT
 }
 
 enum class AccessibilityState {

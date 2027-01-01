@@ -108,7 +108,7 @@ class LabyrinthBot(
 
     private var stopCause = ""
     private var isMoraleUnread = false
-    private var autoSeen: Boolean? = null
+    private var autoSeen: String? = null
     private var battleAutoLogged: Boolean? = null
     private val placesTraced = HashSet<LabyrinthScreen>()
 
@@ -442,14 +442,15 @@ class LabyrinthBot(
         unsettled: (Img) -> BotError? = { null },
         unanswered: () -> Unit = {},
         since: Long = gameTime(),
+        wait: Long = ANSWER_WAIT,
     ): Img? = proof {
         val shown = Stretch(isAnswer = true)
         val elsewhere = Stretch()
         var img = grab()
         while (!answered(img)) {
             val here = offered(img)
-            if (shown.look(here) >= ANSWER_WAIT) {
-                trace.noAnswer(nameOf(what), ANSWER_WAIT, attempt)
+            if (shown.look(here) >= wait) {
+                trace.noAnswer(nameOf(what), wait, attempt)
                 unanswered()
                 return null
             }
@@ -706,25 +707,32 @@ class LabyrinthBot(
         return null
     }
 
+    /**
+     * Null when the pictures do not agree. The turning icon looks the same again about every 0.5 s, so the gaps are random
+     * and a still icon must match every earlier picture.
+     */
     private fun autoTurning(ready: (Img) -> Boolean): Boolean? {
-        var last = grab().takeIf(ready)?.let(vision::autoIcon) ?: return null
-        var turning = 0
-        var still = 0
-        repeat(AUTO_PAIRS) {
-            nap(AUTO_LOOK_EVERY)
+        val icons = arrayListOf(grab().takeIf(ready)?.let(vision::autoIcon) ?: return null)
+        var changes = 0
+        var still = true
+        repeat(AUTO_GAPS) {
+            nap(random.nextLong(AUTO_GAP.first, AUTO_GAP.last + 1))
             val next = grab().takeIf(ready)?.let(vision::autoIcon) ?: return null
-            if (turned(last, next)) {
-                turning++
-                still = 0
-            } else {
-                still++
-                turning = 0
+            if (turned(icons.last(), next) && ++changes == AUTO_ON_CHANGES) {
+                traceAuto("turns: on")
+                return true
             }
-            if (turning >= AUTO_ON_PAIRS) return true
-            if (still >= AUTO_OFF_PAIRS) return false
-            last = next
+            if (icons.any { turned(it, next) }) still = false
+            icons.add(next)
         }
-        return null
+        traceAuto(if (still) "stands still: off" else "unsure")
+        return if (still) false else null
+    }
+
+    private fun traceAuto(seen: String) {
+        if (seen == autoSeen) return
+        autoSeen = seen
+        trace { "Auto button $seen" }
     }
 
     private fun turned(a: ShortArray, b: ShortArray): Boolean =
@@ -732,12 +740,7 @@ class LabyrinthBot(
 
     private fun setAuto(on: Boolean): Boolean {
         val ready = { img: Img -> screen(img) == LabyrinthScreen.EXPLORE && vision.topbarOk(img) }
-        val turning = autoTurning(ready)
-        if (turning != null && turning != autoSeen) {
-            autoSeen = turning
-            trace { "Auto button ${if (turning) "turns: on" else "stands still: off"}" }
-        }
-        if (turning != !on) return false
+        if (autoTurning(ready) != !on) return false
         val sent = click("Auto", LabyrinthLayout.AUTO_BTN, check = ready)
         if (sent) {
             trace.expectNoScreen()
@@ -884,30 +887,38 @@ class LabyrinthBot(
         return heldBack.ms() > UNKNOWN_WAIT
     }
 
-    private fun talk(who: String, bubble: Pair<Int, Int>) {
-        val sameBubble = { img: Img ->
-            vision.npcBubble(img)?.takeIf { inMaze(img) && near(it, bubble, TARGET_SHIFT, TARGET_SHIFT) }
-        }
-        val waited = route.talkTries > 0 || heldBackTarget == who
-        val sent = clickFound(who, LabyrinthLayout.NPC_SPREAD, if (waited) SETTLE_DEFAULT else SETTLE_NPC, refusal = MOVED) { img ->
-            sameBubble(img)?.let {
-                Pair(it.first + LabyrinthLayout.NPC_TAP_DX, min(LabyrinthLayout.FOUND_TAP_MAX_Y, it.second + LabyrinthLayout.NPC_TAP_DY))
+    private fun talk(who: String, seen: Pair<Int, Int>) {
+        var bubble = seen
+        while (true) {
+            val first = route.talkTries == 0
+            val sameBubble = { img: Img ->
+                vision.npcBubble(img)?.takeIf { inMaze(img) && near(it, bubble, TARGET_SHIFT, NPC_BOB) }
             }
-        }
-        if (!sent) {
-            if (heldBackTooLong(who)) {
-                heldBackTarget = null
-                route.talked()
+            val sent = clickFound(who, LabyrinthLayout.NPC_SPREAD, refusal = MOVED) { img ->
+                sameBubble(img)?.let {
+                    Pair(it.first + LabyrinthLayout.NPC_TAP_DX, min(LabyrinthLayout.FOUND_TAP_MAX_Y, it.second + LabyrinthLayout.NPC_TAP_DY))
+                }
             }
-            return
+            if (!sent) {
+                if (heldBackTooLong(who)) {
+                    heldBackTarget = null
+                    route.talked()
+                }
+                return
+            }
+            heldBackTarget = null
+            route.talked()
+            talkTaps++
+            if (first) log("log_laby_talk_npc")
+            val attempt = "${route.talkTries}/${LabyrinthRoute.TALK_TRIES}"
+            val answer = waitAnswer(
+                who, attempt, { sameBubble(it) != null }, { knownScreen(it) != null && sameBubble(it) == null },
+                wait = if (first) NPC_WAKE_WAIT else ANSWER_WAIT,
+            )
+            if (answer != null) return trace.took(who, attempt)
+            if (!first) return
+            bubble = vision.npcBubble(grab()) ?: return
         }
-        heldBackTarget = null
-        route.talked()
-        talkTaps++
-        log("log_laby_talk_npc")
-        val attempt = "${route.talkTries}/${LabyrinthRoute.TALK_TRIES}"
-        val answer = waitAnswer(who, attempt, { sameBubble(it) != null }, { knownScreen(it) != null && sameBubble(it) == null })
-        if (answer != null) trace.took(who, attempt)
     }
 
     private fun go(step: RouteStep, before: Int?) {
@@ -1517,8 +1528,8 @@ class LabyrinthBot(
         const val SETTLE_RESULT = 1_500L
         const val SETTLE_POPUP = 600L
         const val SETTLE_CAMP = 400L
-        /** The NPC's own speech box takes no tap for about 3 s after the bubble shows. */
-        const val SETTLE_NPC = 3_000L
+        /** The NPC ignores the first tap however long its bubble was in sight, so the second one follows soon. */
+        const val NPC_WAKE_WAIT = 600L
         const val GONE_HOLD = 750L
         const val LOOP_SLEEP = 100L
         const val ELSEWHERE_WAIT = 15_000L
@@ -1540,10 +1551,9 @@ class LabyrinthBot(
         const val PORTAL_WAIT = 6_000L
         const val AUTO_ASSIGN_WAIT = 600_000L
         const val AUTO_CHECK_EVERY = 20_000L
-        const val AUTO_LOOK_EVERY = 300L
-        const val AUTO_PAIRS = 8
-        const val AUTO_ON_PAIRS = 2
-        const val AUTO_OFF_PAIRS = 3
+        val AUTO_GAP = 100L..600L
+        const val AUTO_GAPS = 6
+        const val AUTO_ON_CHANGES = 2
         const val AUTO_TAP_WAIT = 800L
         const val BATTLE_AUTO_EVERY = 10_000L
         const val BATTLE_AUTO_AGAIN = 1_200L
@@ -1557,6 +1567,8 @@ class LabyrinthBot(
         const val CAMP_HERO_NEAR = 25
         const val DIALOG_EVERY = 500L
         const val TARGET_SHIFT = 8
+        /** The bubble moves up and down by 13. */
+        const val NPC_BOB = 16
         const val LABEL_BOB = 24
         const val PIN_SHIFT = 4
         const val CLEAR_FIRST = 2_100L

@@ -929,11 +929,12 @@ class HubTest(unittest.TestCase):
                                             f'a.{bar}.buttons["github"].invoke(); out = got'), ['https://github.com/maiduchung2004/arkysuite'])
         menu = self.ask(self.shop, 'import support; menus = []; tk.Menu.tk_popup = lambda m, x, y: menus.append(m); '
                                    'support.QR_FILE = "missing.png"; a.bar.buttons["sponsor"].invoke(); m = menus[0]; '
-                                   'out = [(m.entrycget(i, "label"), m.entrycget(i, "state")) for i in (0, 1, 2)]; '
-                                   'got = []; support.webbrowser.open = got.append; m.invoke(2); out.append(got)')
+                                   'out = [(m.entrycget(i, "label"), m.entrycget(i, "state")) for i in (0, 1, 2, 3)]; '
+                                   'got = []; support.webbrowser.open = got.append; m.invoke(2); m.invoke(3); out.append(got)')
         self.assertEqual(menu, [['Bank transfer QR (Vietnam) (coming soon)', 'disabled'],
                                 ['Contributor leaderboard', 'normal'],
-                                ['GitHub Sponsors', 'normal'], ['https://github.com/sponsors/maiduchung2004']])
+                                ['Ko-fi / PayPal', 'normal'], ['GitHub Sponsors', 'normal'],
+                                ['https://ko-fi.com/arkysuite', 'https://github.com/sponsors/maiduchung2004']])
 
         self.ask(self.draft, 'a.toggle_compact()')
         self.wait(lambda: not h.menu.winfo_ismapped(), what='ẩn danh sách')

@@ -18,10 +18,12 @@ GOLD_PER_REFRESH = 5000
 MAX_COOLDOWN_WAIT = 600.0
 UNVERIFIED_HERO_LIMIT = 3
 # Seconds a screen must be in sight before its first tap: the game draws the button but ignores a tap while the screen
-# still opens. Measured: Buy ignored at 0.1 and taken at 0.6; the result's Confirm ignored at 0.15. Lists and team
-# screens took every first tap (77 of 77).
+# still opens. Measured: Buy ignored at 0.1 and taken at 0.6; the result's Confirm ignored at 0.15. Team screens took every
+# first tap. A list coming back after a battle breaks the beaten opponent's row first: ignored at 0-0.3 (10 of 10), taken
+# at 0.8.
 POPUP_SETTLE = 0.6
 RESULT_SETTLE = 1.5
+LIST_SETTLE = 1.0
 SETTLE = {
     **dict.fromkeys(('victory', 'quick_victory', 'defeat'), RESULT_SETTLE),
     **dict.fromkeys(('friendship_up', 'promotion_reward', 'rank_up', 'purchase_flags', 'purchase_quick_match',
@@ -111,6 +113,7 @@ class ArenaRun:
     NPC_TEAM = {'npc_team_ready', 'npc_team_quick'}
     BATTLE_TEAM = {'battle_team_ready', 'battle_team_quick'}
     OPPONENTS = {'opponents', 'opponents_selected', 'opponents_retry'}
+    LISTS = OPPONENTS | {'npc_list', 'npc_selected'}
 
     def __init__(self, options, started, *, choose=random.choice):
         self.options = options
@@ -121,6 +124,8 @@ class ArenaRun:
         self.sent_at = started
         self.answer_from = started  # the server still answers under its spinner: every answer wait starts again after it
         self.seen_at = started
+        self.list_due = False  # a battle ended and its list is not on screen yet
+        self.list_since = started - LIST_SETTLE
         self.screen = self.selected_slot = None
         self.battles = self.wins = self.losses = self.loss_streak = self.purchases = 0
         self.free_refreshes = 0
@@ -291,7 +296,7 @@ class ArenaRun:
 
     def count_result(self, screen, now):
         self.battles += 1
-        self.activity = True
+        self.activity = self.list_due = True
         self.list_taps.clear()
         if screen == 'defeat':
             self.losses += 1
@@ -322,6 +327,8 @@ class ArenaRun:
         if (screen, frame.selected_slot) != (self.screen, self.selected_slot):
             self.screen, self.selected_slot = screen, frame.selected_slot
             self.seen_at = now
+        if self.list_due and screen in self.LISTS:
+            self.list_due, self.list_since = False, now
         self.auto_off_looks = self.auto_off_looks + 1 if screen == 'battle_auto_off' else 0
         if screen in self.OPPONENTS:
             if frame is not self.list_frame:
@@ -339,6 +346,8 @@ class ArenaRun:
         if screen == 'popup_refresh_paid' and self.pending not in ('refresh_paid', 'confirm_refresh_paid', 'cancel_refresh'):
             return self.stop('UNEXPECTED_POPUP')
         if now - self.seen_at < SETTLE.get(screen, 0):
+            return None
+        if now - self.list_since < LIST_SETTLE and not self.pending:
             return None
         if self.pending:
             return self._resolve(frame, now, filter_result=filter_result)

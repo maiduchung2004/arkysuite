@@ -13,7 +13,7 @@ CAPTURES = 12
 CLICK_AT = 2
 
 
-class FakeWindow:
+class FakeEmulator:
     def __init__(self):
         self.captures = 0
         self.rec = None
@@ -24,14 +24,16 @@ class FakeWindow:
     def cursor_on_game(self):
         return 480, 270
 
-    def to_base(self, x, y):
-        return x // 2, y // 2
-
     def capture(self):
         self.captures += 1
         if self.captures >= CAPTURES:
             self.rec.stop()
         return (SCREEN_A if self.captures <= 3 else SCREEN_B).copy()
+
+
+class FakeWindow(FakeEmulator):
+    def to_base(self, x, y):
+        return x // 2, y // 2
 
 
 class FakeMouse:
@@ -57,7 +59,14 @@ def main():
     clicks = [f for f in files if '_click_' in f]
     with open(os.path.join(rec.folder, 'clicks.csv'), encoding='utf-8') as f:
         rows = list(csv.reader(f))
+    emulator = FakeEmulator()
+    arb.win32api = FakeMouse(emulator)
+    emulator.rec = arb.Recorder(emulator, on_log=lambda m, level: None)
+    emulator.rec.folder += '_emulator'
+    emulator.rec._run()
+    kept = sorted(os.listdir(emulator.rec.folder))
     return report([
+        ('giả lập: vẫn ghi đủ màn hình, không có ảnh cú bấm', len(kept) == 3 and not any('_click_' in f for f in kept), str(kept)),
         ('Recorder chụp trong vòng lặp', win.captures >= CAPTURES, f'{win.captures} lần chụp'),
         ('lưu ảnh màn hình đổi (khung đầu + khi đổi màn)', len(screens) == 2, str(screens)),
         ('lưu ảnh trước cú bấm, tên có toạ độ khung chuẩn',

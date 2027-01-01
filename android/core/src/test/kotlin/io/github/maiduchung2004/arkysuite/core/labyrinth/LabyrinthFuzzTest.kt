@@ -383,7 +383,7 @@ class LabyrinthFuzzTest {
                 }
                 assertEquals("$name, away $ms ms at sleep $at of $count\n${run.story()}", calm.ending, run.ending)
                 assertEquals(name, calm.watch.names.count { it == TapTable.START }, run.watch.names.count { it == TapTable.START })
-                if (ms > 1_000 && run.f.awayUntil <= run.f.clock.t) assertTrue("$name, minutes", run.bot.elapsedMs() < run.f.elapsed - ms + LabyrinthBot.SETTLE_NPC + 500)
+                if (ms > 1_000 && run.f.awayUntil <= run.f.clock.t) assertTrue("$name, minutes", run.bot.elapsedMs() < run.f.elapsed - ms + LabyrinthBot.SETTLE_RESULT + 500)
             }
         }
     }

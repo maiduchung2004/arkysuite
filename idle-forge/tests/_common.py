@@ -340,6 +340,49 @@ def connection_frame():
     return img
 
 
+# Base width: how far the game moves its left, middle and right groups (measured on BlueStacks at 2160, 2340, 2400 and
+# 2520 x 1080).
+WIDE_SHIFTS = {1080: (0, 60, 120), 1170: (0, 105, 210), 1200: (8, 120, 232), 1260: (38, 150, 262)}
+LEFT_AREAS = ((0, 0, 260, 54), (0, 270, 150, forge.BASE_H))
+RIGHT_AREAS = ((720, 40, forge.BASE_W, 150), (826, 220, forge.BASE_W, forge.BASE_H))
+PANEL_TOP = 194
+
+
+def widen(img, width, state=None):
+    """A BASE_W-wide frame as the game draws it on a `width`-wide one."""
+    if width == forge.BASE_W:
+        return img
+    if state == 'connection':
+        return cv2.resize(img, (width, forge.BASE_H))
+    left, mid, right = WIDE_SHIFTS[width]
+    empty = cv2.resize(img[300:301, 300:301], (width, forge.BASE_H))
+    out, rest = empty.copy(), img.copy()
+    for x0, y0, x1, y1 in LEFT_AREAS + RIGHT_AREAS:
+        rest[y0:y1, x0:x1] = img[300, 300]
+    out[:, mid:mid + forge.BASE_W] = rest
+    for areas, dx in ((LEFT_AREAS, left), (RIGHT_AREAS, right)):
+        for x0, y0, x1, y1 in areas:
+            out[y0:y1, x0 + dx:x1 + dx] = img[y0:y1, x0:x1]
+    if state == 'upgrade':
+        out[PANEL_TOP:] = (236, 240, 244)
+        out[PANEL_TOP:, left:left + forge.BASE_W] = img[PANEL_TOP:]
+    return out
+
+
+def narrow(point, width, state=None):
+    """The point of widen()'s source frame under `point`."""
+    x, y = point
+    if width == forge.BASE_W:
+        return x, y
+    left, mid, right = WIDE_SHIFTS[width]
+    if state == 'upgrade' and y >= PANEL_TOP:
+        return x - left, y
+    for areas, dx in ((LEFT_AREAS, left), (RIGHT_AREAS, right)):
+        if any(x0 + dx <= x < x1 + dx and y0 <= y < y1 for x0, y0, x1, y1 in areas):
+            return x - dx, y
+    return x - mid, y
+
+
 def setup_app():
     import app
     import hotkey

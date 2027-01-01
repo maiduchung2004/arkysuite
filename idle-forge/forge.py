@@ -11,7 +11,7 @@
   ANSWER_WAIT after the last. Sell All and price buttons: only while the storage or card is unchanged, Stop is not
   pressed and time is left; one sale or purchase is counted once.
 - FORBIDDEN_ZONES is checked in send_tap() before every tap, retaps included.
-Coordinates are on the BASE_W x BASE_H frame (shared/base_frame.py), scaled to the window size.
+Coordinates are measured on a BASE_W x BASE_H picture; place() moves them on a wider one (shared/base_layout.py).
 """
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ from i18n import t
 import steam_window
 import tap_random
 from adb_game import restore_emulator
+from base_layout import layout, shift_pt, shift_reg
 import history_ui
 from bot_base import (IDLE_FROZEN_CHECK, WAKE_COOLDOWN, DiagBuffer, VisionMixin, is_picture_frozen, prepare_emulator,
                       wake_frozen_window)
@@ -51,50 +52,81 @@ SETTINGS = os.path.join(DATA, 'settings.json')
 HISTORY = os.path.join(LOGS, 'history.csv')
 DIAG = os.path.join(LOGS, 'diag')
 
-TITLE_REGION = (24, 0, 234, 50)
-CRAFTING_LABEL_REGION = (213, 452, 333, 498)
-UPGRADE_HEADER_REGION = (397, 193, 557, 239)
-TAP_CLOSE_REGION = (377, 492, 587, BASE_H)
-STORAGE_TITLE_REGION = (417, 54, 542, 100)
-SELL_ALL_REGION = (417, 442, 547, 493)
-LEVELUP_TITLE_REGION = (377, 89, 587, 145)
-CRAFTING_TITLE_REGION = (412, 104, 552, 145)
-REQUEST_TAB_REGION = (298, 67, 468, 110)
-REQUEST_FOOTER_REGION = (277, 408, 545, 467)
-CHALLENGE_TITLE_REGION = (387, 104, 577, 145)
-CHALLENGE_BTN_BAND = (398, 450, 562, 465)
-CHALLENGE_BTN_TEXT = (437, 463, 523, 487)
-FULL_BADGE_REGION = (636, 417, 766, 463)
+LEFT_GROUP, CENTRE_GROUP, RIGHT_GROUP, FULL_WIDTH = range(4)
+
+
+class Placed(tuple):
+    """Coordinates on a BASE_W-wide picture and the group of the game's layout that carries them on a wider one.
+    A plain tuple is already in picture coordinates: found buttons, and what android/tools/export_forge.py sets here."""
+    def __new__(cls, anchor, *xy):
+        spot = super().__new__(cls, xy)
+        spot.anchor = anchor
+        return spot
+
+
+def place(img, spot):
+    """Point or region `spot` in the coordinates of `img`; a FULL_WIDTH region takes the whole width."""
+    if not isinstance(spot, Placed) or img.shape[1] == BASE_W:
+        return spot
+    if spot.anchor == FULL_WIDTH:
+        return 0, spot[1], img.shape[1], spot[3]
+    dx = layout(img)[spot.anchor]
+    return shift_pt(spot, dx) if len(spot) == 2 else shift_reg(spot, dx, img.shape[1])
+
+
+def place_x(img, span):
+    """(x0, x1) in the coordinates of `img`; a FULL_WIDTH span reaches from the left group to the right one."""
+    if not isinstance(span, Placed) or img.shape[1] == BASE_W:
+        return span
+    dx = layout(img)
+    first, last = (LEFT_GROUP, RIGHT_GROUP) if span.anchor == FULL_WIDTH else (span.anchor, span.anchor)
+    return span[0] + dx[first], span[1] + dx[last]
+
+
+TITLE_REGION = Placed(LEFT_GROUP, 24, 0, 234, 50)
+CRAFTING_LABEL_REGION = Placed(CENTRE_GROUP, 213, 452, 333, 498)
+UPGRADE_HEADER_REGION = Placed(FULL_WIDTH, 397, 193, 557, 239)
+TAP_CLOSE_REGION = Placed(CENTRE_GROUP, 377, 492, 587, BASE_H)
+STORAGE_TITLE_REGION = Placed(CENTRE_GROUP, 417, 54, 542, 100)
+SELL_ALL_REGION = Placed(CENTRE_GROUP, 417, 442, 547, 493)
+LEVELUP_TITLE_REGION = Placed(CENTRE_GROUP, 377, 89, 587, 145)
+CRAFTING_TITLE_REGION = Placed(CENTRE_GROUP, 412, 104, 552, 145)
+REQUEST_TAB_REGION = Placed(CENTRE_GROUP, 298, 67, 468, 110)
+REQUEST_FOOTER_REGION = Placed(CENTRE_GROUP, 277, 408, 545, 467)
+CHALLENGE_TITLE_REGION = Placed(CENTRE_GROUP, 387, 104, 577, 145)
+CHALLENGE_BTN_BAND = Placed(CENTRE_GROUP, 398, 450, 562, 465)
+CHALLENGE_BTN_TEXT = Placed(CENTRE_GROUP, 437, 463, 523, 487)
+FULL_BADGE_REGION = Placed(CENTRE_GROUP, 636, 417, 766, 463)
 STORAGE_COUNT_REGION = (633, 459, 729, 486)
-FEVER_TEXT_REGION = (730, 475, 820, 518)
+FEVER_TEXT_REGION = Placed(CENTRE_GROUP, 730, 475, 820, 518)
 FEVER_GLOW_ROWS = (530, BASE_H)
-FEVER_GLOW_X = (298, 616)
-UPGRADE_BADGE_BOX = (50, 283, 81, 326)
-UPGRADE_NEW_BOX = (12, 310, 38, 336)
-CHALLENGE_DOTS = ((452, 114), (470, 114), (489, 114), (507, 114))
-RETRY_REGION = (39, 442, 145, BASE_H)
-RESULT_TITLE_REGION = (536, 114, 766, 199)
-RESULT_BUTTONS_REGION = (377, 358, 587, 428)
-RETRY_ASK_REGION = (436, 214, 684, 274)
+FEVER_GLOW_X = Placed(CENTRE_GROUP, 298, 616)
+UPGRADE_BADGE_BOX = Placed(LEFT_GROUP, 50, 283, 81, 326)
+UPGRADE_NEW_BOX = Placed(LEFT_GROUP, 12, 310, 38, 336)
+CHALLENGE_DOTS = tuple(Placed(CENTRE_GROUP, x, 114) for x in (452, 470, 489, 507))
+RETRY_REGION = Placed(LEFT_GROUP, 39, 442, 145, BASE_H)
+RESULT_TITLE_REGION = Placed(CENTRE_GROUP, 536, 114, 766, 199)
+RESULT_BUTTONS_REGION = Placed(CENTRE_GROUP, 377, 358, 587, 428)
+RETRY_ASK_REGION = Placed(CENTRE_GROUP, 436, 214, 684, 274)
 RETRY_ASK_THRESHOLD = 0.80
-CHALLENGE_INTRO_REGION = (425, 245, 530, 330)
+CHALLENGE_INTRO_REGION = Placed(CENTRE_GROUP, 425, 245, 530, 330)
 INTRO_THRESHOLD = 0.75
-REQUEST_DOT_BOX = (16, 390, 42, 414)
-REQUEST_BAND = (99, 325, 863, 346)
-REQUEST_DAILY_PATCH = (437, 85, 467, 94)
-REQUEST_SPECIAL_PATCH = (641, 85, 666, 94)
+REQUEST_DOT_BOX = Placed(LEFT_GROUP, 16, 390, 42, 414)
+REQUEST_BAND = Placed(CENTRE_GROUP, 99, 325, 863, 346)
+REQUEST_DAILY_PATCH = Placed(CENTRE_GROUP, 437, 85, 467, 94)
+REQUEST_SPECIAL_PATCH = Placed(CENTRE_GROUP, 641, 85, 666, 94)
 REQUEST_TAB_WARM_GAP = 6
-REQUEST_COMPLETE_REGION = (135, 253, 231, 284)
+REQUEST_COMPLETE_REGION = Placed(CENTRE_GROUP, 135, 253, 231, 284)
 REQUEST_COMPLETE_SLOTS = (0, 159, 317, 475)
 REQUEST_COMPLETE_THRESHOLD = 0.5
-REQUEST_CARDS_REGION = (99, 160, 863, 415)
-MISSION_CARD = (740, 55, 939, 129)
-MISSION_RING = ((725, 42, 951, 141), (732, 49, 944, 135))
+REQUEST_CARDS_REGION = Placed(CENTRE_GROUP, 99, 160, 863, 415)
+MISSION_CARD = Placed(RIGHT_GROUP, 740, 55, 939, 129)
+MISSION_RING = (Placed(RIGHT_GROUP, 725, 42, 951, 141), Placed(RIGHT_GROUP, 732, 49, 944, 135))
 DOT_R = 3
-PRICE_ROW_REGION = (0, 437, BASE_W, 493)
+PRICE_ROW_REGION = Placed(FULL_WIDTH, 0, 437, BASE_W, 493)
 CARD_HALF_W = 80
 CARD_ROWS = (273, 497)
-PANEL_REGION = (0, 239, BASE_W, 507)
+PANEL_REGION = Placed(FULL_WIDTH, 0, 239, BASE_W, 507)
 PRICE_COIN_THRESHOLD = 0.80
 UPGRADE_LOCK_THRESHOLD = 0.80
 UPGRADE_COMPLETE_THRESHOLD = 0.70
@@ -105,24 +137,26 @@ CARD_SLOT_TOL = 6
 CARD_PILL = (-16, 107)
 MIN_FULL_SLOTS = 3
 UPGRADE_PANEL_X = (0, BASE_W)
-UPGRADE_PANEL_INNER_X = (18, 941)
-STORAGE_PANEL = (189, 60, 775, 497)
-STORAGE_COUNT_STRIP = (420, 94, 540, 122)
+UPGRADE_PANEL_INNER_X = Placed(FULL_WIDTH, 18, 941)
+STORAGE_PANEL = Placed(CENTRE_GROUP, 189, 60, 775, 497)
+STORAGE_COUNT_STRIP = Placed(CENTRE_GROUP, 420, 94, 540, 122)
+CHALLENGE_BTN_REGION = Placed(CENTRE_GROUP, 388, 438, 576, 502)
 
-STORAGE_TAP = (668, 468)
-SELL_ALL = (BASE_W // 2, 466)
-UPGRADE_BTN = (47, 338)
-UPGRADE_CLOSE = (646, 159)
-CHALLENGE_LABEL = (BASE_W // 2, 98)
-CHALLENGE_BTN = (BASE_W // 2, 474)
-BACK_BTN = (437, 390)
-RETRY_BTN = (526, 390)
-RETRY_CONFIRM_BTN = (560, 345)
-CONFIRM_BTN = (BASE_W // 2, 388)
-MISSION_TAP = (838, 91)
-REQUEST_TAP = (54, 418)
+STORAGE_TAP = Placed(CENTRE_GROUP, 668, 468)
+SELL_ALL = Placed(CENTRE_GROUP, BASE_W // 2, 466)
+UPGRADE_BTN = Placed(LEFT_GROUP, 47, 338)
+UPGRADE_CLOSE = Placed(CENTRE_GROUP, 646, 159)
+CHALLENGE_LABEL = Placed(CENTRE_GROUP, BASE_W // 2, 98)
+CHALLENGE_BTN = Placed(CENTRE_GROUP, BASE_W // 2, 474)
+BACK_BTN = Placed(CENTRE_GROUP, 437, 390)
+RETRY_BTN = Placed(CENTRE_GROUP, 526, 390)
+RETRY_CONFIRM_BTN = Placed(CENTRE_GROUP, 560, 345)
+CONFIRM_BTN = Placed(CENTRE_GROUP, BASE_W // 2, 388)
+MISSION_TAP = Placed(RIGHT_GROUP, 838, 91)
+REQUEST_TAP = Placed(LEFT_GROUP, 54, 418)
 REQUEST_CARD_DX, REQUEST_CARD_Y, REQUEST_CARD_MAX_X = 22, 227, 839
-FEVER_TAP = (773, 483)
+FEVER_TAP = Placed(CENTRE_GROUP, 773, 483)
+RECONNECT_TAP = Placed(CENTRE_GROUP, *CONNECTION_TAP)
 PRICE_TAP_DX, PRICE_TAP_Y = -8, 470
 SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close_upgrade': (10, 8),
           'challenge_label': (25, 5), 'challenge_btn': (35, 6), 'fever': (8, 8), 'price': (6, 4),
@@ -131,20 +165,21 @@ SPREAD = {'storage': (25, 5), 'sell_all': (40, 8), 'upgrade_btn': (8, 8), 'close
           'connection': (40, 10)}
 
 FORBIDDEN_ZONES = {
-    'back': (0, 0, 45, 50),
-    'help': (210, 2, 257, 47),
-    'mission': (730, 44, 955, 145),
-    'exchange': (34, 452, 135, BASE_H),
-    'request': (9, 382, 90, 460),
-    'skills': (860, 223, 931, 390),
-    'strike': (826, 397, BASE_W, BASE_H),
-    'popup_prev': (84, 238, 145, 319),
-    'popup_next': (814, 238, 880, 319),
-    'retry_popup': (496, 358, 562, 428),
+    'back': Placed(LEFT_GROUP, 0, 0, 45, 50),
+    'help': Placed(LEFT_GROUP, 210, 2, 257, 47),
+    'mission': Placed(RIGHT_GROUP, 730, 44, 955, 145),
+    'exchange': Placed(LEFT_GROUP, 34, 452, 135, BASE_H),
+    'request': Placed(LEFT_GROUP, 9, 382, 90, 460),
+    'skills': Placed(RIGHT_GROUP, 860, 223, 931, 390),
+    'strike': Placed(RIGHT_GROUP, 826, 397, BASE_W, BASE_H),
+    'popup_prev': Placed(CENTRE_GROUP, 84, 238, 145, 319),
+    'popup_next': Placed(CENTRE_GROUP, 814, 238, 880, 319),
+    'retry_popup': Placed(CENTRE_GROUP, 496, 358, 562, 428),
 }
 ZONE_KEYS = {'back': 'zone_back', 'help': 'zone_help', 'mission': 'zone_mission', 'exchange': 'zone_exchange',
              'request': 'zone_request', 'skills': 'zone_skills', 'strike': 'zone_strike',
-             'popup_prev': 'zone_popup_prev', 'popup_next': 'zone_popup_next', 'retry_popup': 'zone_retry_popup'}
+             'popup_prev': 'zone_popup_prev', 'popup_next': 'zone_popup_next', 'retry_popup': 'zone_retry_popup',
+             'outside_panel': 'zone_outside_panel'}
 UPGRADE_ZONES = ('back', 'help', 'mission')
 
 SCREEN_THRESHOLD = 0.75
@@ -182,7 +217,7 @@ CLOSE_WORDS = 1.0
 SETTLE_DEFAULT = 0.3
 # The game ignores a tap made right after the storage closes (measured: 0.35 s after the forge showed again).
 SALE_SETTLE = 1.0
-STAMINA_REGION = (219, 323, 308, 413)
+STAMINA_REGION = Placed(CENTRE_GROUP, 219, 323, 308, 413)
 STAMINA_MIN = 150
 STAMINA_MAX = 850
 TIRED_RECHECK = 0.5
@@ -273,15 +308,38 @@ class GameWindow(steam_window.GameWindow):
         return stop_error(key)
 
 
-def forbidden_zone(point, screen=None, allow=()):
+def upgrade_panel_x(img):
+    """(x0, x1) in which the Upgrade panel shows cards."""
+    return UPGRADE_PANEL_X if img.shape[1] == BASE_W else place_x(img, UPGRADE_PANEL_INNER_X)
+
+
+def price_tap_fits(img, ax):
+    """False: the card at the edge of a wide panel is cut off too far to tap its price."""
+    if img.shape[1] == BASE_W:
+        return True
+    (x0, x1), x, spread = upgrade_panel_x(img), ax + PRICE_TAP_DX, SPREAD['price'][0]
+    return x0 <= x - spread and x + spread < x1
+
+
+def request_card_tap(img, dot_x):
+    return min(dot_x + REQUEST_CARD_DX, REQUEST_CARD_MAX_X + layout(img)[CENTRE_GROUP]), REQUEST_CARD_Y
+
+
+def forbidden_zone(point, screen=None, allow=(), img=None):
+    """`point` is in the coordinates of `img` (None: a BASE_W-wide picture)."""
     x, y = point
     names = UPGRADE_ZONES if screen == 'upgrade' else FORBIDDEN_ZONES
     for name in names:
         if name in allow:
             continue
-        x0, y0, x1, y1 = FORBIDDEN_ZONES[name]
+        zone = FORBIDDEN_ZONES[name]
+        x0, y0, x1, y1 = zone if img is None else place(img, zone)
         if x0 <= x < x1 and y0 <= y < y1:
             return name
+    if screen == 'upgrade' and img is not None and img.shape[1] != BASE_W:
+        x0, x1 = upgrade_panel_x(img)
+        if not x0 <= x < x1:
+            return 'outside_panel'
     return None
 
 
@@ -297,7 +355,7 @@ def _orange(img):
 
 
 def digit_ink(img, x_off=0):
-    """x_off: horizontal shift of the middle group on frames wider than BASE_W."""
+    """x_off: layout(img)[CENTRE_GROUP]."""
     x0, y0, x1, y1 = STORAGE_COUNT_REGION
     return 255.0 - img[y0:y1, x0 + x_off:x1 + x_off, 1].astype(np.float32)
 
@@ -451,6 +509,10 @@ class Vision(VisionMixin):
 
     is_connection_error = staticmethod(steam_window.connection_error)
 
+    @staticmethod
+    def best(img, tmpl, region):
+        return VisionMixin.best(img, tmpl, place(img, region))
+
     def forge_state(self, img):
         """'bright': the Forge screen landmark (title text) is lit; 'covered': present but dimmed (popup);
         None: not found."""
@@ -557,17 +619,17 @@ class Vision(VisionMixin):
         return self.best(img, self.t['full_badge'], FULL_BADGE_REGION)[0] >= FULL_THRESHOLD
 
     def storage_count(self, img):
-        return read_storage_count(img, self.digits)
+        return read_storage_count(img, self.digits, layout(img)[CENTRE_GROUP])
 
     def fever_active(self, img):
         y0, y1 = FEVER_GLOW_ROWS
-        x0, x1 = FEVER_GLOW_X
+        x0, x1 = place_x(img, FEVER_GLOW_X)
         return float(_orange(img[y0:y1, x0:x1]).mean()) >= GLOW_ORANGE
 
     @staticmethod
     def stamina(img):
         """Number of blue pixels in the stamina ring around Artena's portrait (full is about 620, tired 0-17)."""
-        x0, y0, x1, y1 = STAMINA_REGION
+        x0, y0, x1, y1 = place(img, STAMINA_REGION)
         p = img[y0:y1, x0:x1].astype(np.int16)
         b, r = p[..., 0], p[..., 2]
         return int(((b - r > 60) & (b > 120)).sum())
@@ -582,12 +644,12 @@ class Vision(VisionMixin):
                 and not self.fever_active(img))
 
     def upgrade_badge(self, img):
-        x0, y0, x1, y1 = UPGRADE_BADGE_BOX
+        x0, y0, x1, y1 = place(img, UPGRADE_BADGE_BOX)
         return int(_orange(img[y0:y1, x0:x1]).sum()) >= BADGE_MIN_PIXELS
 
     @staticmethod
     def _has_new_badge(img, region):
-        x0, y0, x1, y1 = region
+        x0, y0, x1, y1 = place(img, region)
         box = img[y0:y1, x0:x1]
         return (int(_request_orange(box).sum()) >= REQUEST_DOT_MIN
                 and int((box.min(axis=2) > 200).sum()) >= REQUEST_DOT_WHITE)
@@ -603,11 +665,11 @@ class Vision(VisionMixin):
         return bool(g > 110 and g - r > 20 and g - b > 50)
 
     def challenge_dots(self, img):
-        return sum(self.dot_green(img, c) for c in CHALLENGE_DOTS)
+        return sum(self.dot_green(img, place(img, c)) for c in CHALLENGE_DOTS)
 
     @staticmethod
     def mission_glow(img):
-        (ox0, oy0, ox1, oy1), _ = MISSION_RING
+        ox0, oy0, ox1, oy1 = place(img, MISSION_RING[0])
         p = img[oy0:oy1, ox0:ox1][_MISSION_MASK].astype(np.int16)
         b, g, r = p[:, 0], p[:, 1], p[:, 2]
         return float(((r > 200) & (g > 170) & (r - b > 25)).mean())
@@ -618,7 +680,7 @@ class Vision(VisionMixin):
     @staticmethod
     def request_dot(img):
         """Orange dot on the Request button; the "N" badge (white letter) does not count."""
-        x0, y0, x1, y1 = REQUEST_DOT_BOX
+        x0, y0, x1, y1 = place(img, REQUEST_DOT_BOX)
         box = img[y0:y1, x0:x1]
         return (int(_request_orange(box).sum()) >= REQUEST_DOT_MIN
                 and int((box.min(axis=2) > 200).sum()) < REQUEST_DOT_WHITE)
@@ -630,7 +692,7 @@ class Vision(VisionMixin):
     @staticmethod
     def request_daily_tab(img):
         def warm(region):
-            x0, y0, x1, y1 = region
+            x0, y0, x1, y1 = place(img, region)
             patch = img[y0:y1, x0:x1].reshape(-1, 3).astype(np.int32)
             return float((patch[:, 2] - patch[:, 0]).mean()) if patch.size else 0.0
         return warm(REQUEST_SPECIAL_PATCH) - warm(REQUEST_DAILY_PATCH) >= REQUEST_TAB_WARM_GAP
@@ -643,7 +705,7 @@ class Vision(VisionMixin):
 
     @staticmethod
     def request_dots_under_banner(img):
-        x0, y0, x1, y1 = REQUEST_BAND
+        x0, y0, x1, y1 = place(img, REQUEST_BAND)
         mask = _request_orange(img[y0:y1, x0:x1]).astype(np.uint8)
         n, _, stats, cents = cv2.connectedComponentsWithStats(mask, connectivity=8)
         return sorted(int(round(cents[i][0])) + x0 for i in range(1, n)
@@ -654,7 +716,7 @@ class Vision(VisionMixin):
         Covered, dimmed, sliding or unsure: False, so the day is not locked."""
         if not self.request_daily_tab(img):
             return False
-        x0, y0, x1, y1 = REQUEST_COMPLETE_REGION
+        x0, y0, x1, y1 = place(img, REQUEST_COMPLETE_REGION)
         for dx in REQUEST_COMPLETE_SLOTS:
             score, bright, _ = self._locate(img, 'request_complete', (x0 + dx, y0, x1 + dx, y1))
             if not (score >= REQUEST_COMPLETE_THRESHOLD and bright > COVERED_BRIGHT):
@@ -667,11 +729,11 @@ class Vision(VisionMixin):
     @staticmethod
     def button_style(img):
         """Returns (background brightness, background saturation, white text pixel count) of the Challenge button."""
-        x0, y0, x1, y1 = CHALLENGE_BTN_BAND
+        x0, y0, x1, y1 = place(img, CHALLENGE_BTN_BAND)
         band = img[y0:y1, x0:x1]
         mean = float(cv2.cvtColor(band, cv2.COLOR_BGR2GRAY).mean())
         sat = float(cv2.cvtColor(band, cv2.COLOR_BGR2HSV)[..., 1].mean())
-        x0, y0, x1, y1 = CHALLENGE_BTN_TEXT
+        x0, y0, x1, y1 = place(img, CHALLENGE_BTN_TEXT)
         white = int((cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY) > 235).sum())
         return mean, sat, white
 
@@ -685,7 +747,7 @@ class Vision(VisionMixin):
         return None
 
     def price_arrows(self, img):
-        x0, y0, x1, y1 = PRICE_ROW_REGION
+        x0, y0, x1, y1 = place(img, PRICE_ROW_REGION)
         tmpl = self.t['price_arrow']
         th, tw = tmpl.shape[:2]
         res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
@@ -703,7 +765,7 @@ class Vision(VisionMixin):
         return sorted(points)
 
     def _row_hits(self, img, name, threshold):
-        x0, y0, x1, y1 = PRICE_ROW_REGION
+        x0, y0, x1, y1 = place(img, PRICE_ROW_REGION)
         tmpl = self.t[name]
         th, tw = tmpl.shape[:2]
         res = cv2.matchTemplate(img[y0:y1, x0:x1], tmpl, cv2.TM_CCOEFF_NORMED)
@@ -720,7 +782,7 @@ class Vision(VisionMixin):
         """True: a priced card remains. False: every fully visible card (at least MIN_FULL_SLOTS) is complete or
         level-locked. None: unsure. With no coin / arrow, cards are located from the lock / "Complete" marks
         (centre - CARD_ANCHOR_DX) on a CARD_PITCH grid."""
-        px0, px1 = UPGRADE_PANEL_X
+        px0, px1 = upgrade_panel_x(img)
         coins = [x for x in self._row_hits(img, 'price_coin', PRICE_COIN_THRESHOLD) if px0 <= x < px1]
         arrows = [x for x, _ in self.price_arrows(img) if px0 <= x < px1]
         if coins or arrows:
@@ -734,7 +796,7 @@ class Vision(VisionMixin):
             return None
         a0 = anchors[0][0]
         phase = a0 + float(np.median([((a - a0 + CARD_PITCH / 2) % CARD_PITCH) - CARD_PITCH / 2 for a, _ in anchors]))
-        ix0, ix1 = UPGRADE_PANEL_INNER_X
+        ix0, ix1 = place_x(img, UPGRADE_PANEL_INNER_X)
         lo, hi = CARD_PILL
         k = int(np.ceil((ix0 - lo - phase) / CARD_PITCH))
         full = []
@@ -840,14 +902,14 @@ def game_day(server, now=None):
 
 def small_gray(img, region=None):
     if region:
-        x0, y0, x1, y1 = region
+        x0, y0, x1, y1 = place(img, region)
         img = img[y0:y1, x0:x1]
     g = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
     return cv2.resize(g, (g.shape[1] // 2, g.shape[0] // 2), interpolation=cv2.INTER_AREA).astype(np.int16)
 
 
-def card_region(x):
-    return max(0, x - CARD_HALF_W - 20), CARD_ROWS[0], min(BASE_W, x + CARD_HALF_W - 20), CARD_ROWS[1]
+def card_region(x, width=BASE_W):
+    return max(0, x - CARD_HALF_W - 20), CARD_ROWS[0], min(width, x + CARD_HALF_W - 20), CARD_ROWS[1]
 
 
 def mission_changed(before, img):
@@ -855,11 +917,13 @@ def mission_changed(before, img):
 
 
 def card_changed(before, img, ax):
+    width = img.shape[1]
+
     def diff(region):
         return float(np.abs(small_gray(img, region) - small_gray(before, region)).mean())
-    if diff(card_region(ax)) > CARD_CHANGED:
+    if diff(card_region(ax, width)) > CARD_CHANGED:
         return True
-    return any(diff((max(0, ax + x0), y0, min(BASE_W, ax + x1), y1)) > STRIP_CHANGED for x0, y0, x1, y1 in CARD_STRIPS)
+    return any(diff((max(0, ax + x0), y0, min(width, ax + x1), y1)) > STRIP_CHANGED for x0, y0, x1, y1 in CARD_STRIPS)
 
 
 def lasting(since, lasts, at):
@@ -1145,7 +1209,7 @@ class ForgeBot(RunWaits, RunLog):
                 if not sent:
                     self.log(t('log_connection_lost'), 'warn')
                 tries += 1
-                self.send_tap(img, CONNECTION_TAP, t('scr_connection'), 'connection', SPREAD['connection'],
+                self.send_tap(img, RECONNECT_TAP, t('scr_connection'), 'connection', SPREAD['connection'],
                               label='reconnect', tries=tries, most=most)
                 sent, tapped = True, self.loss_time(self._pressed_at)
                 self._lost_since, self._lost_tapped = since, tapped
@@ -1218,10 +1282,10 @@ class ForgeBot(RunWaits, RunLog):
         return None
 
     def send_tap(self, img, point, what, screen, spread, allow=(), label=None, tries=1, most=TAPS):
-        name, (bx, by) = label or what, point
+        name, (bx, by) = label or what, place(img, point)
         if self.cfg.tap_offset:
             bx, by = tap_random.jitter(bx, by, spread)
-        zone = forbidden_zone((bx, by), screen, allow)
+        zone = forbidden_zone((bx, by), screen, allow, img)
         if zone:
             self.trace(f'tap {name} ({bx:.0f}, {by:.0f}) held back: in the {zone} zone of {screen}')
             raise self.fail('err_forbidden_tap', 'forbidden', img, what=what, zone=t(ZONE_KEYS[zone]))
@@ -1749,7 +1813,7 @@ class ForgeBot(RunWaits, RunLog):
             self.trace('Challenge no longer 4/4 after a tap without an answer: not opening now')
         if opened != TOOK:
             return
-        img = self.settle('challenge', (388, 438, 576, 502))
+        img = self.settle('challenge', CHALLENGE_BTN_REGION)
         if img is None and self._blind_since is not None:
             return
         state = v.challenge_button(img) if img is not None else None
@@ -1956,7 +2020,7 @@ class ForgeBot(RunWaits, RunLog):
                 self.step(t('log_request_none', mins=f'{wait / 60:g}'))
             self.close_popup('request')
             return
-        card = (min(dots[0] + REQUEST_CARD_DX, REQUEST_CARD_MAX_X), REQUEST_CARD_Y)
+        card = request_card_tap(img, dots[0])
         card_ok = lambda im: self.request_open(im) and any(abs(x - dots[0]) <= REQUEST_DOT_TOL     # noqa: E731
                                                            for x in v.request_claimable_dots(im))
         self._dots_gone_since = None
@@ -2041,6 +2105,7 @@ class ForgeBot(RunWaits, RunLog):
                     return
                 if look is not None:
                     img, arrows = look, v.price_arrows(look)
+            arrows = [arrow for arrow in arrows if price_tap_fits(img, arrow[0])]
             if not arrows:
                 if verdict_on:
                     self.panel_read(img, reads)

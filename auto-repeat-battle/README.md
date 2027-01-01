@@ -13,10 +13,11 @@ It is part of [Arkysuite](../README.md#install) and is available in English and 
 
 ## Use
 
-1. Choose **Steam / STOVE** or **Emulator** under **Game** (for emulators, enable ADB and use a 16:9 landscape resolution; see the
-   [emulator guide](../secret-shop/README.md#emulators)).
+1. Choose **Steam / STOVE** or **Emulator** under **Game** (for emulators, enable ADB and use any landscape resolution; 1920 × 1080 or
+   1280 × 720 is still a good choice; see the [emulator guide](../secret-shop/README.md#emulators)).
 2. Choose **Repeat stage** (replay the same stage) or **Story** (advance to the next stage after each clear, skipping story scenes
-   and closing *Story Clear* popups).
+   and closing *Story Clear* popups). Full-screen cutscenes without a Skip button are skipped in both modes by holding the screen.
+   In a Friendly Stage the tool talks to the NPC first, then follows the red direction.
 3. Open the stage: its info screen (**Ready**), the team screen (**Start** / **Start Quest**) or the **Try again** screen. **AUTO** must already be on in battle, or turn on *Auto always on*.
 4. Enter the number of battles / stages (leave blank for unlimited). Optional limits: **Buy Energy with Leif** (with **Max Leif**: 1 by default, blank = no limit), **Stop after (minutes)**, and **Max minutes per battle** (blank = no limit). The Energy amount beside **Max Leif** updates as you type (80 Energy per Leif) and disappears when the field is blank.
 5. Press **Start**. Stop with **Stop** or **F8**.
@@ -43,7 +44,8 @@ size, run settings, why the last run stopped) and can attach the logs of the las
 
 ## Safety
 
-- It clicks only on screens it recognises. An unknown screen that stays still (a defeat, a new popup) or a battle longer than the time
+- It clicks only on screens it recognises. One exception: on a moving full-screen scene it touches an empty spot up to three times,
+  because the game shows only then that the scene can be skipped. An unknown screen that stays still (a defeat, a new popup) or a battle longer than the time
   you set stops the run and saves screenshots.
 - After a defeat it stops and does not press *Try again*.
 - It **never spends Skystone**: it buys Energy only when Leif is selected, checks again right before the click, and otherwise cancels

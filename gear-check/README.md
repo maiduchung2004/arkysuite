@@ -3,7 +3,7 @@
 **English** | [Tiếng Việt](docs/README.vi.md)
 
 Type the stats of an *Epic Seven* item to get the score the game shows for it (*Equipment Score*), the score after reforge and,
-below +15, whether it is worth enhancing further. You can also read items from Steam / STOVE and BlueStacks 5 (Inventory, Bulk Enhancement 4×4 and Enhance Equipment).
+below +15, whether it is worth enhancing further. You can also read items from Steam / STOVE and BlueStacks 5 (Enhance Equipment, Substat Modification, Bulk Enhancement 4×4 and Inventory).
 Part of [Arkysuite](../README.md#install) (introduced in 1.4.0), in English and Vietnamese.
 
 ## Use
@@ -13,7 +13,7 @@ You can also switch between **Single item** and **Bulk Enhancement** at the top 
 **Bulk Enhancement (4×4)** lets you filter allowed gear levels (**85**, **88**), see a summary bar and **Best slot** highlight (★ on the top pick, shaded Keep/Great and Speed-chase tiles), inspect each slot's set icon, exact rolls, score, simulation and Speed check, and press **Open in Single** to load the selected eligible slot into **Single item** mode. Both Bulk Enhancement (4×4) and Enhance Equipment readers are active (`bulk.npz`, `enhance.npz`, verified at 1280 × 720 to 2520 × 1080 with 0 wrong fields; rare upscaled cells may be skipped safely). Inventory covers levels 85, 88 and 90; Bulk Enhancement and Enhance Equipment cover levels 85 and 88 (other levels in Bulk are shown as filtered), and all 3 readers match all 24 official set icons.
 **Auto-read** (on screen or item change) starts off. Editing the form stops it.
 Gear Check compares two pictures about 150 ms apart. It never clicks, resizes the game or saves the pictures.
-Use a 16:9 window at least 960 × 540 for Inventory and Enhance Equipment (1280 × 720 or larger for Bulk Enhancement). Recognition covers Rare, Heroic and Epic items, all 24 official set icons, and levels 85, 88 and 90 (85 and 88 for Bulk Enhancement and Enhance Equipment).
+On Steam / STOVE, use a 16:9 window at least 960 × 540 for Inventory, Enhance Equipment and Substat Modification (1280 × 720 or larger for Bulk Enhancement). On BlueStacks, any landscape resolution from those sizes up works; 1920 × 1080 or 1280 × 720 is still a good choice. On BlueStacks, use Enhance Equipment or Substat Modification: Inventory there cannot read every item. Substat Modification also ticks **Mod** for a substat that was already modified. Recognition covers Rare, Heroic and Epic items, all 24 official set icons, and levels 85, 88 and 90 (85 and 88 for Bulk Enhancement and Enhance Equipment).
 If verification fails, the previous values stay on screen. Enter the item manually in that case.
 Between roll steps the reader checks the actual enhancement and shows the step below it.
 
@@ -71,7 +71,7 @@ screenshots (levels 85, 88 and 90, +0 to +15, every main stat): each stat value 
 | Attack %, Defense %, Health %, Effectiveness, Effect Resistance | 1 |
 | Speed | 2 |
 | Critical Hit Chance | 1.6 |
-| Critical Hit Damage | 8/7 (about 1.14) |
+| Critical Hit Damage | 1.1424 |
 | Attack (flat) | 2/21 |
 | Defense (flat) | 0.134 |
 | Health (flat) | 0.02 |

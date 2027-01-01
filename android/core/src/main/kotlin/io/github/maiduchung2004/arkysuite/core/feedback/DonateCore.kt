@@ -7,6 +7,8 @@ import java.net.URL
 
 object DonateCore {
     const val LEADERBOARD_URL = "${FeedbackCore.LIVE_BASE}/leaderboard"
+    const val KOFI_URL = "https://ko-fi.com/arkysuite"
+    const val SPONSOR_URL = "https://github.com/sponsors/maiduchung2004"
     private const val MIN_AMOUNT = 1_000
     private const val MAX_AMOUNT = 500_000_000
     val CODE_RE = Regex("^[0-9A-HJKMNP-TV-Z]{6}$")

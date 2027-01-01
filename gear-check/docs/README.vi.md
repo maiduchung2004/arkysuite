@@ -3,7 +3,7 @@
 [English](../README.md) | **Tiếng Việt**
 
 Nhập chỉ số của một món trang bị *Epic Seven* để xem điểm game hiện cho món đó (*Equipment Score*), điểm sau khi reforge và, nếu
-dưới +15, có nên cường hoá tiếp không. Bạn cũng có thể đọc trang bị từ Steam / STOVE và BlueStacks 5 (Túi đồ, Bulk Enhancement 4×4 và Enhance Equipment).
+dưới +15, có nên cường hoá tiếp không. Bạn cũng có thể đọc trang bị từ Steam / STOVE và BlueStacks 5 (Enhance Equipment, Substat Modification, Bulk Enhancement 4×4 và Túi đồ).
 Là một phần của [Arkysuite](../../docs/README.vi.md#cài-đặt) (ra mắt ở bản 1.4.0), có tiếng Việt và tiếng Anh.
 
 ## Cách dùng
@@ -13,7 +13,7 @@ Bạn cũng có thể chuyển giữa **1 trang bị** và **Bulk Enhancement** 
 **Bulk Enhancement (4×4)** cho chọn các cấp được phép đọc (**85**, **88**), hiện dòng tóm tắt và tô nổi ô tốt nhất (★ ở ô ưu tiên #1, nền nổi cho ô Nên đập/Rất tốt và Săn Speed), nút **Ô tốt nhất** để chọn nhanh, xem chi tiết bộ trang bị, số roll thật, điểm, giả lập và Săn Speed cho từng ô, rồi bấm **Mở sang 1 trang bị** để đưa ô hợp lệ đang chọn sang chế độ **1 trang bị**. Bộ đọc **Bulk Enhancement (4×4)** và **Enhance Equipment** đã hoạt động (`bulk.npz`, `enhance.npz`, đã kiểm trên dải 1280 × 720 đến 2520 × 1080 với 0 ô sai; một số ô bị nén/phóng nhỏ có thể bị bỏ qua an toàn). Túi đồ đọc cấp 85, 88 và 90; Bulk Enhancement và Enhance Equipment chỉ nhận cấp 85 và 88 (các cấp khác trong Bulk hiện trạng thái đã lọc), và cả 3 bộ đọc đều nhận đủ 24 icon bộ chính thức.
 **Tự đọc** (khi đổi màn hình hoặc đổi món) mặc định tắt. Khi bạn sửa dữ liệu, tool ngừng tự đọc.
 Gear Check so hai ảnh cách nhau khoảng 150 ms, không bấm, đổi cỡ cửa sổ game hay lưu ảnh.
-Dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ và Enhance Equipment (từ 1280 × 720 cho Bulk Enhancement). Tool đã đọc được đồ Rare, Heroic và Epic, đủ 24 icon bộ chính thức và cấp 85, 88, 90 (cấp 85 và 88 cho Bulk Enhancement và Enhance Equipment).
+Trên Steam / STOVE, dùng cửa sổ 16:9 từ 960 × 540 cho Túi đồ, Enhance Equipment và Substat Modification (từ 1280 × 720 cho Bulk Enhancement). Trên BlueStacks, độ phân giải nằm ngang nào từ các cỡ đó trở lên cũng dùng được; 1920 × 1080 hoặc 1280 × 720 vẫn là lựa chọn tốt. Trên BlueStacks, hãy dùng Enhance Equipment hoặc Substat Modification: Túi đồ ở đó chưa đọc được mọi món. Ở Substat Modification, tool tự tích **Mod** cho chỉ số phụ đã đổi. Tool đã đọc được đồ Rare, Heroic và Epic, đủ 24 icon bộ chính thức và cấp 85, 88, 90 (cấp 85 và 88 cho Bulk Enhancement và Enhance Equipment).
 Nếu chưa xác minh được, tool giữ nguyên số cũ. Khi đó bạn hãy nhập tay.
 Với mức cường hoá lẻ, tool kiểm tra đúng mức trong game rồi hiện mốc roll liền dưới.
 
@@ -68,7 +68,7 @@ Game không công bố cách tính *Equipment Score*. Công thức này ra đún
 | Attack %, Defense %, Health %, Effectiveness, Effect Resistance | 1 |
 | Speed | 2 |
 | Critical Hit Chance | 1,6 |
-| Critical Hit Damage | 8/7 (khoảng 1,14) |
+| Critical Hit Damage | 1,1424 |
 | Attack (cố định) | 2/21 |
 | Defense (cố định) | 0,134 |
 | Health (cố định) | 0,02 |

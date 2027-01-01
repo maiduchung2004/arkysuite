@@ -72,6 +72,20 @@ class RouteTracker:
             raise RouteUnexpected(ways, None if step is None else step.ways)
         return step
 
+    @property
+    def last_leg(self):
+        return self.index == len(self.steps) - 1
+
+    def moved_on(self, ways, portal_seen):
+        """After a direction was tapped. True: these buttons show the next stop, False: still the same one, None: neither.
+        `portal_seen` is a function, asked only after the last step: its stop has no buttons of its own in the route."""
+        ways = frozenset(ways)
+        if ways == self.step.ways:
+            return False
+        if self.last_leg:
+            return True if portal_seen() else None
+        return True if ways == self.steps[self.index + 1].ways else None
+
     def wants_talk(self, bubble_seen):
         step = self.step
         return bool(step and step.talk and bubble_seen and self.talk_tries < TALK_TRIES)

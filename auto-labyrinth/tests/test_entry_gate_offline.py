@@ -13,7 +13,9 @@ from unittest.mock import Mock, call, mock_open, patch
 sys.path.insert(0, str(Path(__file__).absolute().parent))
 import _common  # noqa: E402,F401
 import laby  # noqa: E402
+from base_layout import load_frame  # noqa: E402
 
+CALIB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'calib', 'live_20270101')
 
 PICK = 'tirel'
 OTHER = 'nixied'
@@ -27,9 +29,10 @@ def _key(text):
     return _KEYS[text]
 
 
-def frame(screen, title=PICK, area=True, team='first team'):
-    return SimpleNamespace(screen=screen, title=title, title_key=_key(title) if title else None,
-                           area=area, area_key=_key(('area', area)), team_key=_key(team))
+def frame(screen, title=PICK, area=True, team='first team', look=''):
+    """`look`: the same names drawn another way, so their keys differ."""
+    return SimpleNamespace(screen=screen, title=title, title_key=_key(title + look) if title else None,
+                           area=area, area_key=_key(('area', area, look)), team_key=_key(team))
 
 
 def checked(method, image, screen):
@@ -143,6 +146,45 @@ class EntryGateTests(unittest.TestCase):
             self.run_frames(ready, ready, changed)
         self.assertTrue(checked(self.bot.vision.labyrinth_title_key, changed, 'area_select'))
         self.assertEqual(self.bot.win.mock_calls, [])
+
+    def test_same_names_drawn_another_way_are_read_again_and_tapped(self):
+        area, team = frame('area_select'), frame('team')
+        other_area, other_team = frame('area_select', look=' sharper'), frame('team', look=' sharper')
+        with self.assertRaises(laby.StopRequested):
+            self.run_frames(area, area, other_area, team, other_team, frame('explore'), frame('explore'))
+        stop = self.bot.check_stop
+        self.assertEqual(self.bot.win.mock_calls, [call.click(*laby.SELECT_TEAM[0], before_down=stop),
+                                                   call.click(*laby.TEAM_START[0], before_down=stop)])
+        for image, screen in ((other_area, 'area_select'), (other_team, 'team')):
+            self.assertTrue(checked(self.bot.vision.labyrinth_id, image, screen))
+            self.assertTrue(checked(self.bot.vision.area_ok, image, screen))
+
+    def test_another_area_right_before_the_tap_sends_no_input(self):
+        for screen in ('area_select', 'team'):
+            ready, changed = frame(screen), frame(screen, area=False)
+            with self.subTest(screen=screen), self.assertRaises(laby.BotError):
+                self.run_frames(ready, ready, changed, changed)
+            self.assertEqual(self.bot.win.mock_calls, [])
+
+    def test_window_and_adb_pictures_of_the_same_area(self):
+        """BlueStacks in a 1042-wide window: every 10 s the capture returns the full ADB picture instead."""
+        pictures = [load_frame(os.path.join(CALIB, f'area_select_tirel_area1_completed_{size}.png'))
+                    for size in ('1042x586', '1920x1080')]
+        if any(p is None for p in pictures):
+            raise unittest.SkipTest('missing calib pictures')
+        vision = self.bot.vision = laby.Vision()
+        for first, second in (pictures, pictures[::-1]):
+            vision.forget_names()
+            with patch.object(laby, '_read_labyrinth_title', side_effect=['Tirel Castle in Chaos', 'Hall of Silence']):
+                offer = self.bot._verified_offer(first, 'area_select')
+            self.assertFalse(self.bot._same_names(second, 'area_select', offer))
+            with patch.object(laby, '_read_labyrinth_title', return_value='Hall of Silence') as read:
+                self.assertTrue(self.bot._may_enter(second, 'area_select', offer))
+            read.assert_called_once()
+            vision._area_cache = None
+            with patch.object(laby, '_read_labyrinth_title', return_value='Eerie Hallway'), \
+                    self.assertRaises(laby.BotError):
+                self.bot._may_enter(second, 'area_select', offer)
 
     def test_team_start_sends_no_input_if_fresh_screen_changes(self):
         team, changed = frame('team'), frame('map')

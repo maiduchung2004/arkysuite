@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.GamePackages
+import io.github.maiduchung2004.arkysuite.core.bot.LongPress
 import io.github.maiduchung2004.arkysuite.core.bot.MonotonicClock
 import io.github.maiduchung2004.arkysuite.core.bot.TapResult
 import io.github.maiduchung2004.arkysuite.core.bot.Tapper
@@ -93,22 +94,61 @@ class AccessibilityTapper(private val gate: ForegroundGate, private val connecti
         } catch (e: IllegalArgumentException) {
             return TapResult.NOT_SENT
         }
+        val start = MonotonicClock.nowMs()
+        GestureWindows.begin(start)
+        val result = dispatch(d) { cb -> sendIfConnected(svc, gesture, cb) }
+        GestureWindows.end(start, MonotonicClock.nowMs() + if (result == TapResult.NOT_SENT) 0L else AFTER_MS)
+        return result
+    }
+
+    /** The system cancels the press when the player touches the screen; a stroke that continues a cancelled one is refused and
+     *  puts no finger down. */
+    override fun hold(x: Float, y: Float, durationMs: Long, over: () -> Boolean): TapResult {
+        val svc = TapService.current() ?: return TapResult.NOT_SENT
+        if (!gate.gameOnTop()) return TapResult.NOT_SENT
+        val point = Path().apply { moveTo(x, y) }
+        var down: GestureDescription.StrokeDescription? = null
+
+        fun piece(ms: Long, stays: Boolean): TapResult {
+            val before = down
+            if (before == null && !stays) return TapResult.NOT_SENT
+            val stroke: GestureDescription.StrokeDescription
+            val gesture = try {
+                stroke = before?.continueStroke(point, 0L, ms, stays) ?: GestureDescription.StrokeDescription(point, 0L, ms, stays)
+                GestureDescription.Builder().addStroke(stroke).build()
+            } catch (e: IllegalArgumentException) {
+                return TapResult.NOT_SENT
+            }
+            return dispatch(ms) { cb ->
+                // The finger must go up even when the game is no longer in front.
+                val sent = if (stays) sendIfConnected(svc, gesture, cb)
+                else runCatching { svc.dispatchGesture(gesture, cb, main) }.getOrDefault(false)
+                sent.also { if (it) down = stroke }
+            }
+        }
+
+        val start = MonotonicClock.nowMs()
+        GestureWindows.begin(start)
+        try {
+            return LongPress.run(MonotonicClock, durationMs, over, ::piece)
+        } finally {
+            GestureWindows.end(start, MonotonicClock.nowMs() + AFTER_MS)
+        }
+    }
+
+    private fun dispatch(durationMs: Long, send: (AccessibilityService.GestureResultCallback) -> Boolean): TapResult {
         val latch = CountDownLatch(1)
         val result = AtomicReference(TapResult.CANCELLED)
         val cb = object : AccessibilityService.GestureResultCallback() {
             override fun onCompleted(g: GestureDescription?) { result.set(TapResult.COMPLETED); latch.countDown() }
             override fun onCancelled(g: GestureDescription?) { result.set(TapResult.CANCELLED); latch.countDown() }
         }
-        val start = MonotonicClock.nowMs()
-        GestureWindows.begin(start)
-        val sent = sendIfConnected(svc, gesture, cb)
-        if (!sent) {
-            GestureWindows.end(start, MonotonicClock.nowMs())
-            return TapResult.NOT_SENT
-        }
-        val done = latch.await(d + 1500L, TimeUnit.MILLISECONDS)
-        GestureWindows.end(start, MonotonicClock.nowMs() + 80L)
-        return if (done) result.get() else TapResult.CANCELLED
+        if (!send(cb)) return TapResult.NOT_SENT
+        return if (latch.await(durationMs + 1500L, TimeUnit.MILLISECONDS)) result.get() else TapResult.CANCELLED
+    }
+
+    private companion object {
+        const val AFTER_MS = 80L
     }
 }
 

@@ -382,8 +382,14 @@ def check_admin(root, window, lang, *, hub=None, on_decline=None, on_close=None,
     return False
 
 
-def connection_band(img, base_w=BASE_W):
-    x = slice(20, base_w - 20)
+def _conn_columns(img):
+    """Centre of the picture: a wide screen has side bars without the message."""
+    mid = img.shape[1] // 2
+    return slice(mid - BASE_W // 2 + 20, mid + BASE_W // 2 - 20)
+
+
+def connection_band(img):
+    x = _conn_columns(img)
 
     def edge(y):
         return img[y - 3:y + 3, x].astype(np.float32).mean(axis=2).max(axis=0).min()
@@ -391,12 +397,12 @@ def connection_band(img, base_w=BASE_W):
     return bool(edge(CONN_EDGES[0]) > 35 and edge(CONN_EDGES[1]) > 35 and (b - r).min() > 25)
 
 
-def connection_plain(img, base_w=BASE_W):
-    return bool(img[CONN_PLAIN_Y[0]:CONN_PLAIN_Y[1], 20:base_w - 20].max() < 115)
+def connection_plain(img):
+    return bool(img[CONN_PLAIN_Y[0]:CONN_PLAIN_Y[1], _conn_columns(img)].max() < 115)
 
 
-def connection_error(img, base_w=BASE_W):
-    return connection_band(img, base_w) and connection_plain(img, base_w)
+def connection_error(img):
+    return connection_band(img) and connection_plain(img)
 
 
 def connection_loading(img, base_w=BASE_W):
@@ -687,6 +693,22 @@ class GameWindow:
         time.sleep(hold)
         self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, lp)
         self._post(win32con.WM_LBUTTONUP, 0, lp)
+
+    def press(self, bx, by, secs, done, before_down=None):
+        """Button down for `secs` or until `done()`; it always goes up, also when `done()` raises."""
+        x, y = self._to_client(bx, by)
+        lp = win32api.MAKELONG(x, y)
+        self._post(win32con.WM_MOUSEMOVE, 0, lp)
+        time.sleep(self.CLICK_MOVE_DELAY)
+        if before_down:
+            before_down()
+        deadline = time.monotonic() + secs
+        try:
+            self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, lp)
+            while time.monotonic() < deadline and not done():
+                time.sleep(0.05)
+        finally:
+            self._post(win32con.WM_LBUTTONUP, 0, lp)
 
     def wheel(self, bx, by, notches: int):
         """notches > 0 scrolls up, < 0 scrolls down."""

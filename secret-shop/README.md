@@ -48,8 +48,8 @@ emulator through ADB (Android Debug Bridge), so other windows may cover the emul
    | LDPlayer 9 | Settings → Other settings → ADB debugging → **Open local connection** |
    | MuMu Player 12, MEmu | Usually on already |
 
-2. In the emulator settings, choose a 16:9 landscape resolution: **1280 × 720** or **1920 × 1080**. In MuMu Player 12, also turn
-   off *Keep running in the background* (Settings → Other), or the tool cannot see the game.
+2. In the emulator settings, choose a landscape resolution. Any landscape shape works; **1920 × 1080** or **1280 × 720** is still
+   a good choice. In MuMu Player 12, also turn off *Keep running in the background* (Settings → Other), or the tool cannot see the game.
 3. Open the game in English on the tool's screen (the Secret Shop, the stage for Auto Repeat Battle, or the Artena's Idle Forge
    event screen), then choose **Emulator** in the tool. The *Game* box shows the emulator's name and screen size.
 
@@ -122,7 +122,7 @@ its table share: Covenant Bookmarks (0.66%) in 4.28% of refreshes (about 70 Skys
 | ADB is off in BlueStacks | Press **Turn on ADB for me** under *Game*, close BlueStacks, open it again on the Secret Shop, then press **Find again** |
 | Cannot connect over ADB / The emulator blocks ADB | Turn on ADB in the emulator (see [Emulators](#emulators)), then press **Find again** |
 | Epic Seven is not open in the emulator | Open the game on the Secret Shop, then press **Start** again |
-| The emulator screen is W × H | Choose 1280 × 720 or 1920 × 1080 (16:9, landscape) in the emulator settings |
+| The emulator screen is W × H | Choose a landscape resolution in the emulator settings, for example 1920 × 1080 |
 | Could not scroll the list / The mouse kept moving over the game window | Keep your mouse off the game while the tool runs, then start again |
 | The game lost its connection to the server | The tool waits up to 60 s for the game to reconnect, then goes on where it was. If it stops, check the shop and start again |
 | Clicked Confirm but the popup did not close | The purchase or refresh may have gone through or not: check the shop, your gold and Skystone, then start again |

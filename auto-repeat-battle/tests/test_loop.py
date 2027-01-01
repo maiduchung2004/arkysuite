@@ -41,11 +41,13 @@ if FRAMES['loading'] is not None:
     FRAMES['loading'][y0:y1, x0:x1] = 0
 FRAMES['quick'] = frame('quick_battling_960x540.png')
 FRAMES['friend'] = frame('friend_request_960x540.png')
+FRAMES['wanted_poster'] = frame('wanted_poster_960x540.png')
 FRAMES['spinner'] = frame('connection_loading_960x540.png', GAME_COMMON_CALIB)
 FRAMES['connection'] = frame('connection_error_countdown2_960x540.png', GAME_COMMON_CALIB)
 FRAMES['story'] = frame('story_dialog_skip_960x540.png', GAME_COMMON_CALIB)
 FRAMES['story_skip'] = frame('skip_popup_story_960x540.png', GAME_COMMON_CALIB)
-FRAMES['friendly_dir'] = frame('friendly_3way_960x540.png')
+FRAMES['npc'] = frame('friendly_3way_960x540.png')
+FRAMES['friendly_dir'] = frame('friendly_4way_talked_960x540.png')
 FRAMES['clear_portal'] = frame('friendly_portal_960x540.png')
 FRAMES['clear_portal_popup'] = frame('friendly_portal_popup_960x540.png')
 FRIENDLY_N = arb.Vision().friendly_dir(FRAMES['friendly_dir'])[1]
@@ -59,10 +61,12 @@ BUTTONS = {
     'tap_close': (TAP_CLOSE_POINT, 'result'),
     'stage': (arb.STAGE_READY, 'loading'),
     'quick': (arb.QUICK_TOGGLE, 'ready'),
+    'npc': (arb.Vision().npc_bubble(FRAMES['npc']), 'story'),
     'friendly_dir': (FRIENDLY_N, 'clear_portal'),
     'clear_portal': (arb.CLEAR_PORTAL_TAP, 'clear_portal_popup'),
     'clear_portal_popup': (arb.STOP_EXPLORING_BTN, 'clear'),
     'friend': (arb.FRIEND_CANCEL, 'result'),
+    'wanted_poster': (arb.WANTED_CONFIRM, 'try_again'),
     'story': (arb.Vision().skip_point(FRAMES['story']), 'story_skip'),
     'story_skip': (arb.SKIP_CONFIRM, 'battle'),
     'connection': (arb.CONNECTION_TAP, None),
@@ -73,7 +77,7 @@ class FakeWindow:
     """`energy`: battles left before Start / Try again shows the Purchase Energy popup."""
 
     def __init__(self, start='ready', energy=99, flicker=False, result_dead=0.0, popups=0, animated=False,
-                 quick=False, friend=False, conn_taps=0, conn_spin=1.0, minimize=0.0, lose_at=0, story=False):
+                 quick=False, friend=False, wanted=False, conn_taps=0, conn_spin=1.0, minimize=0.0, lose_at=0, story=False):
         self.story = story
         self.lose_at = lose_at
         self.battles = 0
@@ -85,6 +89,7 @@ class FakeWindow:
         self.conn_spin = conn_spin
         self.conn_until = None
         self.friend = friend
+        self.wanted = wanted
         self.quick = quick
         self.popups = popups
         self.popups_left = 0
@@ -150,7 +155,7 @@ class FakeWindow:
                  else [arb.STAGE_READY] if self.state == 'stage'
                  else [BUTTONS[self.state][0]] if self.state in BUTTONS else [])
         tol = {'quick': arb.QUICK_SPREAD, 'story': arb.STORY_SPREAD,
-               'friendly_dir': arb.FRIENDLY_DIR_SPREAD, 'clear_portal': arb.FRIENDLY_DIR_SPREAD}.get(
+               'npc': arb.NPC_SPREAD, 'friendly_dir': arb.FRIENDLY_DIR_SPREAD, 'clear_portal': arb.FRIENDLY_DIR_SPREAD}.get(
             self.state, arb.TAP_OFFSET)
         near = [p for p in known if abs(bx - p[0]) <= tol[0] and abs(by - p[1]) <= tol[1]]
         assert len(near) == 1, f'{self.state}: cú bấm {raw} không thuộc đúng một nút'
@@ -208,6 +213,9 @@ class FakeWindow:
             self.min_until, self.minimize = time.time() + self.minimize, 0.0
         if self.state == 'clear' and self.friend:
             self.state = 'friend'
+            return
+        if self.state == 'result' and self.wanted:
+            self.state = 'wanted_poster'
             return
         if self.state == 'clear' and self.popups:
             self.state, self.popups_left = 'tap_close', self.popups
@@ -475,6 +483,13 @@ def main():
     print('OK  ' if good else 'FAIL', 'popup kết bạn -> Cancel:', bot.result, f'Cancel {len(cancels)} lần')
     ok &= good
 
+    win = FakeWindow(wanted=True)
+    bot, logs = run(win, runs=2, tap_offset=True)
+    confirms = [p for st, p in win.clicks if st == 'wanted_poster']
+    good = bot.runs_done == 2 and len(confirms) >= 1 and all(p == arb.WANTED_CONFIRM for p in confirms)
+    print('OK  ' if good else 'FAIL', 'popup Wanted Poster -> Confirm:', bot.result, f'Confirm {len(confirms)} lần')
+    ok &= good
+
     win = FakeWindow()
     bot, logs = run(win, runs=20, max_minutes=0.01)
     seq = [s for s, _ in win.clicks]
@@ -688,16 +703,16 @@ def main():
 
     old_ready = BUTTONS['ready']
     try:
-        BUTTONS['ready'] = (arb.START_BTN, 'friendly_dir')
+        BUTTONS['ready'], BUTTONS['story_skip'] = (arb.START_BTN, 'npc'), (arb.SKIP_CONFIRM, 'friendly_dir')
         win = FakeWindow(start='ready')
         bot, logs = run(win, runs=1)
         seq = [st for st, _ in win.clicks]
         good = (bot.result == 'Xong 1 trận.'
-                and seq == ['ready', 'friendly_dir', 'clear_portal', 'clear_portal_popup', 'clear', 'result'])
-        print('OK  ' if good else 'FAIL', 'Friendly Stage (hướng đỏ -> Clear Portal):', bot.result, seq)
+                and seq == ['ready', 'npc', 'story', 'story_skip', 'friendly_dir', 'clear_portal', 'clear_portal_popup', 'clear', 'result'])
+        print('OK  ' if good else 'FAIL', 'Friendly Stage (nói chuyện NPC -> hướng đỏ -> Clear Portal):', bot.result, seq)
         ok &= good
     finally:
-        BUTTONS['ready'] = old_ready
+        BUTTONS['ready'], BUTTONS['story_skip'] = old_ready, old_skip
 
     saved_ready = FRAMES['ready']
     try:
@@ -724,21 +739,21 @@ def main():
         BUTTONS['ready'] = old_ready
         FRAMES.pop('inv_full', None)
 
-    FRAMES['connection_unlocked'] = frame('connection_unlocked_960x540.png')
-    BUTTONS['connection_unlocked'] = (arb.CONN_UNLOCK_OK, 'try_again')
+    FRAMES['ok_popup'] = frame('connection_unlocked_960x540.png')
+    BUTTONS['ok_popup'] = (arb.OK_POPUP_BTN, 'try_again')
     old_result = BUTTONS['result']
     try:
-        BUTTONS['result'] = (arb.RESULT_CONFIRM, 'connection_unlocked')
+        BUTTONS['result'] = (arb.RESULT_CONFIRM, 'ok_popup')
         win = FakeWindow()
         bot, logs = run(win, runs=2)
         seq = [st for st, _ in win.clicks]
-        good = bot.runs_done == 2 and 'connection_unlocked' in seq
-        print('OK  ' if good else 'FAIL', 'Connection Unlocked (bấm OK):', bot.result, seq)
+        good = bot.runs_done == 2 and 'ok_popup' in seq and any('Thông báo: đã bấm OK.' in m for m in logs)
+        print('OK  ' if good else 'FAIL', 'Popup chỉ có nút OK:', bot.result, seq)
         ok &= good
     finally:
         BUTTONS['result'] = old_result
-        BUTTONS.pop('connection_unlocked', None)
-        FRAMES.pop('connection_unlocked', None)
+        BUTTONS.pop('ok_popup', None)
+        FRAMES.pop('ok_popup', None)
 
     FRAMES['rank_up'] = frame('rank_up_960x540.png')
     BUTTONS['rank_up'] = (arb.RANK_UP_TAP, 'clear')

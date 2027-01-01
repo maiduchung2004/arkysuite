@@ -10,7 +10,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / 'shared'))
 
-from base_frame import BASE_H, BASE_W
+from base_frame import BASE_H, BASE_W, sharp_width
 from base_layout import layout, shift_reg, to_base
 from bot_base import VisionMixin
 from steam_window import connection_loading
@@ -207,7 +207,7 @@ class ArenaVision(VisionMixin):
         )
 
     def _scan(self, raw):
-        if raw is None or raw.shape[0] < BASE_H or raw.shape[1] < BASE_W:
+        if raw is None or sharp_width(raw.shape[1], raw.shape[0]) < BASE_W:
             return None, None, {}
         frame = to_base(raw)
         offsets = layout(frame)

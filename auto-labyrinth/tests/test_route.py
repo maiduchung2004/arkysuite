@@ -90,6 +90,25 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(dirs_text({'S', 'N', 'W', 'E'}), 'NEWS')
         self.assertEqual(dirs_text(set()), '-')
 
+    def test_moved_on_only_at_the_next_stop(self):
+        every = [frozenset(d for k, d in enumerate('NEWS') if n >> k & 1) for n in range(16)]
+        r = RouteTracker()
+        while not r.done:
+            following = None if r.index == r.total - 1 else r.steps[r.index + 1].ways
+            self.assertEqual(r.last_leg, following is None)
+            for ways in every:
+                for portal in (True, False):
+                    asked = []
+                    got = r.moved_on(ways, lambda: asked.append(1) or portal)
+                    if ways == r.step.ways:
+                        want = False
+                    else:
+                        want = True if ways == following or following is None and portal else None
+                    self.assertIs(got, want, (r.index, ways, portal))
+                    self.assertEqual(bool(asked), following is None and want is not False)
+            r.advance()
+        self.assertFalse(r.last_leg)
+
 
 if __name__ == '__main__':
     unittest.main()

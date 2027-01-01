@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 
 from _common import CALIB, shop, load_frame, report
-from build_assets import GAME_COMMON_CALIB, NATIVE, NATIVE_SIZES, NATIVE_TRUTH, simulate_window, to_base
+from build_assets import GAME_COMMON_CALIB, NATIVE, NATIVE_SIZES, NATIVE_TRUTH, simulate_window
 
 SCREENS = ('shop_top_fp', 'shop_bottom', 'popup_buy_friendship', 'popup_refresh')
 NATIVE_BS = 'epic_seven_1.0.1057'
@@ -158,12 +158,8 @@ def check_stone5(v, bot, steam):
     return results
 
 
-def band_16_9(img):
-    """Test-only crop to check the reader: the PC bot scales the whole ADB image and does not cut these bands."""
-    h, w = img.shape[:2]
-    ch = round(w * 9 / 16)
-    y0 = (h - ch) // 2
-    return img[y0:y0 + ch]
+def smaller_screen(img, w):
+    return shop.shop_view(cv2.resize(img, (w, round(w * img.shape[0] / img.shape[1])), interpolation=cv2.INTER_AREA))
 
 
 def check_tablet(v, bot):
@@ -178,15 +174,14 @@ def check_tablet(v, bot):
             continue
         raw = {w: cv2.imdecode(np.fromfile(p, dtype=np.uint8), cv2.IMREAD_COLOR) for w, p in paths.items()}
         screen = 'shop_top' if kind.startswith('shop_top') else 'shop_bottom'
-        ds = [decisions(v, bot, to_base(band_16_9(img)), screen) for img in raw.values()]
+        ds = [decisions(v, bot, shop.shop_view(img), screen) for img in raw.values()]
         d = ds[0]
         free = [a for _, a in d['rows']]
         want = (d['is_shop'] and not d['covered'] and not d['buy_popup'] and not d['refresh_popup']
                 and d['list'] == screen[5:] and d['resources'] == money and len(d['rows']) == 4
                 and d['buy_row_boxes'] == all(free) and d['refresh_box']
                 and d['items'] == {k: items.get(k, []) for k in shop.ITEMS})
-        src = band_16_9(raw[widths[-1]])
-        sims = [v.read_resources(simulate_window(src, w)) for w in TABLET_SIM_W if w < widths[-1]]
+        sims = [v.read_resources(smaller_screen(raw[widths[-1]], w)) for w in TABLET_SIM_W if w < widths[-1]]
         ok = want and same(ds) and all(r == money for r in sims)
         results.append((f'BlueStacks {kind}: {len(ds)} cỡ tablet + {len(sims)} cỡ thu nhỏ -> vàng / Skystone {money}, '
                         f'vật phẩm đúng', ok,
@@ -202,7 +197,7 @@ def check_live_tablet(v):
             print(f'  (bỏ qua: không có ảnh calib/{NATIVE_BS}/{name}.png)')
             continue
         img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
-        got = v.read_resources(to_base(band_16_9(img)))
+        got = v.read_resources(shop.shop_view(img))
         results.append((f'BlueStacks {name}: vàng / Skystone {money}', got == money, '' if got == money else f'đọc {got}'))
     return results
 
@@ -229,7 +224,7 @@ def check_after_refresh(v, bot):
         print(f'  (bỏ qua: không có ảnh calib/{NATIVE_BS}/shop_top_after_refresh_1920x1080.png)')
         return []
     src = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
-    frames = {'1920': to_base(src), **{str(w): simulate_window(src, w) for w in AFTER_REFRESH_W}}
+    frames = {'1920': shop.shop_view(src), **{str(w): simulate_window(src, w) for w in AFTER_REFRESH_W}}
     ds = [decisions(v, bot, img, 'shop_top') for img in frames.values()]
     d = ds[0]
     want = (d['is_shop'] and not d['covered'] and not d['buy_popup'] and not d['refresh_popup'] and d['list'] == 'top'

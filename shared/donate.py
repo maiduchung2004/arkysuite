@@ -481,9 +481,9 @@ class DonateWindow:
         self._paint_chips()
 
         self.action_row = tk.Frame(self.win, bg=colors['bg'])
-        self.action_row.pack(fill='x', pady=(self.px(10), 0))
+        self.action_row.pack(fill='x', pady=(self.px(8), 0))
         self.gen_btn = RoundButton(self.action_row, text('make_qr', lang), (f'{report.FONT} Semibold', 10), self.generate,
-                                   self.px, pad=(16, 8), radius=CORNERS['action'],
+                                   self.px, pad=(16, 6), radius=CORNERS['action'],
                                    behind=colors['bg'], fill=colors['gold'], fore=colors['gold_fg'],
                                    hot=colors['gold_hover'], off=(colors['panel'], colors['border'], colors['muted']))
         self.memo_btn = _MemoCopyButton(self.action_row, colors, self.px, self.gen_btn.winfo_reqheight(), self.copy_memo)

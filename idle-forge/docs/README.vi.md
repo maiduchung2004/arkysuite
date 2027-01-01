@@ -14,8 +14,8 @@ Android hoặc iPhone.
 ## Cách dùng
 
 1. Trong sự kiện, cần có nâng cấp **Auto Forging** trước: tool không bấm **Strike** và 3 kỹ năng bên phải.
-2. Ở mục **Game**, chọn **Steam / STOVE** hoặc **Giả lập** (giả lập: bật ADB và đặt độ phân giải 16:9 nằm ngang; xem
-   [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)), rồi mở màn sự kiện
+2. Ở mục **Game**, chọn **Steam / STOVE** hoặc **Giả lập** (giả lập: bật ADB và đặt độ phân giải nằm ngang bất kỳ; 1920 × 1080
+   hoặc 1280 × 720 vẫn là lựa chọn tốt; xem [hướng dẫn giả lập](../../secret-shop/docs/README.vi.md#gi%E1%BA%A3-l%E1%BA%ADp)), rồi mở màn sự kiện
    **Artena's Idle Forge**.
 3. Ở mục **Việc cần làm**, chọn **Máy chủ** (mặc định Global; dùng để biết giờ reset Request mỗi ngày) và các việc muốn
    tool làm (mặc định bật hết).

@@ -75,6 +75,36 @@ class SteamBindingTests(unittest.TestCase):
             win.click(10, 20)
             self.assertEqual(calls, [move, move, down, move, up])
 
+    def test_a_drag_rests_at_its_end_and_always_lets_go(self):
+        win = laby.GameWindow()
+        win._content_rect = Mock(return_value=(0, 0, 2 * laby.BASE_W, 2 * laby.BASE_H, 2 * laby.BASE_W, 2 * laby.BASE_H))
+        calls, rests = [], []
+        move, down, up = laby.win32con.WM_MOUSEMOVE, laby.win32con.WM_LBUTTONDOWN, laby.win32con.WM_LBUTTONUP
+        spot = lambda lp: (laby.win32api.LOWORD(lp), laby.win32api.HIWORD(lp))
+        win._post = lambda message, _, lp: calls.append((message, spot(lp)))
+        with patch.object(laby.time, 'sleep', rests.append):
+            win.drag(100, 300, 160, 180)
+            self.assertEqual([calls[0], calls[1]], [(move, (200, 600)), (down, (200, 600))])
+            self.assertEqual(calls[-2:], [(move, (320, 360)), (up, (320, 360))])
+            self.assertEqual(rests[-1], laby.DRAG_HOLD)
+            self.assertTrue(all(message == move for message, _ in calls[2:-1]))
+            calls.clear()
+            with self.assertRaises(laby.StopRequested):
+                win.drag(100, 300, 160, 180, before_down=Mock(side_effect=laby.StopRequested))
+            self.assertEqual([message for message, _ in calls], [move])
+            calls.clear()
+            rests.clear()
+
+            def broken(message, _, lp):
+                calls.append((message, spot(lp)))
+                if len(calls) == 5:
+                    raise RuntimeError('fake move failure')
+            win._post = broken
+            with self.assertRaises(RuntimeError):
+                win.drag(100, 300, 160, 180)
+        self.assertEqual(calls[-1][0], up)
+        self.assertIsNone(win._held)
+
 
 class RetryTests(unittest.TestCase):
     """Frames are (screen, "Free" shows) tuples; tap points are the 960x540 points of the (point, anchor) constants."""

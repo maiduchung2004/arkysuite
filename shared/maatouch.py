@@ -17,6 +17,7 @@ COMMAND = f'echo pid $$; export CLASSPATH={REMOTE}; exec app_process / com.shxyk
 KILL = r"tr '\0' ' ' </proc/{pid}/cmdline | grep -q com.shxyke.MaaTouch && kill {pid}"
 PRESSURE = 255
 MOVE_EVERY = 0.01
+PRESS_POLL = 0.05
 SYNC_CHUNK = 64 * 1024
 DRAIN_READS = 16
 
@@ -146,6 +147,21 @@ class MaaTouch:
             self._send(b'd 0 %d %d %d\nc\n' % (x, y, PRESSURE))
             time.sleep(max(0.0, hold))
             self._send(b'u 0\nc\n')
+
+    def press(self, x, y, secs, done, before_down=None):
+        """Finger down for `secs` or until `done()`; it always goes up, also when `done()` raises."""
+        x, y = self._clamp(x, y)
+        with self._lock:
+            self._check()
+            if before_down:
+                before_down()
+            deadline = time.monotonic() + secs
+            try:
+                self._send(b'd 0 %d %d %d\nc\n' % (x, y, PRESSURE))
+                while time.monotonic() < deadline and not done():
+                    time.sleep(PRESS_POLL)
+            finally:
+                self._send(b'u 0\nc\n')
 
     def swipe(self, x0, y0, x1, y1, ms=600):
         x0, y0 = self._clamp(x0, y0)

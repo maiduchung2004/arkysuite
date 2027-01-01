@@ -122,7 +122,7 @@ class LabyrinthSyntheticTest {
             val a = v.arr()
             LabyrinthZone(Rect(a[0].int(), a[1].int(), a[2].int(), a[3].int()), anchors.getValue(a[4] as String))
         }
-        assertEquals(regions - setOf("NPC_NAME_REGION"), LabyrinthLayout.ZONES)
+        assertEquals(regions - setOf("NPC_NAME_REGION", "EXPLORE_RATE_REGION"), LabyrinthLayout.ZONES)
         val points = constants["points"].obj().mapValues { (_, v) ->
             val a = v.arr()
             Triple(a[0].int(), a[1].int(), anchors.getValue(a[2] as String))
@@ -131,7 +131,8 @@ class LabyrinthSyntheticTest {
         assertEquals(points, taps.mapValues { Triple(it.value.x, it.value.y, it.value.anchor) })
         assertEquals(constants["compass"].obj().mapValues { it.value.ints().toList() },
             LabyrinthLayout.COMPASS.map { (d, p) -> d.name to p.toList() }.toMap())
-        assertEquals(constants["camp_topics"].arr().map { it.ints().toList() }, LabyrinthLayout.CAMP_TOPICS.map { listOf(it.x, it.y) })
+        assertEquals(constants["camp_topics"].arr().map { it.arr() }.map { a -> Triple(a[0].int(), a[1].int(), anchors.getValue(a[2] as String)) },
+            LabyrinthLayout.CAMP_TOPICS.map { Triple(it.x, it.y, it.anchor) })
         assertEquals(constants["topic_arrow_x"].ints().toList(), LabyrinthLayout.TOPIC_ARROW_X)
         assertEquals(constants["connection_tap"].ints().toList(), LabyrinthLayout.CONNECTION_TAP.let { listOf(it.x, it.y) })
     }

@@ -41,8 +41,8 @@ STRINGS = {
         'vi': 'Thiếu ảnh mẫu assets/{name}.png (chạy build_assets.py).'},
     'err_game_closed': {'en': 'The game window was closed.', 'vi': 'Cửa sổ game đã đóng.'},
     'err_small': {
-        'en': 'The game window is too small (needs at least {min}px wide).',
-        'vi': 'Cửa sổ game quá nhỏ (cần rộng ít nhất {min}px).'},
+        'en': 'The game window is too small (needs at least {min} × {min_h} px).',
+        'vi': 'Cửa sổ game quá nhỏ (cần ít nhất {min} × {min_h} px).'},
     'err_no_capture': {
         'en': 'Cannot capture the game screen (is the window minimized?).',
         'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ?).'},
@@ -197,6 +197,38 @@ STRINGS = {
     'err_route_unexpected': {
         'en': 'This junction shows {dirs}, but the route expects {expected}: stopped.',
         'vi': 'Ngã rẽ này có hướng {dirs}, nhưng tuyến cần {expected}: dừng.'},
+    'log_explore_step': {'en': 'Going {dir} · {n}/{total} tiles explored.', 'vi': 'Đi hướng {dir} · đã khám phá {n}/{total} ô.'},
+    'log_teleport': {'en': 'Moving to another Waypoint (3 Morale).', 'vi': 'Dịch chuyển tới Waypoint khác (tốn 3 Morale).'},
+    'log_no_waypoint_yet': {
+        'en': 'No Waypoint reached yet to leave by: exploring on until the next lost battle.',
+        'vi': 'Chưa tới Waypoint nào để ra: đi tiếp đến khi thua trận nữa.'},
+    'log_enter_again': {
+        'en': 'Left after a lost battle with {walked}/{total} tiles explored: entry #{n}.',
+        'vi': 'Đã ra sau khi thua, khám phá được {walked}/{total} ô: vào lại lần {n}.'},
+    'done_explored': {
+        'en': 'Done: Explore Rate {rate}% after {battles} battles and {entries} entries.',
+        'vi': 'Xong: Explore Rate {rate}% sau {battles} trận, {entries} lần vào.'},
+    'done_partly': {
+        'en': 'Explored everything within reach: Explore Rate {rate}%, {left} tiles left, {doors} locked doors.',
+        'vi': 'Đã khám phá hết chỗ tới được: Explore Rate {rate}%, còn {left} ô, {doors} cửa khoá.'},
+    'done_no_progress': {
+        'en': 'Lost {n} entries in a row without a new tile: stopped with {left} tiles left. Use a stronger team.',
+        'vi': 'Thua {n} lần vào liên tiếp mà không thêm ô mới: dừng, còn {left} ô. Hãy dùng đội mạnh hơn.'},
+    'err_left_early': {
+        'en': 'Back on the Area screen without the tool leaving: stopped.',
+        'vi': 'Đã về màn chọn Khu mà không phải do tool đi ra: dừng.'},
+    'err_map_changed': {
+        'en': 'The corridors on the map differ from the ones the tool knows: stopped.',
+        'vi': 'Đường trên bản đồ khác với bản đồ mẫu của tool: dừng.'},
+    'err_map_lost': {
+        'en': 'Could not find the team on the map several times in a row: stopped.',
+        'vi': 'Nhiều lần liên tiếp không tìm thấy vị trí đội trên bản đồ: dừng.'},
+    'err_progress_lost': {
+        'en': '{n} explored tiles are unexplored again after leaving: stopped, leaving seems to lose them.',
+        'vi': '{n} ô đã khám phá lại thành chưa khám phá sau khi ra: dừng, có vẻ ra ngoài thì mất tiến độ.'},
+    'err_no_portal': {
+        'en': 'Could not reach a Clear Portal to leave by: stopped. Walk to a Clear Portal yourself.',
+        'vi': 'Không tới được Clear Portal nào để ra: dừng. Hãy tự đi tới Clear Portal.'},
     'log_leave_paid': {
         'en': 'Lost again and Retry is not free: pressed Leave (Retry not pressed).',
         'vi': 'Thua lần nữa mà Retry không còn miễn phí: bấm Leave (không bấm Retry).'},
@@ -244,6 +276,8 @@ STRINGS = {
     'wip_label': {'en': 'Work in progress', 'vi': 'Đang phát triển'},
     'route_scope': {'en': 'Tirel Castle in Chaos · Area 1 (Hall of Silence)',
                     'vi': 'Tirel Castle in Chaos · Area 1 (Hall of Silence)'},
+    'mode_route': {'en': 'Fixed route', 'vi': 'Tuyến định sẵn'},
+    'mode_explore': {'en': 'Explore 100%', 'vi': 'Khám phá 100%'},
     'hint_open_labyrinth': {'en': 'Open Area 1 of Tirel Castle in Chaos in the game (Select Team).',
                             'vi': 'Mở Khu 1 của Tirel Castle in Chaos trong game (màn có nút Select Team).'},
     'err_labyrinth_unverified': {
@@ -262,10 +296,13 @@ STRINGS = {
     'opt_camp': {'en': 'Camp once when Morale ≤', 'vi': 'Cắm trại một lần khi Morale ≤'},
     'title_explore_help': {'en': 'Exploration', 'vi': 'Khám phá'},
     'msg_explore_help': {
-        'en': '• This first version only clears Tirel Castle in Chaos, Area 1 (Hall of Silence), on Steam or '
-              'BlueStacks.\n'
-              '• In the maze the tool turns Auto on and lets the game walk. At each junction it takes the next way of a '
-              'fixed route. A junction that does not match the route stops the tool.\n'
+        'en': '• For now only Tirel Castle in Chaos, Area 1 (Hall of Silence), on Steam or BlueStacks.\n'
+              '• In the maze the tool turns Auto on and lets the game walk.\n'
+              '• Fixed route: clears the Area along a fixed route. A junction that does not match the route stops the '
+              'tool.\n'
+              '• Explore 100%: reads the big map, walks to the unexplored tiles and uses Waypoints (3 Morale). After a '
+              'lost battle it leaves, enters again and goes on, with no limit on entries. It stops at 100%, when nothing '
+              'more can be reached, or after 3 entries in a row without a new tile.\n'
               '• Battles run on Auto. A battle longer than the time limit stops the tool. Story scenes are skipped.\n'
               '• Camp once when Morale ≤: camps once when Morale is at this value or lower. Only topics that raise all '
               '3 heroes\' Morale (3 up arrows) are chosen.\n\n'
@@ -273,9 +310,12 @@ STRINGS = {
               'Portal. If Retry is not free, or on a second lost battle, the tool never presses Retry; it presses '
               'Leave.\n'
               '• An unknown popup: the tool taps nothing, and stops if the popup does not close.',
-        'vi': '• Bản đầu chỉ làm Tirel Castle in Chaos, Khu 1 (Hall of Silence), trên Steam hoặc BlueStacks.\n'
-              '• Trong mê cung tool bật Auto để game tự đi. Ở mỗi ngã rẽ tool đi theo hướng kế tiếp của một tuyến cố '
-              'định. Ngã rẽ không khớp tuyến thì tool dừng.\n'
+        'vi': '• Hiện chỉ làm Tirel Castle in Chaos, Khu 1 (Hall of Silence), trên Steam hoặc BlueStacks.\n'
+              '• Trong mê cung tool bật Auto để game tự đi.\n'
+              '• Tuyến định sẵn: đi theo một tuyến cố định để xong Khu. Ngã rẽ không khớp tuyến thì tool dừng.\n'
+              '• Khám phá 100%: đọc bản đồ lớn, đi tới các ô chưa khám phá và dùng Waypoint (tốn 3 Morale). Thua trận '
+              'thì ra, vào lại rồi đi tiếp, không giới hạn số lần vào. Tool dừng khi đủ 100%, khi không còn chỗ nào tới '
+              'được, hoặc sau 3 lần vào liên tiếp không thêm ô mới.\n'
               '• Trận đánh để Auto. Trận quá thời gian tối đa thì tool dừng. Cảnh truyện được bỏ qua.\n'
               '• Cắm trại một lần khi Morale ≤: cắm trại một lần khi Morale bằng hoặc thấp hơn số này. Chỉ chọn chủ đề '
               'tăng Morale cả 3 nhân vật (3 mũi tên lên).\n\n'
@@ -306,6 +346,7 @@ STRINGS = {
     'st_stopped': {'en': 'Stopped', 'vi': 'Đã dừng'},
     'st_failed': {'en': 'Error - see the log', 'vi': 'Lỗi - xem nhật ký'},
     'exploring': {'en': 'Exploring · {steps} moves', 'vi': 'Đang khám phá · {steps} bước'},
+    'exploring_tiles': {'en': 'Explored {walked}/{total} tiles · entry {n}', 'vi': 'Đã khám phá {walked}/{total} ô · lần vào {n}'},
     'exiting': {'en': 'Heading for the exit...', 'vi': 'Đang đi ra cổng...'},
     'hint': {
         'en': 'Open Tirel Castle in Chaos, Area 1 in the game and leave it on Select Team, then press Start. The tool '

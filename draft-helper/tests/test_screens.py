@@ -170,6 +170,21 @@ class RealWideDraft(Case):
                 if stage in ('my_turn', 'opp_turn'):
                     self.assertEqual([preban['hero'] for preban in read['prebans']], REAL_PREBANS)
 
+    def test_names_never_show_on_the_screens_before_the_draft(self):
+        """The whole area with both names, ranks and portraits is filled; the kept boxes show the same as on a 16:9 window."""
+        for name, screen, areas in (('vs_first_me', 'vs', ((0, 1200, 0, 160), (0, 268, 0, 540), (695, 790, 0, 540), (928, 1200, 0, 540))),
+                                    ('preban_first_me', 'preban', ((0, 466, 0, 54), (520, 1200, 0, 54), (0, 151, 0, 540), (882, 1200, 0, 400),
+                                                                   (1012, 1200, 0, 540)))):
+            img = self.load(name)
+            with self.subTest(name=name):
+                got = self.masker.mask(img)
+                self.assertEqual((got.screen, got.reason, got.ranks), (screen, None, {'me': False, 'opp': False}))
+                self.assertEqual(got.image.shape, img.shape)
+                self.assertEqual(self.read(got.image), self.read(img))
+                for area in areas:
+                    self.assertTrue(self.is_filled(got.image, *area), area)
+                self.assertTrue((got.image[:, 240:2160] == self.masker.mask(img[:, 240:2160]).image).all())
+
     def test_nothing_is_read_after_the_draft(self):
         for name in NO_DRAFT:
             img = self.load(name)
@@ -272,6 +287,60 @@ class Screens(Case):
             self.assertIsNone(tracker.draft)
 
 
+TALL = {'1:1': 1, '5:4': 5 / 4, '4:3': 4 / 3, '3:2': 3 / 2, '16:10': 16 / 10, '1726:1080': 1726 / 1080}
+
+
+class TallScreens(Case):
+    """No real draft narrower than 16:9 exists: 16:9 pictures are put where the game draws on such screens."""
+
+    def tall(self, img, ratio):
+        h, w = img.shape[:2]
+        rows = round(w / ratio)
+        out, y = np.random.default_rng(1).integers(0, 255, (rows, w, 3), np.uint8), (rows - h) // 2
+        out[y:y + h] = img
+        return out, y
+
+    def test_same_reading_and_masking_as_16x9(self):
+        pictures = {**self.fixtures, 'vs': self.vs_screen(), 'preban': self.preban_screen(), 'empty': self.empty_board()}
+        for name, source in pictures.items():
+            for height in (540, 720, 1080):
+                img = resized(source, height)
+                read, screen, masked = self.vision.read(img), self.read(img), self.masker.mask(img)
+                for ratio, value in TALL.items():
+                    picture, y = self.tall(img, value)
+                    with self.subTest(name=name, height=height, ratio=ratio):
+                        self.assertEqual(self.vision.read(picture), read)
+                        self.assertEqual(self.read(picture), screen)
+                        got = self.masker.mask(picture)
+                        self.assertEqual((got.screen, got.reason, got.ranks), (masked.screen, masked.reason, masked.ranks))
+                        if masked.image is not None:
+                            self.assertEqual(got.image.shape, picture.shape)
+                            self.assertTrue((got.image[y:y + height] == masked.image).all())
+                            self.assertTrue((got.image[:y] == mask.FILL).all() and (got.image[y + height:] == mask.FILL).all())
+
+    def test_sizes_whose_band_is_not_a_whole_number_of_rows(self):
+        for name, source in self.fixtures.items():
+            for w, h in ((1512, 1080), (1726, 1080), (1080, 1080), (1366, 1024)):
+                band = round(w * 9 / 16)
+                twin = cv2.resize(source, (w, band), interpolation=cv2.INTER_AREA)
+                picture, y = self.tall(twin, w / h)
+                with self.subTest(name=name, size=(w, h)):
+                    self.assertEqual(picture.shape[:2], (h, w))
+                    heroes = lambda img: [[card['hero'] for card in self.vision.read(img)[side]] for side in ('me', 'opp')]
+                    self.assertEqual(heroes(picture), heroes(source))
+                    self.assertEqual(self.read(picture), self.read(source))
+                    got = self.masker.mask(picture)
+                    self.assertIsNone(got.reason)
+                    self.assertTrue((got.image[:y] == mask.FILL).all() and (got.image[y + band:] == mask.FILL).all())
+
+    def test_only_upright_and_tiny_pictures_do_not_fit(self):
+        for (w, h), fits in {(960, 540): True, (1366, 768): True, (1080, 1080): True, (1280, 1024): True, (1440, 1080): True,
+                             (3840, 1080): True, (540, 300): True, (540, 540): True, (720, 1280): False, (1079, 1080): False,
+                             (500, 500): False, (520, 290): False}.items():
+            with self.subTest(size=(w, h)):
+                self.assertEqual(self.vision.fits(np.zeros((h, w, 3), np.uint8)), fits)
+
+
 class Masking(Case):
     def test_same_reading_after_masking(self):
         for name, img in self.fixtures.items():
@@ -365,10 +434,27 @@ class Masking(Case):
         moving[483:488, 98:333] = 200
         self.assertEqual(self.masker.mask(moving).reason, 'VS screen still moving')
 
-    def test_wide_vs_and_preban_screens_are_refused(self):
+    def test_wide_vs_and_preban_screens(self):
         for img in (self.vs_screen(), self.preban_screen()):
-            wide = cv2.copyMakeBorder(img, 0, 0, 120, 120, cv2.BORDER_CONSTANT)
-            self.assertEqual(self.masker.mask(wide).reason, 'no sample of this screen in a window this wide')
+            masked = self.masker.mask(img)
+            for width in (1080, 1170, 1200, 1260, 1920):
+                side = (width - WIDTH) // 2
+                wide = cv2.copyMakeBorder(img, 0, 0, side, side, cv2.BORDER_CONSTANT, value=(20, 20, 20))
+                for x in (10, width - side + 5):
+                    cv2.putText(wide, 'NAME', (x, 62), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (245, 245, 245), 1, cv2.LINE_AA)
+                got = self.masker.mask(wide)
+                with self.subTest(screen=masked.screen, width=width):
+                    self.assertEqual((got.screen, got.ranks), (masked.screen, masked.ranks))
+                    self.assertTrue((got.image[:, side:side + WIDTH] == masked.image).all())
+                    self.assertTrue((got.image[:, :side] == mask.FILL).all() and (got.image[:, side + WIDTH:] == mask.FILL).all())
+
+    def test_wide_screen_not_proven_to_be_in_the_middle_is_refused(self):
+        gap = np.zeros((HEIGHT, 120, 3), np.uint8)
+        vs = self.vs_screen()
+        for img in (np.hstack([vs[:, :380], gap, vs[:, 380:600], gap, vs[:, 600:]]),
+                    np.hstack([gap, self.vs_screen(pills=()), gap])):
+            self.assertEqual(self.read(img)['screen'], 'vs')
+            self.assertEqual(self.masker.mask(img).reason, 'wide screen not drawn in the middle')
 
     def test_preban_window_hides_the_faint_text_behind_its_title(self):
         img = self.preban_screen()

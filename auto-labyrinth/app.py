@@ -29,6 +29,7 @@ from numfmt import NO_DATA, grouped
 from steam_window import auto_size, check_admin as check_steam_admin
 
 import error_reports
+from explore_bot import ExploreBot
 import i18n
 import laby
 import message_box as messagebox
@@ -173,6 +174,15 @@ class App:
         self._tr(ttk.Label(head, style='Wip.TLabel'), 'wip_label').pack(side='left', padx=(px(8), 0))
         self._tr(ttk.Label(sec, style='Card.TLabel', wraplength=self.skin.px(255), justify='left'),
                  'route_scope').pack(anchor='w', pady=(0, px(4)))
+        track = self.skin.segments(sec)
+        track.pack(fill='x', pady=(0, px(FIELD_GAP)))
+        track.columnconfigure((0, 1), weight=1, uniform='mode')
+        self.mode_var = tk.StringVar(value=self.cfg.mode)
+        for col, (value, key) in enumerate((('route', 'mode_route'), ('explore', 'mode_explore'))):
+            seg = self._tr(ttk.Radiobutton(track, variable=self.mode_var, value=value, style='Seg.TRadiobutton',
+                                           command=self.change_mode), key)
+            seg.grid(row=0, column=col, sticky='ew')
+            self._lockable.append((seg, 'normal'))
         grid = ttk.Frame(sec, style='CardInner.TFrame')
         grid.pack(fill='x')
         self.timeout_var, self.timeout_entry = self.number_row(grid, 'lbl_timeout',
@@ -670,9 +680,9 @@ class App:
 
     def run_settings(self):
         cfg = dict(asdict(self.cfg), source=self.source_var.get())
-        return report.settings_text(cfg, ('source', 'camp', 'camp_morale', 'battle_timeout_min', 'tap_delay', 'tap_offset',
+        return report.settings_text(cfg, ('mode', 'source', 'camp', 'camp_morale', 'battle_timeout_min', 'tap_delay', 'tap_offset',
                                           'auto_restore', 'pin_game'),
-                                    {'source': ('steam', 'emulator')}).replace(': ', '=').replace('\n', ', ')
+                                    {'source': ('steam', 'emulator'), 'mode': laby.MODES}).replace(': ', '=').replace('\n', ', ')
 
     def report_runs(self):
         """May run on a separate thread: must not touch Tk."""
@@ -881,8 +891,9 @@ class App:
         show_value(self.card_values['morale'], morale)
         show_value(self.card_values['time'], duration(self.elapsed))
         if running:
-            self.progress_label.config(text=t('exiting') if bot.exiting else t('exploring', steps=bot.steps))
-            self.progress.configure(value=1.0 if bot.exiting else 0.0)
+            text, share = bot.progress()
+            self.progress_label.config(text=text)
+            self.progress.configure(value=share)
         else:
             marker = t('image', path='').rstrip()
             self.progress_label.config(text=(bot.result or '').split(marker)[0])
@@ -1081,6 +1092,9 @@ class App:
             return None
         return value if value >= low and (high is None or value <= high) else None
 
+    def change_mode(self):
+        self.save_settings(quiet=True)
+
     def save_settings(self, quiet=False):
         checks = ((self.timeout_var, self.timeout_entry, 1, None, 'battle_timeout_min', float),
                   (self.camp_morale_var, self.camp_entry, -50, 50, 'camp_morale', int))
@@ -1095,6 +1109,7 @@ class App:
             setattr(self.cfg, attr, cast(value))
         if not ok:
             return False
+        self.cfg.mode = self.mode_var.get()
         self.cfg.source = self.source_var.get()
         self.cfg.adb_serial = self.adb_var.get().strip()
         self.cfg.emulator_choice = list(self.emu.emulator_choice)
@@ -1164,9 +1179,10 @@ class App:
         where = (f'{self.window.emulator} ({device_text(self.window.serial)}, {w} × {h})' if self.emulator_mode()
                  else f'Steam ({w} × {h})')
         self.write(t('log_source', where=where))
-        self.bot = LabyrinthBot(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
-                                on_activity=usage_stats.for_run('auto-labyrinth'),
-                                on_crash=lambda e: error_reports.capture('auto-labyrinth', type(e), e, e.__traceback__))
+        make = ExploreBot if self.cfg.mode == 'explore' else LabyrinthBot
+        self.bot = make(self.window, self.cfg, on_log=self.on_log, on_update=self.on_update,
+                        on_activity=usage_stats.for_run('auto-labyrinth'),
+                        on_crash=lambda e: error_reports.capture('auto-labyrinth', type(e), e, e.__traceback__))
         run_records.start_log(self.bot.logfile, VERSION, APP_TITLE, where, i18n.get_language(), self.run_settings())
         self.elapsed = 0.0
         self.forget_history_undo()

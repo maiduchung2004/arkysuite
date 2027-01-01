@@ -46,11 +46,7 @@ def main():
     others = [f for f in glob.glob(os.path.join(CALIB, '**', '*.png'), recursive=True)
               if 'connection_error' not in os.path.basename(f)
               and 'ui_icons' not in os.path.relpath(f, CALIB).split(os.sep)]
-    frames = [(f, load_frame(f)) for f in others]
-    wide = {f for f, im in frames if im is not None and im.shape[0] == shop.BASE_H and im.shape[1] > shop.BASE_W}
-    others = [f for f in others if f not in wide]
-    frames = [(f, im) for f, im in frames if f not in wide]
-    checked = [(f, im) for f, im in frames if im is not None and im.shape[:2] == (shop.BASE_H, shop.BASE_W)]
+    checked = [(f, im) for f in others if (im := load_frame(f)) is not None]
     wrong = [os.path.relpath(f, CALIB) for f, im in checked if v.is_connection_error(im)]
     results.append(('nhận ra dải "connection error" (cả lúc vừa hiện), không nhầm popup Refresh / Buy hay ảnh khác',
                     v.is_connection_error(error) and v.is_connection_error(fadein) and len(checked) > 50

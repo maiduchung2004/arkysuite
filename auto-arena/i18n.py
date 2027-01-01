@@ -106,6 +106,8 @@ TEXT = {
         'Giao dịch cuối đã bấm nhưng chưa xác minh được nên chưa tính vào tổng: {price} {currency}.',
     'The game screen could not be verified': 'Chưa xác minh được màn hình game',
     'Could not capture the game': 'Không chụp được màn hình game',
+    'The emulator screen is too small. In the emulator settings, choose at least 960 × 540.':
+        'Màn hình giả lập quá nhỏ. Trong cài đặt giả lập, chọn độ phân giải từ 960 × 540 trở lên.',
     'The game is minimized: the run waits until you open it again.': 'Game đang thu nhỏ: lượt chạy chờ tới khi bạn mở lại.',
     'Battles: {battles}  Wins: {wins}  Losses: {losses}  Purchases: {purchases}':
         'Trận: {battles}  Thắng: {wins}  Thua: {losses}  Lượt mua: {purchases}',
@@ -136,6 +138,7 @@ REASONS = {
     'UNVERIFIED_HEROES': 'Unverified opponent hero portraits',
     'PURCHASE_UNPROVEN': 'Could not verify the purchase',
     'NO_PICTURE': 'Could not capture the game',
+    'SMALL_SCREEN': 'The emulator screen is too small. In the emulator settings, choose at least 960 × 540.',
 }
 
 

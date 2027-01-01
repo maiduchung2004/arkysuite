@@ -75,8 +75,8 @@ class LabyrinthWaitsTest {
     private fun assertApart(told: String, times: List<Long>, gap: Long = WAIT) =
         assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in gap..gap + SLACK })
 
-    private fun assertOneWaitOrALittleMore(told: String, times: List<Long>) =
-        assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in WAIT..WAIT + LATEST })
+    private fun assertOneWaitOrALittleMore(told: String, times: List<Long>, latest: Long = LATEST) =
+        assertTrue("$told: $times", times.zipWithNext { a, b -> b - a }.all { it in WAIT..WAIT + latest })
 
     private fun assertTook(told: String, from: Long, to: Long, limit: Long) =
         assertTrue("$told: ${to - from}", to - from in limit..limit + SLACK)
@@ -140,13 +140,32 @@ class LabyrinthWaitsTest {
     }
 
     @Test fun talkIsTriedThreeTimesThenTheRouteGoesOn() {
-        for ((lost, talked) in listOf(1 to 2, 2 to 3, NEVER to 3)) {
+        for ((lost, talked) in listOf(0 to 1, 1 to 2, 2 to 3, NEVER to 3)) {
             val run = play(FakeLabyrinth(), ignored = mapOf(TapTable.NPC to lost))
             assertEquals(run.story(), StopReason.LABY_DONE, run.reason)
             assertEquals(talked, run.at(TapTable.NPC).size)
-            assertTrue(run.at(TapTable.NPC).zipWithNext { a, b -> b - a }.all { it >= WAIT })
+            val gaps = run.at(TapTable.NPC).zipWithNext { a, b -> b - a }
+            assertTrue("$gaps", gaps.take(1).all { it >= LabyrinthBot.NPC_WAKE_WAIT + LabyrinthBot.SETTLE_DEFAULT && it < WAIT })
+            assertTrue("$gaps", gaps.drop(1).all { it >= WAIT })
+            assertEquals(1, run.f.count("log_laby_talk_npc"))
             assertEquals(if (lost == NEVER) 1 else 0, run.f.count("log_laby_npc_no_new_talk"))
         }
+    }
+
+    @Test fun secondTalkTapComesOnlyWithoutAnAnswerOnTheUncoveredBubbleAndNotAfterStop() {
+        assertEquals(1, play(FakeLabyrinth(), late = mapOf(TapTable.NPC to 400L)).at(TapTable.NPC).size)
+
+        val covered = play(FakeLabyrinth(), cover = Cover(TapTable.NPC, 1, WINDOW, 5_000L))
+        assertEquals(covered.story(), StopReason.LABY_DONE, covered.reason)
+        val (first, second) = covered.at(TapTable.NPC)
+        assertTrue("${second - first}", second - first > 5_000L)
+
+        val f = FakeLabyrinth()
+        val stopped = play(f, ignored = mapOf(TapTable.NPC to NEVER)) { bot, at ->
+            f.onSleep = { if (at(TapTable.NPC).isNotEmpty()) bot.stop() }
+        }
+        assertEquals(stopped.story(), StopReason.USER, stopped.reason)
+        assertEquals(1, stopped.at(TapTable.NPC).size)
     }
 
     @Test fun campButtonIsTappedOncePerJunctionThreeTimesInAll() {
@@ -224,9 +243,11 @@ class LabyrinthWaitsTest {
 
     @Test fun buttonThatVanishesForAMomentGetsItsSecondTapAfterTheAnswerWait() {
         for (site in SITES + GOES_ON) for (blink in shortBlinks(site)) {
-            val run = play(site, ignored = 1, blink = blink)
+            val lost = if (site.button == TapTable.NPC) 2 else 1
+            val run = play(site, ignored = lost, blink = blink)
             assertEquals("$blink\n${run.story()}", play(site).ending, run.ending)
-            if (site.button != TapTable.CAMP) assertOneWaitOrALittleMore("$blink", run.at(site.button).take(2))
+            val latest = if (site.button == TapTable.PIN) LATEST + AUTO_CHECK else LATEST
+            if (site.button != TapTable.CAMP) assertOneWaitOrALittleMore("$blink", run.at(site.button).drop(lost - 1).take(2), latest)
         }
     }
 
@@ -583,6 +604,8 @@ class LabyrinthWaitsTest {
         const val WAIT = RunWaits.ANSWER_WAIT
         const val SLACK = 2_000L
         const val LATEST = 4_000L
+        /** Before the second tap on the pin the map is closed, the Auto icon read (6 gaps of 0.6 s at most) and the map opened again. */
+        const val AUTO_CHECK = 3_600L
         const val GLIMPSE = 200L
         val SPENDING = setOf(TapTable.START, TapTable.RETRY_CONFIRM)
         val PLAIN = LabyrinthSettings(camp = false)

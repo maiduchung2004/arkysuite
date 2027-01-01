@@ -96,7 +96,9 @@ class FakeWindow:
     retry_to: 'battle', 'run_main' (battle screen, then main without a result) or 'main'. retry_dialog: 'lit', 'fade'
     (lit after `dialog_fade` seconds) or 'vanish' (gone right before Confirm); its Cancel is a violation.
     Every tap is appended to `taps` before it is checked, refused ones included.
+    width: base width of the pictures; taps come back to the BASE_W-wide frame before they are checked.
     """
+    width = forge.BASE_W
 
     def __init__(self, state='main', full=False, fever='0', dots=3, lit=False, cards=None, sell_stays=False,
                  sell_delay=0.0, ignore_price=False, ignore_fever=False, after_challenge=1.0, minimize_after_sell=0.0,
@@ -343,7 +345,7 @@ class FakeWindow:
         if 'request_again' in self.until and now >= self.until['request_again']:
             del self.until['request_again']
             self.request, self.request_dots = True, tuple(self.request_again[1])
-        return self.frame().copy()
+        return c.widen(self.frame().copy(), self.width, self.state)
 
     def _sell_now(self):
         self.sells += 1
@@ -383,7 +385,7 @@ class FakeWindow:
         if before_down:
             before_down()
         n = len(self.clicks)
-        self._click(bx, by)
+        self._click(*c.narrow((bx, by), self.width, self.state))
         if len(self.clicks) > n and self.clicks[-1][1] in self.popup_on:
             popup, delay = self.popup_on.pop(self.clicks[-1][1])
             if delay:
@@ -1719,6 +1721,30 @@ check('all tasks + random tap position / delay', bot.sold == 1 and bot.fevers ==
       and bot.missions == 1 and bot.upgrades == 2 and clean(win) and not during_run(win)
       and moved >= len(win.raw) // 2,
       f'{acts(win)} moved {moved}/{len(win.raw)} {win.violations} {bot.result}')
+
+for width in (1080, 1260):
+    win = FakeWindow(full=True, fever='100', dots=4, lit=True, cards=[(1, 1), (2, 1), (3, 0)], request=True,
+                     request_dots=(794,), outcomes=('failed', 'success'), missions=(0, 60))
+    win.width = width
+    bot, logs = run(win, until=lambda w, b: b.sold and b.fevers and b.challenge_fails and b.missions and b.requests
+                    and b.upgrades == 2 and w.state == 'main', timeout=40, tap_offset=True)
+    check(f'base width {width}: every task, Back after a loss', bot.sold == bot.fevers == bot.missions == bot.requests == 1
+          and bot.upgrades == 2 and bot.challenge_fails == 1 and 'back' in acts(win) and clean(win)
+          and bot.outcome == 'stopped', f'{acts(win)} {win.violations} {bot.result}')
+    win = FakeWindow(state='challenge_failed', dots=4, lit=True, retry_dialog='lit', cards=[(1, 0), (2, 0), (3, 0)])
+    win.width, win.checked_since_back = width, True
+    bot, logs = run(win, until=lambda w, b: b.challenges == 1 and w.state == 'main', timeout=20, tap_offset=True,
+                    setup=lambda b: (setattr(b, '_verdict', 'bought'), setattr(b, '_after_loss', True)))
+    check(f'base width {width}: Retry, its Confirm, then Confirm after the win',
+          acts(win)[:3] == ['retry', 'retry_confirm', 'confirm'] and bot.challenges == 1 and clean(win),
+          f'{acts(win)} {win.violations} {bot.result}')
+    win = FakeWindow(full=True)
+    win.width, win.after_reconnect = width, 'main'
+    threading.Timer(0.1, lambda w=win: setattr(w, 'state', 'connection')).start()
+    bot, logs = run(win, until=lambda w, b: b.sold == 1 and w.state == 'main', timeout=10, tap_offset=True, **ONLY_SELL)
+    check(f'base width {width}: connection lost, back after one tap -> goes on and sells',
+          acts(win).count('reconnect') == 1 and bot.sold == 1 and bot.outcome == 'stopped' and clean(win),
+          f'{acts(win)} {win.violations} {bot.result}')
 
 win = FakeWindow()
 bot = ForgeBot(win, Settings(), vision=VISION)

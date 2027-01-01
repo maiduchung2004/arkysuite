@@ -6,6 +6,7 @@ from time import monotonic
 import numpy as np
 
 from arena import ArenaRun
+from base_frame import BASE_W, sharp_width
 from run_waits import CONNECTION_WAIT, PICTURE_WAIT, SPINNER_POLL
 
 
@@ -154,6 +155,11 @@ def run_arena(vision, source, options, stop, log, on_activity, *, clock=monotoni
                 run.last_image = image
                 if diag_buf is not None:
                     diag_buf.remember(image, now=captured_at)
+                h, w = image.shape[:2]
+                if sharp_width(w, h) < BASE_W:
+                    log.trace(lambda w=w, h=h: f'game too small: {w}x{h} sharp_width={sharp_width(w, h)} limit={BASE_W}')
+                    run.stop('SMALL_SCREEN')
+                    break
         frame = vision.inspect(image)
         if frame.screen == 'server_spinner' or spinner:
             now = wall()

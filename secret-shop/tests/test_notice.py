@@ -17,13 +17,6 @@ LAST_ROW = 503
 LONGER = shop.NOTICE_WAIT + 30
 
 
-def load_middle(path):
-    """The 16:9 middle of a wide screen, as the phone tool sees it."""
-    img = load_frame(path)
-    x = (img.shape[1] - shop.BASE_W) // 2
-    return img[:, x:x + shop.BASE_W]
-
-
 def load_frames():
     waits.load_frames()
     noticed = load_frame(os.path.join(LIVE, 'shop_bottom_notification_960x540.png'))
@@ -121,7 +114,7 @@ def picture_cases():
             and not vision.buy_available(frames['bottom_notified'], LAST_ROW), '')]
     spinners = sorted(glob.glob(os.path.join(GAME_COMMON_CALIB, 'connection_loading_*.png')))
     out.append(('vòng chờ server: nhận ra, không nhầm với bảng mất kết nối', len(spinners) == 2 and all(
-        vision.is_loading(im) and vision.is_shop_covered(im) and not vision.is_connection_error(im) for im in map(load_middle, spinners)), str(len(spinners))))
+        vision.is_loading(im) and vision.is_shop_covered(im) and not vision.is_connection_error(im) for im in map(load_frame, spinners)), str(len(spinners))))
     others = [p for size in ('960x540', '1280x720', '1920x1080', '2400x1080') for folder in (LIVE, GAME_COMMON_CALIB)
               for p in glob.glob(os.path.join(folder, f'*_{size}.png'))
               if os.path.basename(p).startswith(('shop_', 'popup_', 'connection_error')) and 'notification' not in p]

@@ -1,4 +1,6 @@
-"""Read-only Steam inventory checks. Coordinates refer to a 960 x 540 client."""
+"""Read-only inventory checks. Coordinates refer to the 960 x 540 frame of a 16:9 picture."""
+import os
+import sys
 import time
 from pathlib import Path
 from typing import NamedTuple
@@ -7,6 +9,11 @@ import cv2
 import numpy as np
 
 import score
+
+_SHARED = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'shared')
+if _SHARED not in sys.path:
+    sys.path.append(_SHARED)
+from base_frame import BASE_H, MAX_CONTENT_W   # noqa: E402
 
 
 class Reading(NamedTuple):
@@ -41,6 +48,27 @@ class Reading(NamedTuple):
             seen.add(stat)
         return (score.main_shown(self.main, self.level, self.enhance) == self.shown
                 and score.game_score(self.main, self.subs, self.level, self.enhance) == self.points)
+
+
+def content_width(w, h):
+    """Width of the 16:9 picture inside a w x h one. One row missing by rounding still counts as 16:9."""
+    return w if h >= w * 9 / 16 - 1 else h * 16 / 9
+
+
+def contents(frame):
+    """Yields the 16:9 cuts that can hold the item panel: the centre, then the right edge of the area the game draws (a
+    wide screen can anchor the panel to either). Each also 1 px off, because the glyph reader needs the exact pixel and
+    the place is rounded. A 16:9 picture comes back as it is."""
+    h, w = frame.shape[:2]
+    if abs(h - w * 9 / 16) <= 1:
+        yield frame
+        return
+    tall = h > w * 9 / 16
+    spare = h - round(w * 9 / 16) if tall else w - round(h * 16 / 9)
+    bar = 0 if tall else max(0, round((w - MAX_CONTENT_W * h / BASE_H) / 2))
+    places = (spare // 2,) if tall else (spare // 2, spare - bar)
+    for start in dict.fromkeys(min(max(place + off, 0), spare) for place in places for off in (0, -1, 1)):
+        yield frame[start:start + h - spare] if tall else frame[:, start:start + w - spare]
 
 
 def canon(frame):
@@ -116,7 +144,7 @@ def capture_pair(window, *, min_width=960, small_key='read_small', prev_thumb=No
     if is_steam:
         if not window.find() or window.count != 1 or window.minimized():
             return 'read_window'
-        if window.client_size()[0] < min_width:
+        if content_width(*window.client_size()) < min_width:
             return small_key
         grab = window.capture if hasattr(window, 'capture') else window.capture_client
     else:
@@ -128,7 +156,7 @@ def capture_pair(window, *, min_width=960, small_key='read_small', prev_thumb=No
         if is_steam:
             return 'read_failed'
         return window.waiting() if hasattr(window, 'waiting') else 'read_emu_wait'
-    if first.shape[1] < min_width:
+    if content_width(first.shape[1], first.shape[0]) < min_width:
         return small_key
     if prev_thumb is not None:
         thumb = frame_thumb(first)
@@ -375,6 +403,9 @@ class Reader:
         return None
 
     def read(self, frame):
+        return next((result for cut in contents(frame) if (result := self._read(cut)) is not None), None)
+
+    def _read(self, frame):
         fields = regions(frame, self.label)
         if fields is None:
             return None

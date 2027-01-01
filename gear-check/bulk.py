@@ -1,4 +1,4 @@
-"""Bulk Enhancement (4x4) and Enhance Equipment data structures and readers.
+"""Bulk Enhancement (4x4), Enhance Equipment and Substat Modification data structures and readers.
 
 Coordinates refer to a centered 16:9 1920x1080 canonical frame.
 """
@@ -25,7 +25,21 @@ CARD_XS = (24, 390, 756, 1122)
 CARD_YS = (192, 385, 579, 772)
 CARD_W, CARD_H = 357, 185
 SUB_YS = ((52, 84), (84, 114), (114, 146), (146, 178))
-ENH_SUB_YS = ((410, 448), (448, 486), (486, 524), (524, 562))
+
+
+class ItemPanel(NamedTuple):
+    """Where the left item panel of a screen has its rows, as y ranges of the 1920x1080 frame."""
+    anchor: str
+    subs: tuple
+    points: tuple
+    set_name: tuple
+    set_icon: tuple
+
+
+ENHANCE_PANEL = ItemPanel('anchor_enhance', ((410, 448), (448, 486), (486, 524), (524, 562)),
+                          (602, 642), (660, 698), (650, 710))
+MODIFY_PANEL = ItemPanel('anchor_modify', ((399, 435), (435, 470), (470, 505), (505, 540)),
+                         (571, 611), (636, 674), (625, 685))
 
 
 def canon_16x9(frame, min_w=960):
@@ -86,17 +100,20 @@ def _badge_pill_ink(patch, *, thr, min_orange, ksize):
     return np.where(pill > 0, white_ink(patch, thr=thr), 0).astype(np.uint8)
 
 
-def _read_grey_roll(digit_reader, n_mask):
-    """Read grey trailing '(k)' roll count on reopened enhanced items when no orange highlight is shown."""
-    spans = [(a, b) for a, b in char_spans(n_mask, thr=75) if b - a >= 2]
-    if len(spans) < 4 or spans[-3][0] - spans[-4][1] < 5:
-        return 1
-    c0 = digit_reader.read_char(n_mask[:, spans[-3][0]:spans[-3][1]])
-    c1 = digit_reader.read_char(n_mask[:, spans[-2][0]:spans[-2][1]])
-    c2 = digit_reader.read_char(n_mask[:, spans[-1][0]:spans[-1][1]])
-    if c0 == '(' and c2 == ')' and c1 and len(c1) == 1 and '1' <= c1 <= '5':
-        return 1 + int(c1)
-    return 1
+def roll_count_ink(name_bgr):
+    """Returns (count, mark, ink) of a row without an orange (new) count: [(a, b), ...] of '(', digit, ')' after the name,
+    (a, b) of what stands alone at the far right (the mark of a modified substat), each None when missing, and the row's
+    ink at full contrast. The text is dim: 90-125 on a background up to 50, which glows on Enhance Equipment."""
+    ink = neutral_mask(name_bgr, min_val=62, max_sat=45)
+    ink = np.clip(ink.astype(np.float32) * (255.0 / max(int(ink.max()), 1)), 0, 255).astype(np.uint8)
+    spans = [(a, b) for a, b in char_spans(ink, thr=130)
+             if b - a >= 2 and (ink[8:, a:b] > 130).any()]      # not the tail of a g in the row above
+    mark = None
+    if len(spans) > 1 and 18 <= spans[-1][1] - spans[-1][0] <= 28 and spans[-1][0] - spans[-2][1] >= 12:
+        mark = spans.pop()
+    if len(spans) < 4 or spans[-3][0] - spans[-4][1] < 7 or any(spans[i][1] - spans[i][0] > 7 for i in (-3, -1)):
+        return None, mark, ink
+    return spans[-3:], mark, ink
 
 
 def char_spans(mask, *, thr=80, max_gap=0):
@@ -128,6 +145,12 @@ def _read_spans(reader, mask, *, thr=75):
                             ch = '%'
                             i += k - 1
                             break
+        if ch is None and 36 <= b - a <= 48:
+            # A digit that touches its '%' (4% on small screens): cut at the faintest column.
+            cut = a + 12 + int(np.argmin(mask[:, a + 12:a + 20].sum(axis=0, dtype=np.int64)))
+            digit = reader.read_char(mask[:, a:cut])
+            if digit and digit.isdigit() and reader.read_char(mask[:, cut:b]) == '%':
+                ch = digit + '%'
         if ch is None:
             return None
         chars.append(ch)
@@ -203,7 +226,7 @@ class DigitReader:
             return boxes
         out = []
         for a, b in boxes:
-            if b - a >= self.split_w:
+            if b - a >= self.split_w and self.read_char(raw[:, a:b]) != '%':
                 # Split merged bold digits near the vertical minimum.
                 col_s = raw[:, a + 4:b - 4].sum(axis=0)
                 if len(col_s):
@@ -426,7 +449,7 @@ class EnhanceReading(NamedTuple):
     equipped: bool
 
     def valid(self):
-        if (type(self.level) is not int or self.level not in score.SIM_LEVELS
+        if (type(self.level) is not int or self.level not in score.LEVELS
                 or self.rarity not in score.RARITIES
                 or self.slot not in score.SLOTS or self.main not in score.SLOT_MAINS[self.slot]
                 or (self.gear_set is not None and self.gear_set not in score.SETS)
@@ -721,7 +744,7 @@ def _title_rarity_color(title_bgr, title_mask):
 
 
 class EnhanceReader:
-    """Closed-set reader for the single Enhance Equipment screen."""
+    """Closed-set reader for the item panel of Enhance Equipment and of Substat Modification."""
 
     def __init__(self, path=ENHANCE_MODEL):
         self.path = Path(path)
@@ -730,7 +753,6 @@ class EnhanceReader:
             return
         g = _load_npz(self.path)
         self.anchor_score = g['anchor_score']
-        self.anchor_enhance = g['anchor_enhance']
         self.groups = g
         self.main_digits = DigitReader(g['main_glyph'], thr=90, max_dist=0.16, min_cc=0.58, split_w=24, normalize=True)
         self.sub_digits = DigitReader(g['sub_glyph'], thr=75, max_dist=0.18, min_cc=0.55, normalize=True)
@@ -738,6 +760,7 @@ class EnhanceReader:
         self.badge_digits = DigitReader(g['badge_glyph'], thr=110, max_dist=0.18, min_cc=0.52, split_w=21, normalize=True)
         self.level_digits = DigitReader(g['level_glyph'], thr=80, max_dist=0.20, min_cc=0.52, normalize=True)
         self.orange_digits = DigitReader(g['orange_glyph'], thr=70, max_dist=0.22, min_cc=0.48, normalize=True)
+        self.roll_digits = DigitReader(g['roll_glyph'], thr=130, max_dist=0.14, min_cc=0.62, normalize=True)
         masks = dict(g.get('set_icon_mask', ()))
         self.set_icons = [(k, bgr, masks[k]) for k, bgr in g.get('set_icon_bgr', ()) if k in masks]
 
@@ -786,9 +809,10 @@ class EnhanceReader:
         if c is None:
             return None
         gray = cv2.cvtColor(c, cv2.COLOR_BGR2GRAY)
-        if not _match_anchor(gray, self.anchor_score, (30, 585, 330, 665), min_score=0.78):
-            return None
-        if not _match_anchor(gray, self.anchor_enhance, (980, 935, 1265, 1050), min_score=0.78):
+        panel = next((p for p in (ENHANCE_PANEL, MODIFY_PANEL)
+                      if _match_anchor(gray, self.groups[p.anchor], (980, 935, 1265, 1050), min_score=0.78)), None)
+        if panel is None or not _match_anchor(gray, self.anchor_score, (30, panel.points[0] - 17, 330, panel.points[1] + 23),
+                                              min_score=0.78):
             return None
 
         # Title line (e.g. 'Otherworldly Epic Helmet' or 'Epic Helmet').
@@ -811,10 +835,12 @@ class EnhanceReader:
         if lv_digit is None or not lv_digit.isdigit():
             return None
 
-        # Enhancement badge (+4, etc.).
+        # Enhancement badge (+4, etc.). Only +15 items can be modified; valid() proves it with the main stat.
         b_patch = c[124:176, 150:216]
         ink = _badge_pill_ink(b_patch, thr=170, min_orange=160, ksize=15)
-        if ink is not None:
+        if panel is MODIFY_PANEL:
+            enhance = score.MAX_ENHANCE
+        elif ink is not None:
             bt = self.badge_digits.read(ink)
             if not bt or not bt.startswith('+') or not bt[1:].isdigit():
                 return None
@@ -841,8 +867,8 @@ class EnhanceReader:
             return None
 
         # 4 substat rows.
-        subs, rolls, gains = [], [], []
-        for y0, y1 in ENH_SUB_YS:
+        subs, rolls, gains, mod = [], [], [], None
+        for y0, y1 in panel.subs:
             name_bgr = c[y0:y1, 52:370]
             val_bgr = c[y0:y1, 370:555]
             n_mask = neutral_mask(name_bgr, min_val=95, max_sat=45)
@@ -866,7 +892,20 @@ class EnhanceReader:
             o_val = orange_mask(val_bgr)
             roll_n = 1
             gain = 0
-            if (o_name > 80).any():
+            if panel is MODIFY_PANEL or not (o_name > 80).any():
+                count, mark, bright = roll_count_ink(c[y0:y1, 52:400 if panel is MODIFY_PANEL else 370])
+                if panel is MODIFY_PANEL and mark is not None:
+                    if mod is not None or not _match_anchor(bright, self.groups['mod_mark'],
+                                                            (mark[0] - 4, 0, mark[1] + 4, y1 - y0), min_score=0.70):
+                        return None
+                    mod = len(subs)
+                    roll_n = 0      # not shown by the game: worked out below
+                if count is not None:
+                    digit = self.roll_digits.read_char(bright[:, slice(*count[1])])
+                    if digit is None:
+                        return None
+                    roll_n = 1 + int(digit)
+            else:
                 rt = _read_orange_paren(self.orange_digits, o_name, thr=70, max_gap=1)
                 if not rt:
                     return None
@@ -874,8 +913,6 @@ class EnhanceReader:
                 if not rc.isdigit():
                     return None
                 roll_n = 1 + int(rc)
-            else:
-                roll_n = _read_grey_roll(self.orange_digits, n_mask)
             if (o_val > 80).any():
                 gt = _read_orange_paren(self.orange_digits, o_val, thr=70, max_gap=1)
                 if not gt or not (gt.startswith('+') or gt.startswith('(+')):
@@ -890,9 +927,11 @@ class EnhanceReader:
 
         if not subs:
             return None
+        if mod is not None and not rolls[mod]:
+            rolls[mod] = 1 + score.upgrades_done(rarity, enhance) - sum(n - 1 for i, n in enumerate(rolls) if i != mod)
 
         # Equipment Score (gold digits only; ignore orange (+12) gain).
-        sp = c[602:642, 390:555]
+        sp = c[slice(*panel.points), 390:555]
         sb, sg, sr = sp[:, :, 0].astype(np.int16), sp[:, :, 1].astype(np.int16), sp[:, :, 2].astype(np.int16)
         s_gold = np.where((sr > 160) & (sg > 155) & (sb < 125), sr, 0).astype(np.uint8)
         s_txt = self.score_digits.read(s_gold)
@@ -906,11 +945,14 @@ class EnhanceReader:
             return None
 
         # Set icon first (all 22 official sets), text fallback.
-        set_mask = bright_neutral_mask(c[660:698, 110:380], min_val=135, max_sat=45)
-        gear_set = (inv.match_set_icon(self.set_icons, c[650:710, 50:110], min_score=0.68, min_margin=0.08)
+        set_mask = bright_neutral_mask(c[slice(*panel.set_name), 110:380], min_val=135, max_sat=45)
+        icon = c[slice(*panel.set_icon), 50:110]
+        if panel is MODIFY_PANEL:
+            icon = cv2.resize(icon, (49, 49), interpolation=cv2.INTER_AREA)     # 55 px there, 45 px on Enhance Equipment
+        gear_set = (inv.match_set_icon(self.set_icons, icon, min_score=0.68, min_margin=0.08)
                     or self._match_word('set', set_mask, min_sim=0.68, left_anchor=True))
 
-        locked = bool(c[955:1025, 255:355].mean() > 150)
+        locked = panel is ENHANCE_PANEL and bool(c[955:1025, 255:355].mean() > 150)
         reading = EnhanceReading(level, rarity, enhance, slot, gear_set, main, shown, subs,
-                                 rolls, gains, points, None, locked, False)
+                                 rolls, gains, points, mod, locked, False)
         return reading if reading.valid() else None

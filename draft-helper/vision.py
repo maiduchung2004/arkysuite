@@ -1,6 +1,6 @@
 """Read-only, never touches the game. Coordinates are on a 2000x1070 frame (English Steam game), scaled by
-HEIGHT: own cards anchor left, opponent right, middle centre. Window must be 16:9 or wider; the game draws
-at most MAX_CONTENT_W on BASE_H, wider screens have side borders and anchors count from them."""
+HEIGHT: own cards anchor left, opponent right, middle centre. The game draws at most MAX_CONTENT_W on BASE_H:
+wider screens have side borders and anchors count from them, narrower than 16:9 only the middle 16:9 band counts."""
 import hashlib
 import os
 import sys
@@ -24,6 +24,7 @@ REF_W, REF_H = 2000, 1070
 CANON_H = BASE_H
 S = CANON_H / REF_H
 LEGACY_LABEL_H = 428
+FULL_RATIO_MIN, GAME_H_MIN = 1.76, 300
 
 CARD_TOP = (180, 328, 477, 625, 774)
 ART_H, ART_LEFT, ART_RIGHT = 126, 27, 1550
@@ -153,6 +154,15 @@ def side_bar(w, h):
     return max(0.0, (w - MAX_CONTENT_W * h / BASE_H) / 2)
 
 
+def game_band(img):
+    """The rows the game draws in: all of them from 16:9 up, else the middle 16:9 band. Returns a view."""
+    h, w = img.shape[:2]
+    if w / h >= FULL_RATIO_MIN:
+        return img
+    band = round(w * 9 / 16)
+    return img[(h - band) // 2:][:band]
+
+
 class DraftVision:
     def __init__(self):
         self.names = art.hero_names()
@@ -222,12 +232,13 @@ class DraftVision:
     @staticmethod
     def fits(img):
         h, w = img.shape[:2]
-        return h >= 300 and w / h >= 1.76
+        return w >= h > 0 and game_band(img).shape[0] >= GAME_H_MIN
 
     @staticmethod
     def canon(img):
         if not DraftVision.fits(img):
             return None
+        img = game_band(img)
         h, w = img.shape[:2]
         interp = cv2.INTER_AREA if h > CANON_H else cv2.INTER_LINEAR
         return cv2.resize(img, (round(w * CANON_H / h), CANON_H), interpolation=interp)
@@ -276,7 +287,7 @@ class DraftVision:
                 'gain': round(gain, 2)}
 
     def glance(self, img):
-        """Returns (canon, clock text or None, score); None if the window is narrower than 16:9."""
+        """Returns (canon, clock text or None, score); None if the picture does not fit."""
         canon = self.canon(img)
         return None if canon is None else (canon, *self.label(canon))
 

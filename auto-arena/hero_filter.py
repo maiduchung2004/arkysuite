@@ -17,7 +17,7 @@ _SHARED = str(ROOT.parent / 'shared')
 if _SHARED not in sys.path:
     sys.path.append(_SHARED)
 
-from base_frame import BASE_H, BASE_W  # noqa: E402
+from base_frame import BASE_W, sharp_width  # noqa: E402
 from base_layout import layout, to_base  # noqa: E402
 import hero_art  # noqa: E402
 from vision import (EMPTY_STD, OCCUPIED_STD, PORTRAIT_D, PORTRAIT_MASK as _MASK, PORTRAIT_STRIDE,  # noqa: E402
@@ -167,7 +167,7 @@ class HeroFilter:
 
     def evaluate_board(self, raw, allowed_slots=(0, 1, 2), lost_slots=()):
         """Evaluate all 3 rows on an Opponents frame. Never taps."""
-        if raw is None or raw.shape[0] < BASE_H or raw.shape[1] < BASE_W:
+        if raw is None or sharp_width(raw.shape[1], raw.shape[0]) < BASE_W:
             return BoardFilterResult((), frozenset(), True)
         frame = to_base(raw)
         _, dx_c, _ = layout(frame)
@@ -210,7 +210,7 @@ class HeroFilter:
 
 def identify_board(raw, data_dir=None, min_score=MATCH_HIGH):
     """Identify all occupied defense hero codes on a board using all cached round icons."""
-    if raw is None or raw.shape[0] < BASE_H or raw.shape[1] < BASE_W:
+    if raw is None or sharp_width(raw.shape[1], raw.shape[0]) < BASE_W:
         return ()
     folder = Path(hero_art.round_dir(data_dir))
     if not folder.is_dir():

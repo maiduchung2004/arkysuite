@@ -19,6 +19,7 @@ import numpy as np
 
 from i18n import t
 from adb_game import restore_emulator
+from base_layout import RATIO_TOL, BaseEmuWindow, to_base
 from bot_base import (FROZEN_WAIT, DiagBuffer, is_picture_frozen, prepare_emulator,
                       recover_frozen_capture, template_best)
 from ocr import NumberReader
@@ -62,6 +63,7 @@ COIN_REGION = (790, 0, 845, BASE_H)
 LIST_TOP_COIN_Y = 71
 LIST_BOTTOM_COIN_Y = 452
 NOTICE_CORNER = (936, 532, BASE_W, BASE_H)
+MIN_CONTENT_H = round(MIN_CONTENT_W * BASE_H / BASE_W)
 BUTTON_GONE = 0.5
 CONNECTION_CONFIRM_WAIT = 0.15
 SERVER_TIMEOUT = 15.0
@@ -208,11 +210,11 @@ class ConnectionLost(BotError):
 
 class WindowProblem(BotError):
     """Raised for a minimized / off-screen / too small game window when the bot does not wait (wait_user=False).
-    `kind`: 'wait_minimized' / 'wait_offscreen' / 'wait_small' (as Stats.status); `width`: game width when small."""
+    `kind`: 'wait_minimized' / 'wait_offscreen' / 'wait_small' (as Stats.status)."""
 
-    def __init__(self, msg, kind, width=None):
+    def __init__(self, msg, kind):
         super().__init__(msg, kind)
-        self.kind, self.width = kind, width
+        self.kind = kind
 
 
 class ShopTimeUp(Exception):
@@ -260,6 +262,29 @@ def find_resource_boxes(img, gold_icon, stone_icon, gold_rmb=None):
     gold = (gx + 22, y0, sx - 5, y1)
     stone = (sx + 19, y0, min(BASE_W, sx + 19 + 119), y1)
     return gold, stone
+
+
+def shop_view(img, device=None):
+    """The middle BASE_W columns of the to_base() picture: the shop and its popups are centred at every ratio, and gold /
+    Skystone (right aligned) stay inside them because the game caps its width at MAX_CONTENT_W."""
+    img = to_base(img, device)
+    dx = (img.shape[1] - BASE_W) // 2
+    return np.ascontiguousarray(img[:, dx:dx + BASE_W]) if dx else img
+
+
+class ShopEmuWindow(BaseEmuWindow):
+    """Any landscape emulator screen as a BASE_W x BASE_H shop_view(); _to_device() is its inverse."""
+
+    def _scale(self, img):
+        return shop_view(img, self.size)
+
+    def _to_device(self, bx, by):
+        if not self.size[0]:
+            self.capture_raw()
+        w, h = self.size
+        if w and w / h > BASE_W / BASE_H + RATIO_TOL:
+            bx += (round(w * BASE_H / h) - BASE_W) // 2
+        return super()._to_device(bx, by)
 
 
 class Vision:
@@ -823,8 +848,8 @@ class ShopBot(RunWaits, RunLog):
                 self.trace(lambda: f'no picture: captured={img is not None} width={self.win.content_width()} '
                                    f'minimized={self.win.minimized()} offscreen={self.win.offscreen()}')
             if img is not None and width and not self.win.minimized():
-                problem = (t('wait_small', width=width, min=MIN_CONTENT_W), t('err_small', width=width), 'wait_small',
-                           width)
+                problem = (t('wait_small', min=MIN_CONTENT_W, min_h=MIN_CONTENT_H),
+                           t('err_small', min=MIN_CONTENT_W, min_h=MIN_CONTENT_H), 'wait_small')
             elif self.win.minimized():
                 if self.auto_restore:
                     self.win.restore_no_focus()
@@ -832,12 +857,12 @@ class ShopBot(RunWaits, RunLog):
                         self.log(t('log_restored'), 'warn')
                         restored = True
                 else:
-                    problem = (t('wait_minimized'), t('err_minimized'), 'wait_minimized', None)
+                    problem = (t('wait_minimized'), t('err_minimized'), 'wait_minimized')
             elif self.win.offscreen():
-                problem = (t('wait_offscreen'), t('err_offscreen'), 'wait_offscreen', None)
+                problem = (t('wait_offscreen'), t('err_offscreen'), 'wait_offscreen')
             if problem and problem != warned:
                 if not self.wait_user:
-                    raise WindowProblem(problem[1], problem[2], problem[3])
+                    raise WindowProblem(problem[1], problem[2])
                 self.log(problem[0], 'warn')
                 if warned is None:
                     self.stats.begin_pause()
@@ -2297,7 +2322,7 @@ def scan_once(window: GameWindow, auto_restore=False, log=None):
         return t('scan_no_capture')
     width = window.content_width()
     if width < MIN_CONTENT_W:
-        return (t('scan_small', width=width, min=MIN_CONTENT_W) if width and not window.minimized() else
+        return (t('scan_small', min=MIN_CONTENT_W, min_h=MIN_CONTENT_H) if width and not window.minimized() else
                 t('scan_minimized'))
     bot = ShopBot(window, Limits(), {k: True for k in ITEMS}, auto_restore=auto_restore, log=log or (lambda *a: None),
                   wait_user=False, diagnostics=False)
@@ -2351,7 +2376,7 @@ def _scan_error(e):
     if kind == 'wait_offscreen':
         return t('scan_offscreen')
     if kind == 'wait_small':
-        return t('scan_small', width=e.width, min=MIN_CONTENT_W)
+        return t('scan_small', min=MIN_CONTENT_W, min_h=MIN_CONTENT_H)
     return str(e)
 
 

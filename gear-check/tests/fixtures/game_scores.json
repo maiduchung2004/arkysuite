@@ -206,5 +206,6 @@
  {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["hp_pct", 20], ["def_pct", 13], ["eff", 19], ["res", 6]], "score": 81},
  {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["atk_pct", 19], ["hp_pct", 6], ["cc", 12], ["cd", 12]], "score": 81},
  {"level": 85, "enhance": 15, "main": "spd", "main_shown": 40, "subs": [["hp_pct", 20], ["def_pct", 13], ["eff", 19], ["res", 6]], "score": 81},
- {"level": 85, "enhance": 15, "main": "hp_pct", "main_shown": 60, "subs": [["cc", 10], ["atk", 111], ["atk_pct", 12], ["cd", 7]], "score": 70}
+ {"level": 85, "enhance": 15, "main": "hp_pct", "main_shown": 60, "subs": [["cc", 10], ["atk", 111], ["atk_pct", 12], ["cd", 7]], "score": 70},
+ {"level": 90, "enhance": 15, "main": "atk", "main_shown": 525, "subs": [["atk_pct", 23], ["spd", 7], ["cc", 10], ["cd", 13]], "score": 93}
 ]

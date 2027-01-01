@@ -1,4 +1,5 @@
 import collections
+import inspect
 import itertools
 import os
 from pathlib import Path
@@ -561,7 +562,7 @@ def file_lines(bot):
         return [LINE.fullmatch(line).groups() for line in f.read().splitlines()]
 
 
-def run_bot(game, tap_offset=False, seed=7, window=None, **settings):
+def run_bot(game, tap_offset=False, seed=7, window=None, make=None, vision=None, **settings):
     clock = game.clock
     logs = []
     cfg = laby.Settings(**{'tap_offset': tap_offset, 'camp': False, **settings})
@@ -570,8 +571,8 @@ def run_bot(game, tap_offset=False, seed=7, window=None, **settings):
     laby.time = bot_base.time = run_waits.time = clock
     laby.GameWindow.find = lambda self: False
     try:
-        bot = laby.LabyrinthBot(window or FakeWindow(game), cfg, on_log=lambda m, lvl: logs.append((lvl, m)),
-                                vision=FakeVision(game))
+        bot = (make or laby.LabyrinthBot)(window or FakeWindow(game), cfg, on_log=lambda m, lvl: logs.append((lvl, m)),
+                                          vision=vision or FakeVision(game))
         bot._stop = FakeEvent(clock)
         bot.logfile = os.path.join(laby.LOGS, f'run_test_{next(run_numbers)}.log')
         bot._run()
@@ -663,6 +664,31 @@ class LoopTests(unittest.TestCase):
         self.assertEqual(sum(looks_off_all_along(seed, 0.01) for seed in range(300)), 0)
         self.assertLess(sum(looks_off_all_along(seed, 0.6) for seed in range(300)), 15)
 
+    def test_slow_captures_do_not_keep_step_with_the_turning_auto_icon(self):
+        """The turning icon looks the same again every half turn; seen as off, the tap turns Auto off."""
+        def answer(seed, capture_secs, half_turn):
+            clock = Clock()
+            bot = laby.LabyrinthBot.__new__(laby.LabyrinthBot)
+            bot._stop, bot.trace_new = FakeEvent(clock), lambda *_: None
+            bot.vision = SimpleNamespace(auto_icon=lambda icon: icon)
+
+            def grab():
+                clock.sleep(capture_secs * (1 + seed % 7 * 0.03))
+                turn = (clock.now - clock.start + seed * 0.013) / half_turn * 2 * np.pi if half_turn else 0
+                return 0.11 * np.array([np.cos(turn), np.sin(turn)], np.float32)
+
+            bot.grab = grab
+            random.seed(seed)
+            return bot.auto_spinning(lambda img: True)
+
+        for capture_secs in (0.01, 0.1, 0.2, 0.35, 0.6):
+            for half_turn in (0.45, 0.5, 0.55):
+                with self.subTest(capture_secs=capture_secs, half_turn=half_turn):
+                    answers = [answer(seed, capture_secs, half_turn) for seed in range(100)]
+                    self.assertNotIn(False, answers)
+                    self.assertGreater(answers.count(True), 90)
+            self.assertIs(answer(0, capture_secs, None), False)
+
     def test_final_morale_is_the_one_shown_in_the_portal_room(self):
         game = Game(Clock(), walk_to_portal=True)
         bot, logs = run_bot(game)
@@ -737,13 +763,9 @@ class LoopTests(unittest.TestCase):
 
     def test_talk_gives_up_after_the_last_try_and_goes_on(self):
         game = Game(Clock(), bubble_stays=True)
-        waits, pause = [], laby.LabyrinthBot.pause
-        with mock.patch.object(laby.LabyrinthBot, 'pause', lambda bot, base: (waits.append(base), pause(bot, base))[1]):
-            bot, logs = run_bot(game)
+        bot, logs = run_bot(game)
         self.assertEqual(bot.outcome, 'done', bot.result)
-        self.assertEqual(waits.count(laby.NPC_TALK_SETTLE), 1, 'only the first tap waits for the speech box')
-        talks = [m for m in logs if m.startswith('log_talk_npc')]
-        self.assertEqual(len(talks), routes.TALK_TRIES)
+        self.assertEqual(len([m for m in logs if m.startswith('log_talk_npc')]), 1)
         self.assertTrue(logged(logs, 'log_npc_no_new_talk'))
 
     def test_no_bubble_goes_straight_on(self):
@@ -976,6 +998,36 @@ class LoopTests(unittest.TestCase):
         self.assertFalse([tp for tp in game.taps if tp[2] == 'explore' and not on_compass(tp)
                           and (tp[3].get('portal') or tp[3].get('bubble'))])
 
+    def test_back_on_the_team_screen_stops_without_start(self):
+        game = Game(Clock())
+        lost = {'n': 0}
+        walk = game.walk
+
+        def thrown_out(d, st):
+            lost['n'] += 1
+            walk(d, st) if lost['n'] < 3 else game.show({'screen': 'team'})
+        game.walk = thrown_out
+        bot, _ = run_bot(game)
+        self.assertEqual(bot.outcome, 'failed')
+        self.assertTrue(bot.result.startswith('err_team_again'), bot.result)
+        self.assertEqual(sum(tap[2] == 'team' for tap in game.taps), 1)
+
+    def test_a_new_entry_starts_from_the_same_state_as_the_first(self):
+        bot = laby.LabyrinthBot(FakeWindow(Game(Clock())), laby.Settings(), vision=FakeVision(None))
+        fresh = dict(vars(bot))
+        set_by = set(re.findall(r'self\.(\w+)(?=[,\s\w.]*=[^=])', inspect.getsource(laby.LabyrinthBot.reset_entry)))
+        self.assertIn('retried', set_by)
+        for name in set_by:
+            setattr(bot, name, 'used')
+        bot.reset_entry()
+        self.assertEqual({name: getattr(bot, name) for name in set_by}, {name: fresh[name] for name in set_by})
+        changing = {'battles', 'losses', 'morale', 'steps', 'stand', 'in_battle', 'battle_started', 'battle_auto_at',
+                    'battle_auto_streak', 'battle_auto_taps', 'watching', 'disconnected', 'loss', 'message_since'}
+        whole_run = {name for name in fresh if name not in set_by} - changing
+        self.assertEqual(whole_run, {'win', 'cfg', 'vision', 'on_log', 'on_update', '_on_activity', '_on_crash', '_activity_next',
+                                     '_stop', 'thread', 'route', 'result', 'outcome', '_pause', 'started', '_still_wake_at',
+                                     '_diag_buf', 'run_id', 'logfile'}, 'a new field: for one entry (reset_entry) or the run?')
+
     def test_settings_are_forced_to_tirel_follow_guide(self):
         cfg = laby.Settings(labyrinth_id='great_farche', follow_guide=False)
         self.assertEqual((cfg.labyrinth_id, cfg.follow_guide), ('tirel', True))
@@ -998,7 +1050,7 @@ class EmuWindowTests(unittest.TestCase):
         win = self.make(raw)
         img = win.capture()
         self.assertEqual(img.shape, (540, 1200, 3))
-        self.assertEqual(win.frame_width, 2400)
+        self.assertEqual(win.frame_width, 1920)
         self.assertEqual(win._to_device(*laby.point(img, laby.LEAVE)), (round((85 + 8) * 2), 992))
 
     def test_stop_is_tested_before_the_touch(self):
@@ -1012,13 +1064,34 @@ class EmuWindowTests(unittest.TestCase):
             win.click(10, 20, before_down=mock.Mock(side_effect=laby.StopRequested))
         self.assertEqual(sent, ['check', 'touch'])
 
-    def test_hold_drag_double_click_fail_closed(self):
+    def test_hold_double_click_fail_closed(self):
         win = self.make(np.full((540, 960, 3), 90, np.uint8))
         win.release()
-        for call in (lambda: win.press(10, 10), lambda: win.drag(1, 2, 3, 4), lambda: win.double_click(5, 5)):
+        for call in (lambda: win.press(10, 10), lambda: win.double_click(5, 5)):
             with self.assertRaises(laby.BotError) as e:
                 call()
             self.assertTrue(str(e.exception).startswith('err_emu_unsupported'))
+
+    def test_a_drag_is_sent_once(self):
+        """`input swipe` only when the touch service sent nothing; any other error may have moved the map already."""
+        for error, expected in ((None, ['check', 'touch']), (laby.TouchNotSent('x'), ['check', 'touch', 'dropped', 'check', 'input']),
+                                (OSError('x'), ['check', 'touch', 'dropped'])):
+            win, sent = self.make(np.full((1080, 1920, 3), 90, np.uint8)), []
+            win.touch_tried, win.serial = True, 'x'
+
+            def swipe(*at):
+                self.assertEqual(at, (200, 400, 400, 600, laby.DRAG_MS))
+                sent.append('touch')
+                if error:
+                    raise error
+            win.touch = SimpleNamespace(swipe=swipe)
+            win._drop_touch = lambda reason: sent.append('dropped')
+            win._input = lambda command, before_send: (before_send(), sent.append('input'))
+            win.drag(100, 200, 200, 300, before_down=lambda: sent.append('check'))
+            self.assertEqual(sent, expected)
+            with self.assertRaises(laby.StopRequested):
+                win.drag(100, 200, 200, 300, before_down=mock.Mock(side_effect=laby.StopRequested))
+            self.assertEqual(sent, expected)
 
 
 AL_CALIB = TOOL / 'calib' / 'epic_seven_1.0.1057'
@@ -1282,10 +1355,13 @@ class FrameLayoutTests(unittest.TestCase):
     def test_camp_topic_and_bubbles(self):
         for size, img in self.frames(AL, 'camp_choose_topic_tirel'):
             with self.subTest(size=size):
-                self.assertEqual(self.v.camp_topic(img), laby.point(img, (laby.CAMP_TOPICS[0], 'R')))
+                self.assertEqual(self.v.screen(img), 'camp_topic')
+                self.assertEqual(self.v.camp_topic(img), laby.point(img, laby.CAMP_TOPICS[0]))
+                if img.shape[1] > laby.BASE_W:
+                    self.assertEqual(self.v.up_arrows(img, laby.point(img, laby.CAMP_TOPICS[1])), 1)
         for size, img in self.frames(AL, 'camp_choose_topic_no3up_tirel'):
             with self.subTest(size=size):
-                tops = [laby.point(img, (p, 'R')) for p in laby.CAMP_TOPICS]
+                tops = [laby.point(img, p) for p in laby.CAMP_TOPICS]
                 self.assertEqual([self.v.up_arrows(img, p) for p in tops], [1, 2])
                 self.assertIsNone(self.v.camp_topic(img))
         for size, img in self.frames(AL, 'camp_heroes_conv2_tirel'):

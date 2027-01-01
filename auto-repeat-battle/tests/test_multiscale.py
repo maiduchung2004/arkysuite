@@ -22,6 +22,7 @@ SCREENS = {
     'result': 'result',
     'try_again': 'try_again',
     'friend_request': 'friend',
+    'wanted_poster': 'wanted_poster',
     'stage_view_story': 'stage',
     'stage_roman_1': 'stage',
     'stage_roman_2': 'stage',
@@ -29,13 +30,15 @@ SCREENS = {
     'friendly_3way': 'friendly_dir',
     'friendly_4way': 'friendly_dir',
     'friendly_dead_end': 'friendly_dir',
+    'new_ally_talk': None,
+    'new_ally': 'new_ally',
     'friendly_portal': 'clear_portal',
     'friendly_portal_popup': 'clear_portal_popup',
     'ready_hunt': 'ready',
     'ready_altar': 'ready',
     'inv_full_hero': 'inventory_full',
     'inv_full_artifact': 'inventory_full',
-    'connection_unlocked': 'connection_unlocked',
+    'connection_unlocked': 'ok_popup',
     'tap_close': 'tap_close',
     'ready_story_team': 'story_team',
     'ready_start_quest_green': 'ready',
@@ -62,7 +65,9 @@ BUTTONS = {
     'result': [(arb.RESULT_CONFIRM, arb.TAP_OFFSET, 'green', 'R')],
     'try_again': [(arb.TRY_AGAIN, arb.TAP_OFFSET, 'brown', 'R'), (arb.LEAVE_BTN, arb.TAP_OFFSET, 'brown', 'L')],
     'friend_request': [(arb.FRIEND_CANCEL, arb.TAP_OFFSET, 'brown', 'C')],
-    'connection_unlocked': [(arb.CONN_UNLOCK_OK, arb.TAP_OFFSET, 'brown', 'C')],
+    'wanted_poster': [(arb.WANTED_CONFIRM, arb.TAP_OFFSET, 'brown', 'C')],
+    'connection_unlocked': [(arb.OK_POPUP_BTN, arb.TAP_OFFSET, 'brown', 'C')],
+    'new_ally': [(arb.NEW_ALLY_CONFIRM, arb.TAP_OFFSET, 'brown', 'R')],
 }
 
 
@@ -92,7 +97,7 @@ def decisions(v, img):
     stp = v.skip_tutorial_point(img)
     qmp = v.quick_menu_close_point(img)
     tc = v.tap_close_point(img)
-    d = {'screen': screen, 'ready_state': v.ready_state(img),
+    d = {'screen': screen, 'ready_state': None if screen == 'skip_tutorial' else v.ready_state(img),  # Start pulses; the screen above decides
          'energy_popup': v.energy_popup_state(img) == 'energy_popup',
          'skip_point': (sp[0] - dx_r, sp[1]) if sp else None,
          'skip_tutorial_point': (stp[0] - dx_r, stp[1]) if stp else None,

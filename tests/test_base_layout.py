@@ -20,6 +20,9 @@ SIZES = {
     '16:10': ((1920, 1200), (BASE_W, BASE_H)),
     '20:9': ((2400, 1080), (1200, BASE_H)),
     '21:9': ((2520, 1080), (1260, BASE_H)),
+    '32:9': ((1920, 540), (1920, BASE_H)),
+    '5:4': ((1280, 1024), (BASE_W, BASE_H)),
+    '1:1': ((1080, 1080), (BASE_W, BASE_H)),
 }
 
 
@@ -35,6 +38,9 @@ class FakeEmu(bl.BaseEmuWindow):
         self.frame_width = 0
         self._img = img
         self.raw_calls = 0
+
+    def _needs_window(self):
+        return False
 
     def capture_raw(self):
         self.raw_calls += 1
@@ -65,13 +71,13 @@ class ToBaseTest(unittest.TestCase):
 class LayoutTest(unittest.TestCase):
     def test_offsets(self):
         want = {'16:9': (0, 0, 0), '4:3': (0, 0, 0), '16:10': (0, 0, 0),
-                '20:9': (8, 120, 232), '21:9': (38, 150, 262)}
+                '20:9': (8, 120, 232), '21:9': (38, 150, 262), '32:9': (368, 480, 592), '1:1': (0, 0, 0)}
         for name, offsets in want.items():
             with self.subTest(name):
                 self.assertEqual(bl.layout(bl.to_base(blank(*SIZES[name][0]))), offsets)
 
     def test_wide_content_capped(self):
-        for name in ('20:9', '21:9'):
+        for name in ('20:9', '21:9', '32:9'):
             dx_l, _, dx_r = bl.layout(bl.to_base(blank(*SIZES[name][0])))
             self.assertLessEqual(BASE_W + dx_r - dx_l, bl.MAX_CONTENT_W)
 
@@ -127,7 +133,21 @@ class CaptureTest(unittest.TestCase):
         emu = FakeEmu(0, 0, img)
         out = emu.capture()
         self.assertEqual(out.shape[1::-1], (1200, BASE_H))
-        self.assertEqual(emu.frame_width, 2400)
+        self.assertEqual(emu.frame_width, BASE_W * 2)
+        self.assertIs(emu.last_raw, img)
+
+    def test_too_low_wide_screen_counts_as_small(self):
+        for (w, h), want in {(1920, 1080): 1920, (720, 405): 720, (960, 432): 768, (1067, 480): 853, (1080, 1080): 1080}.items():
+            emu = FakeEmu(0, 0, np.full((h, w, 3), 50, np.uint8))
+            emu.capture()
+            self.assertEqual(emu.content_width(), want, (w, h))
+
+    def test_window_capture_shares_the_device_width(self):
+        for dw, dh in ((2400, 1080), (2520, 1080), (2340, 1080), (1600, 720), (1440, 1080), (1728, 1080), (1920, 1080)):
+            want = bl.to_base(blank(dw, dh)).shape
+            for w in range(960, 1900, 37):
+                for off in (-1, 0, 1):
+                    self.assertEqual(bl.to_base(blank(w, round(w * dh / dw) + off), (dw, dh)).shape, want, (dw, dh, w, off))
 
     def test_black_or_missing_is_none(self):
         self.assertIsNone(FakeEmu(0, 0, blank(1920, 1080)).capture())

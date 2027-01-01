@@ -32,7 +32,7 @@ class FailureStopTests(unittest.TestCase):
             ('TRACE', f'no answer to N in # s, try {n}/3, picture still for # s'))])
         self.assertEqual([level for level, _ in shape[6:]], ['ERROR', 'TRACE', 'TRACE', 'INFO', 'TRACE'])
         self.assertTrue(shape[6][1].startswith('Bấm N 3 lần'), shape[6])
-        self.assertRegex(shape[7][1], r'^stop at laby\.py:\d+ go < laby\.py:\d+ at_junction < laby\.py:\d+ _play$')
+        self.assertRegex(shape[7][1], r'^stop at laby\.py:\d+ way_shut < laby\.py:\d+ go < laby\.py:\d+ at_junction$')
         self.assertTrue(shape[8][1].startswith('[diag] err_stuck frame=960x1 screen=explore route=0/7'), shape[8])
         self.assertRegex(shape[10][1], r'^end: result=failed code=err_stuck .*errors=1 battles=0 lost=0 route=0/7 morale=40$')
 

@@ -3,8 +3,8 @@
 **English** | [Tiếng Việt](docs/README.vi.md)
 
 Explores the *Epic Seven* Labyrinth for you on **Steam / STOVE** or an **Android emulator** on PC (over ADB; tested with
-BlueStacks 5): it turns Auto on, takes each junction of a fixed route, talks to Aither, fights the battles on Auto and
-leaves through the Clear Portal. It clicks in the background: other windows may cover the game. It is part of
+BlueStacks 5): it turns Auto on, takes each junction of a fixed route or explores the whole map to 100%, fights the
+battles on Auto and leaves through the Clear Portal. It clicks in the background: other windows may cover the game. It is part of
 [Arkysuite](../README.md#install) and is available in English and **Vietnamese**. On a phone, use the
 [Android app](../README.md#install) or the [iPhone app](../IPHONE.md).
 
@@ -16,14 +16,15 @@ Labyrinths and Areas are not supported yet.
 
 ## Use
 
-1. Under **Game**, choose **Steam / STOVE** or **Emulator** (emulator: enable ADB and use a 16:9 landscape resolution; see the
-   [emulator guide](../secret-shop/README.md#emulators)). The game must be in English.
+1. Under **Game**, choose **Steam / STOVE** or **Emulator** (emulator: enable ADB and use any landscape resolution; 1920 × 1080
+   or 1280 × 720 is still a good choice; see the [emulator guide](../secret-shop/README.md#emulators)). The game must be in English.
 2. In the game, open **Tirel Castle in Chaos**, select **Area 1 (Hall of Silence)** and leave the game on the Area screen
    with the **Select Team** button, or on the team screen with the **Start** button.
-3. Press **Start**. The tool first reads the Labyrinth name and the Area name; if they are not Tirel Castle in Chaos,
+3. Under **Exploration**, choose **Fixed route** (clears the Area) or **Explore 100%** (walks every tile of the map).
+4. Press **Start**. The tool first reads the Labyrinth name and the Area name; if they are not Tirel Castle in Chaos,
    Area 1, it stops without clicking. Then it presses **Select Team** and **Start**. If the **Auto Assign** popup
    shows, set your team yourself: the tool waits.
-4. The tool runs until it has left Area 1, or until you press **Stop** or **F10**.
+5. The tool runs until it has left Area 1 (**Explore 100%**: until the map is explored), or until you press **Stop** or **F10**.
 
 **Pause** stops at the next junction. To continue, bring the game back to a junction in the Labyrinth and press
 **Resume**. If the game gets minimized, the tool waits until you open it again, or restores it by itself when
@@ -31,12 +32,13 @@ Labyrinths and Areas are not supported yet.
 
 | Step | What the tool does |
 |---|---|
-| Walking | Turns Auto on and lets the game walk. At each junction it takes the next direction of the fixed route. A junction that does not match the route stops the tool |
-| Aither | Taps the "…" bubble to talk to Aither (at most 3 times, then goes on) |
+| Walking | Turns Auto on and lets the game walk. **Fixed route:** at each junction it takes the next direction of the route. A junction that does not match the route stops the tool |
+| Exploring | **Explore 100%:** opens the big map, drags it to see all of it, and walks to the nearest unexplored tiles. It uses a Waypoint (3 Morale) when that is shorter. Done at Explore Rate 100%. It also stops when nothing more can be reached |
+| Aither | **Fixed route:** taps the "…" bubble to talk to Aither (at most 3 times, then goes on) |
 | Battles | Auto stays on. A battle longer than **Max minutes per battle** stops the tool. Story scenes: **Skip**, then **Confirm**. Tutorial: **Skip Tutorial** |
 | Camp | With **Camp once when Morale ≤** on (default −10), camps once when Morale is at this value or lower. Only topics that raise the Morale of all 3 heroes (3 up arrows) are chosen |
 | End of the route | Taps the **Clear Portal**, then **Stop Exploring**, **CLEAR** and **Confirm**. Done when the game is back on the Area screen |
-| Lost battle | First loss and **Retry** shows **Free**: presses **Retry**, then moves to the starting waypoint and leaves through the **Clear Portal** (Area 1 is not cleared). If **Retry** is not free, or on a second loss, it never presses **Retry**; it presses **Leave** |
+| Lost battle | First loss and **Retry** shows **Free**: presses **Retry**, then moves to the starting waypoint and leaves through the **Clear Portal** (Area 1 is not cleared). If **Retry** is not free, or on a second loss, it never presses **Retry**; it presses **Leave**. **Explore 100%** leaves by the Waypoint nearest to what is left, enters again and goes on, with no limit on entries. It stops after 3 entries in a row without a new tile |
 
 | Setting | Meaning |
 |---|---|
@@ -57,7 +59,7 @@ Labyrinths and Areas are not supported yet.
   while that button is still on the screen.
 - It checks the Labyrinth and Area names before the first click. It presses **Start** again only when
   the game missed the click: same names, same team, and the screen has not gone dim.
-- It presses **Retry** only when it shows **Free**, and uses the free Retry at most once per run. It never pays for a **Retry**.
+- It presses **Retry** only when it shows **Free**, and uses the free Retry at most once per entry. It never pays for a **Retry**.
 - If the game loses its connection, it taps the message to reconnect, and stops if the game does not reconnect.
 - It waits while your mouse moves over the game or emulator window, and stops if the mouse keeps moving, to avoid a
   wrong click.

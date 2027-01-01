@@ -43,6 +43,21 @@ class FakeVision:
     def is_screen(self, img, state):
         return self.screen(img) == state
 
+    def is_cutscene(self, _img):
+        return False
+
+    def battle_hud(self, _img):
+        return True
+
+    def no_button(self, img):
+        return False
+
+    def talk_arrow(self, _img):
+        return None
+
+    def npc_bubble(self, _img):
+        return None
+
     def energy_popup_state(self, img):
         screen = self.screen(img)
         return screen if screen in ('energy_popup', 'covered') else None

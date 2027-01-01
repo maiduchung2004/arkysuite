@@ -149,7 +149,7 @@ class AllToolsI18nParityTest(unittest.TestCase):
 
 class AdbTestGuardOrderTest(unittest.TestCase):
     ADB_MODS = ('adb_game', 'emu_capture', 'maatouch')
-    ADB_REF = re.compile(r'\b(adb_game|AdbGame|emu_capture|maatouch)\b')
+    ADB_REF = re.compile(r'\b(adb_game|AdbGame|ShopEmuWindow|emu_capture|maatouch)\b')
 
     def test_adb_tests_import_common_first(self):
         import ast

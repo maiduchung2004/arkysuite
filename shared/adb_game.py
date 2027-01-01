@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import cv2
 import numpy as np
 
-from base_frame import BASE_H, BASE_W
+from base_frame import BASE_H, BASE_W, sharp_width
 
 NO_WINDOW = subprocess.CREATE_NO_WINDOW
 GAME_PACKAGE = 'epic7'
@@ -619,7 +619,7 @@ class AdbGame:
             if img is not None:
                 if (not getattr(self.grabber, 'exact', True)
                         and not getattr(self.grabber, 'needs_window', False)
-                        and img.shape[1] < self.base[0]):
+                        and sharp_width(img.shape[1], img.shape[0]) < self.base[0]):
                     img = None
                     self._close_quietly(self.grabber)
                     self.grabber = None
@@ -666,7 +666,8 @@ class AdbGame:
     def _fresh(self, img):
         """A fast method can freeze (emulator stops drawing for it): check it against a new screencap after FROZEN_SECS
         of identical frames or every VERIFY_EVERY s. A frozen one is dropped at once, other mismatches after
-        FAST_FAILS in a row. Returns the image to use."""
+        FAST_FAILS in a row. A scene that changes between the two fast pictures taken around the screencap proves
+        nothing and does not count. Returns the image to use."""
         now = time.monotonic()
         key = self._key(img)
         if key != self.last_key:
@@ -691,6 +692,8 @@ class AdbGame:
         if self._same_picture(again, shot):
             self.last_key, self.same_since, self.stale = self._key(again), time.monotonic(), 0
             return again
+        if not self._same_picture(img, again):
+            return shot
         frozen = was_still and self._key(again) == key
         self.stale = FAST_FAILS if frozen else self.stale + 1
         if self.stale >= FAST_FAILS:
@@ -772,7 +775,7 @@ class AdbGame:
                         img = cand.grab()
                         times.append((time.perf_counter() - t1) * 1000)
                     ms = sorted(times)[1]
-                    sharp = window or getattr(cand, 'exact', True) or img.shape[1] >= self.base[0]
+                    sharp = window or getattr(cand, 'exact', True) or sharp_width(img.shape[1], img.shape[0]) >= self.base[0]
                     if sharp and (ms < best_ms or window):
                         best, best_ms, fit, frame = cand, ms, got, img
                         continue
@@ -999,20 +1002,23 @@ class AdbGame:
         if img is None or (not checked and img.max() < 10):
             return None
         self.last_raw = img
-        w = self.frame_width = img.shape[1]
-        interp = cv2.INTER_AREA if w > self.base[0] else cv2.INTER_LINEAR
-        out = cv2.resize(img, self.base, interpolation=interp)
+        self.frame_width = sharp_width(img.shape[1], img.shape[0])
+        out = self._scale(img)
         self.last_capture_ms = (time.perf_counter() - t0) * 1000.0
         return out
 
+    def _scale(self, img):
+        interp = cv2.INTER_AREA if img.shape[1] > self.base[0] else cv2.INTER_LINEAR
+        return cv2.resize(img, self.base, interpolation=interp)
+
     def content_width(self):
-        """With window capture, return the window's render width even if the last frame was a (wider) screencap, so a
-        too-small window is reported consistently, as on Steam."""
+        """sharp_width of the picture. With window capture, of the window's render surface even if the last frame was a
+        (wider) screencap, so a too-small window is reported consistently, as on Steam."""
         if self._needs_window():
-            width = getattr(self.grabber, 'native', (0, 0))[0] or self._window_width()
+            width = sharp_width(*(getattr(self.grabber, 'native', None) or (0, 0))) or self._window_width()
             if width:
                 return width
-        return self.frame_width or self.size[0]
+        return self.frame_width or sharp_width(*self.size)
 
     def _window_width(self):
         try:
@@ -1022,7 +1028,7 @@ class AdbGame:
                 return 0
             w, h = emu_capture.client_size(child)
             rect = emu_capture.content_rect(w, h, self.size)
-            return rect[2] if rect else 0
+            return sharp_width(*rect[2:4]) if rect else 0
         except Exception:
             return 0
 
@@ -1062,6 +1068,21 @@ class AdbGame:
                 self._drop_touch(reason=f'{type(e).__name__}: {e}')
                 return
         self._input(f'tap {x} {y}', before_send=before_down)
+
+    def press(self, bx, by, secs, done, before_down=None):
+        """Finger down for `secs` or until `done()` (plain adb: always `secs`). Once anything was sent, never again."""
+        x, y = self._to_device(bx, by)
+        self._start_touch()
+        if self.touch is not None:
+            try:
+                self.touch.press(x, y, secs, done, before_down)
+                return
+            except TouchNotSent as e:
+                self._drop_touch(reason=f'TouchNotSent: {e}')
+            except AdbError as e:
+                self._drop_touch(reason=f'{type(e).__name__}: {e}')
+                return
+        self._input(f'swipe {x} {y} {x} {y} {round(secs * 1000)}', before_send=before_down)
 
     def wheel(self, bx, by, notches: int):
         """notches > 0: scroll up (swipe down), < 0: scroll down."""

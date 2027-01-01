@@ -31,6 +31,7 @@ import support  # noqa: E402
 from fakes import sandbox_report    # noqa: E402
 
 sys.stdout.reconfigure(encoding='utf-8')
+RATIOS = {'1:1': 1, '4:3': 4 / 3, '3:2': 3 / 2, '16:10': 16 / 10, '18:9': 2, '20:9': 20 / 9, '21:9': 21 / 9, '32:9': 32 / 9}
 
 
 def item(level=85, rarity='Epic', enhance=0, main='atk', subs=(), slot=None, gear_set=None, mod=None):
@@ -55,7 +56,7 @@ class Score(unittest.TestCase):
     def test_game_scores_of_real_items(self):
         with open(os.path.join(HERE, 'fixtures', 'game_scores.json'), encoding='utf-8') as f:
             cards = json.load(f)
-        self.assertEqual(len(cards), 208)
+        self.assertEqual(len(cards), 209)
         self.assertEqual({c['main'] for c in cards}, set(score.STATS))
         for c in cards:
             subs = [tuple(s) for s in c['subs']]
@@ -478,6 +479,47 @@ class Inventory(unittest.TestCase):
             if path.exists():
                 self.assertIsNone(reader.read(build_assets.load(path)), str(path))
 
+    def test_item_is_read_at_every_landscape_ratio(self):
+        """No real Inventory picture exists off 16:9: real 16:9 ones are placed where the game can draw the panel."""
+        import build_assets
+        samples = list(build_assets.samples())
+        if not samples:
+            self.skipTest('Private inventory captures missing')
+        reader, rng = inventory.Reader(), np.random.default_rng(1)
+        for path, truth in samples:
+            frame = build_assets.load(path)
+            expected = truth if truth.level in score.LEVELS else None
+            h, w = frame.shape[:2]
+            for name, ratio in RATIOS.items():
+                if ratio < 16 / 9:
+                    size, places = (round(w / ratio), w), {'middle': 0, '1 px up': 0, '1 px down': 0}
+                else:
+                    size = h, round(h * ratio)
+                    drawn = min(size[1], round(h * 1184 / 540))
+                    places = {'middle': (size[1] - w) // 2, 'right': size[1] - (size[1] - drawn) // 2 - w}
+                    places['1 px left'] = places['middle'] - 1
+                for place, x in places.items():
+                    screen, y = rng.integers(0, 60, (*size, 3), np.uint8), (size[0] - h) // 2 + {'1 px up': -1, '1 px down': 1}.get(place, 0)
+                    screen[y:y + h, x:x + w] = frame
+                    with self.subTest(path=path.name, ratio=name, place=place):
+                        self.assertEqual(reader.read(screen), expected)
+
+    def test_cuts_are_16x9_and_a_16x9_picture_stays_untouched(self):
+        for w, h in ((960, 540), (1280, 720), (1374, 773), (1625, 914), (1920, 1080)):
+            frame = np.zeros((h, w, 3), np.uint8)
+            found = list(inventory.contents(frame))
+            self.assertEqual(len(found), 1)
+            self.assertIs(found[0], frame)
+            self.assertEqual(inventory.content_width(w, h), w)
+        for w, h, cuts, content in ((1440, 1080, 3, 1440), (1280, 1024, 3, 1280), (1080, 1080, 3, 1080), (1512, 1080, 3, 1512),
+                                    (1726, 1080, 3, 1726), (2160, 1080, 5, 1920), (2400, 1080, 6, 1920), (3840, 1080, 6, 1920),
+                                    (1680, 720, 6, 1280), (1920, 540, 6, 960)):
+            with self.subTest(size=(w, h)):
+                found = list(inventory.contents(np.zeros((h, w, 3), np.uint8)))
+                self.assertEqual(len(found), cuts)
+                self.assertTrue(all(inventory.canon(cut) is not None for cut in found))
+                self.assertEqual(inventory.content_width(w, h), content)
+
     def test_decoupled_title_reads_unseen_combo(self):
         import build_assets
         samples = list(build_assets.samples())
@@ -599,6 +641,20 @@ class GameWin(unittest.TestCase):
             wait.assert_called_once_with(.15)
         self.assertIs(first, frame)
         self.assertIs(second, frame)
+        for size, key in (((540, 1280), 'read_bulk_small'), ((500, 1920), 'read_small')):
+            emu.capture.side_effect = [np.zeros((*size, 3), np.uint8)]
+            self.assertEqual(inventory.capture_pair(emu, min_width=1280 if 'bulk' in key else 960, small_key=key), key)
+
+    def test_bulk_size_counts_the_16x9_part_of_the_screen(self):
+        none = mock.Mock(ready=True, **{'read.return_value': None})
+        for w, h, expected in ((1280, 720, 'read_failed'), (1280, 1024, 'read_failed'), (1680, 720, 'read_failed'),
+                               (1280, 540, 'read_bulk_small'), (1920, 540, 'read_bulk_small'), (1080, 1080, 'read_bulk_small')):
+            shown = mock.Mock(cfg={'source': 'emulator', 'mode': 'bulk'}, reader=none, bulk_reader=none, enhance_reader=none)
+            emu = mock.Mock(spec=['find', 'capture', 'waiting', 'close'])
+            emu.capture.return_value = np.zeros((h, w, 3), np.uint8)
+            with self.subTest(size=(w, h)), mock.patch.object(app.gamewin, 'open_source', return_value=emu), \
+                    mock.patch.object(inventory.time, 'sleep'):
+                self.assertEqual(app.App.capture_item(shown), expected)
 
 
 class Bulk(unittest.TestCase):
@@ -1004,7 +1060,10 @@ class Bulk(unittest.TestCase):
         reader = bulk.EnhanceReader()
         self.assertTrue(reader.ready)
         checked = 0
-        for name in ('enhance', 'enhance_2', 'enhance_rare', 'enhance_heroic'):
+        for name in ('enhance', 'enhance_2', 'enhance_rare', 'enhance_heroic', 'enhance_max', 'enhance_helmet',
+                     'modify_weapon',
+                     'modify_weapon_85', 'modify_weapon_85_2', 'modify_weapon_90', 'modify_armor', 'modify_helmet',
+                     'modify_ring_mod'):
             for path in self._private_bulk_files(name):
                 checked += 1
                 with self.subTest(path=path.name):
@@ -1040,7 +1099,7 @@ class Bulk(unittest.TestCase):
         import build_assets
         reader = inventory.Reader()
         checked = 0
-        for name in ('bulk', 'bulk_2', 'enhance', 'enhance_2'):
+        for name in ('bulk', 'bulk_2', 'enhance', 'enhance_2', 'enhance_rare', 'enhance_heroic'):
             for path in self._private_bulk_files(name):
                 checked += 1
                 with self.subTest(path=path.name):

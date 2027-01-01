@@ -9,7 +9,7 @@ from unittest.mock import patch
 import numpy as np
 import win32con
 
-from arena import Action, ArenaRun, FRIENDSHIP, Observation, Options, POPUP_SETTLE, RESULT_SETTLE, SETTLE, SKYSTONE
+from arena import Action, ArenaRun, FRIENDSHIP, LIST_SETTLE, Observation, Options, POPUP_SETTLE, RESULT_SETTLE, SETTLE, SKYSTONE
 from run_waits import ANSWER_WAIT, CONNECTION_WAIT, PICTURE_WAIT, UNKNOWN_WAIT
 from runner import run_arena
 from sources import BlueStacksArena, SteamArena
@@ -33,6 +33,8 @@ def look(test, run, seen):
     Skystone or Gold show both pictures themselves."""
     action = run.advance(seen, test.now)
     wait = 0 if seen.screen in ('purchase_flags', 'popup_refresh_paid') else SETTLE.get(seen.screen, 0)
+    if run.list_since == test.now:
+        wait = LIST_SETTLE
     if wait and run.seen_at == test.now and not run.stop_reason:
         test.assertIsNone(action)
         test.now += wait + 0.001
@@ -66,6 +68,21 @@ class ArenaRunTest(unittest.TestCase):
                 self.assertIsNone(run.advance(seen, 1))
                 self.assertIsNone(run.advance(seen, 1 + wait - 0.01))
                 self.assertEqual(run.advance(seen, 1 + wait + 0.01), Action(target, POINT))
+
+    def test_first_tap_on_a_list_waits_only_after_a_battle(self):
+        for mode, screen, target in (('npc', 'npc_list', 'select_npc'), ('battle', 'opponents', 'slot_0')):
+            with self.subTest(mode=mode):
+                seen = Observation(screen, {target: POINT}, board=Board('A'))
+                self.assertEqual(ArenaRun(Options(2, 120, mode=mode), 0, choose=min).advance(seen, 0), Action(target, POINT))
+                run = ArenaRun(Options(2, 120, mode=mode), 0, choose=min)
+                run.pending, run.sent_at, run.attempts = 'auto', 0, 1
+                result = Observation('victory', {'confirm_result': POINT})
+                run.advance(result, 1)
+                self.assertEqual(run.advance(result, 3), Action('confirm_result', POINT))
+                for now, name in ((5, screen), (5.3, 'covered'), (5.6, screen), (4.99 + LIST_SETTLE, screen)):
+                    self.assertIsNone(run.advance(Observation(name, {target: POINT}, board=Board('B')), now))
+                self.assertEqual(run.advance(Observation(screen, {target: POINT}, board=Board('B')), 5.01 + LIST_SETTLE),
+                                 Action(target, POINT))
 
     def team(self):
         self.assertEqual(self.frame('npc_list', 'select_npc'), Action('select_npc', POINT))
@@ -271,7 +288,7 @@ class DriverTest(unittest.TestCase):
                     ('npc_selected', 'challenge'),
                     ('npc_team_ready', 'start'),
                     *[('battle_auto_off', 'auto')] * 10,
-                    *[('victory', 'confirm_result')] * 7,
+                    *[('victory', 'confirm_result')] * 8,  # one spare: RESULT_SETTLE falls on the 7th, give or take float rounding
                     ('npc_list', 'select_npc'),
                 ))
                 self.taps = []
@@ -963,6 +980,7 @@ class BattleModeTest(unittest.TestCase):
             self.now += RESULT_SETTLE
             action = run.advance(Observation('victory', {'confirm_result': POINT}), self.now)
             self.assertEqual(action.name, 'confirm_result')
+            run.list_due = False    # the wait before the first tap has its own test
             return run
 
         # The old list stays: no Gold is spent on it, its waiting and free path go on, and nothing stops.
@@ -1098,7 +1116,7 @@ class FakeArena:
             self.index += 1
             self.lost, self.selected = set(), self.selected if self.keep_selected else None
             self.blank_until = self.now + self.blank
-        return np.zeros((1, 1, 3), np.uint8)
+        return np.broadcast_to(np.uint8(0), (540, 960, 3))
 
     def drawn(self):
         return self.blank_until is None or self.now >= self.blank_until
@@ -1435,13 +1453,13 @@ class BoardChainTest(unittest.TestCase):
         # Known limit: only the Gold refresh waits for the new list. The second fight costs a flag.
         for keep_selected in (True, False):
             with self.subTest(keep_selected=keep_selected):
-                _, game = self.play([{1}, set(), {2}], results='wl', win_lag=1.5, keep_selected=keep_selected, options=self.GOLD)
+                _, game = self.play([{1}, set(), {2}], results='wl', win_lag=2.5, keep_selected=keep_selected, options=self.GOLD)
                 self.assertEqual(game.fights(), [(0, 1), (0, 1), (2, 2)])
                 self.assertEqual(game.early, [])
                 self.assertIn(1, game.judged)
 
     def test_a_row_lost_on_the_old_list_is_free_on_the_new_one(self):
-        for win_lag in (1.5, 2.5, 4):
+        for win_lag in (2.5, 3, 4):
             for filtered in (True, False):
                 with self.subTest(win_lag=win_lag, filtered=filtered):
                     _, game = self.play([{1}, {1}, {2}], results='wl', win_lag=win_lag, filtered=filtered,
@@ -1451,7 +1469,7 @@ class BoardChainTest(unittest.TestCase):
 
     def test_a_loss_on_the_new_list_keeps_only_its_own_row(self):
         # The new list is fought on its first picture, before the proof that frees the row lost on the old one.
-        for win_lag in (1.0, 1.1, 1.2, 1.3, 1.5):
+        for win_lag in (1.0, 1.5, 2.0, 2.1, 2.2, 2.3, 2.5):
             for blank in (0, 0.3, 0.6):
                 with self.subTest(win_lag=win_lag, blank=blank):
                     _, game = self.play([{0, 1}] * 3, results='wlll', win_lag=win_lag, blank=blank, filtered=False,

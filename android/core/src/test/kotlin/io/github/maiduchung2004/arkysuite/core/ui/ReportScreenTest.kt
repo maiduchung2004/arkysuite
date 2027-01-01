@@ -23,7 +23,7 @@ class ReportScreenTest {
         "label_summary" to ("Summary (required)" to "Tóm tắt (bắt buộc)"),
         "label_what_happened" to ("What happened? (optional)" to "Chuyện gì đã xảy ra? (không bắt buộc)"),
         "label_report_run" to ("Run" to "Lần chạy"),
-        "btn_share_report" to ("Share / Report" to "Chia sẻ/Báo lỗi"),
+        "btn_share_report" to ("Share / Report" to "Chia sẻ / Báo lỗi"),
         "label_your_feedback" to ("Your feedback (required)" to "Góp ý của bạn (bắt buộc)"),
         "opt_attach_report_file" to ("Attach the report file" to "Gửi kèm file báo lỗi"),
         "opt_add_game_screenshots" to ("Add game screenshots" to "Kèm ảnh chụp game"),

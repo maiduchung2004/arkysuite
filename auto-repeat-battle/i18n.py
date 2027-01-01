@@ -26,8 +26,8 @@ STRINGS = {
         'vi': 'Thiếu ảnh mẫu assets/{name}.png (chạy build_assets.py).'},
     'err_game_closed': {'en': 'The game window was closed.', 'vi': 'Cửa sổ game đã đóng.'},
     'err_small': {
-        'en': 'The game window is too small (needs at least {min}px wide).',
-        'vi': 'Cửa sổ game quá nhỏ (cần rộng ít nhất {min}px).'},
+        'en': 'The game window is too small (needs at least {min} × {min_h} px).',
+        'vi': 'Cửa sổ game quá nhỏ (cần ít nhất {min} × {min_h} px).'},
     'err_no_capture': {
         'en': 'Cannot capture the game screen (is the window minimized?).',
         'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ?).'},
@@ -121,9 +121,8 @@ STRINGS = {
     'log_friend_cancel': {
         'en': 'Friend request: pressed Cancel.',
         'vi': 'Mời kết bạn: đã bấm Cancel.'},
-    'log_connection_unlocked': {
-        'en': 'Connection Unlocked: pressed OK.',
-        'vi': 'Mở khoá Connection: đã bấm OK.'},
+    'log_wanted_poster': {'en': 'Wanted Poster: pressed Confirm.', 'vi': 'Wanted Poster: đã bấm Confirm.'},
+    'log_ok_popup': {'en': 'Notice: pressed OK.', 'vi': 'Thông báo: đã bấm OK.'},
     'err_inventory_full': {
         'en': 'Inventory is full (Hero / Artifact / Equipment): stopped.',
         'vi': 'Túi đồ đã đầy (Hero / Artifact / Equipment): dừng.'},
@@ -154,6 +153,7 @@ STRINGS = {
         'vi': 'Đã tạm dừng. Có thể dùng game; đưa game về lại màn bàn đánh rồi bấm Chạy tiếp.'},
     'log_resumed': {'en': 'Resumed.', 'vi': 'Chạy tiếp.'},
     'log_skip_button': {'en': 'Skip (then Confirm).', 'vi': 'Bấm Skip (rồi Confirm).'},
+    'log_cutscene': {'en': 'Cutscene: held the screen to skip it.', 'vi': 'Cutscene: đã giữ màn hình để bỏ qua.'},
     'log_skip_tutorial': {'en': 'Tutorial: pressed Skip Tutorial.', 'vi': 'Hướng dẫn: đã bấm Skip Tutorial.'},
     'log_quick_menu_close': {'en': 'Quick Menu: closed.', 'vi': 'Menu nhanh: đã đóng.'},
     'log_clear_portal': {'en': 'Clear Portal: entering.', 'vi': 'Clear Portal: bấm vào cổng.'},
@@ -161,6 +161,9 @@ STRINGS = {
         'en': 'Clear Portal popup: pressed Stop Exploring.',
         'vi': 'Popup Clear Portal: đã bấm Stop Exploring.'},
     'log_friendly_dir': {'en': 'Friendly Stage: moving {dir}.', 'vi': 'Friendly Stage: đi hướng {dir}.'},
+    'log_npc_talk': {'en': 'Friendly Stage: talking to the NPC.', 'vi': 'Friendly Stage: nói chuyện với NPC.'},
+    'log_talk_next': {'en': 'Dialogue: tapped to continue.', 'vi': 'Hội thoại: đã chạm để đi tiếp.'},
+    'log_new_ally': {'en': 'New ally: pressed Confirm.', 'vi': 'Đồng minh mới: đã bấm Confirm.'},
     'log_wait_minimized': {
         'en': 'Game minimized: waiting until it is restored.',
         'vi': 'Game bị thu nhỏ: chờ mở lại.'},
@@ -332,11 +335,11 @@ STRINGS = {
               'Hai tuỳ chọn ngẫu nhiên giúp các lần bấm trông bớt máy móc. Không đảm bảo gì về luật của game.'},
     'msg_modes_help': {
         'en': '• Repeat stage: plays the same stage again until the number of battles is reached.\n\n'
-              '• Story: skips Story dialogues and plays through the stages until the number of stages is reached.\n\n'
+              '• Story: skips Story dialogues and cutscenes and plays through the stages until the number of stages is reached.\n\n'
               '• Battles to run / Stages to clear: blank = no limit.\n\n'
               '• Auto always on: if AUTO is off in a battle, the tool turns it on.',
         'vi': '• Lặp một bàn: đánh lại cùng một bàn cho đủ số trận.\n\n'
-              '• Cốt truyện: tự bỏ qua hội thoại Cốt truyện và tự đánh qua các bàn cho đủ số bàn.\n\n'
+              '• Cốt truyện: tự bỏ qua hội thoại và cutscene, rồi tự đánh qua các bàn cho đủ số bàn.\n\n'
               '• Số trận cần đánh / Số bàn cần qua: để trống = không giới hạn.\n\n'
               '• Luôn bật AUTO: nếu AUTO trong trận đang tắt thì tool tự bật.'},
     'msg_limits_help': {

@@ -283,7 +283,7 @@ class RealLabyrinthVision(val assets: LabyrinthAssets) : LabyrinthVision {
     }
 
     fun upArrows(img: Img, topic: Pair<Int, Int>): Int {
-        val dx = layout(img).dxR
+        val dx = layout(img).dxC
         val y = topic.second + LabyrinthLayout.TOPIC_ARROW_DY
         return LabyrinthLayout.TOPIC_ARROW_X.count { isUpArrow(img, it + dx, y) }
     }

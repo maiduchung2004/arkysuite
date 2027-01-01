@@ -19,6 +19,7 @@ import emu_source  # noqa: E402
 from fakes import FakeHub, crash_callback_checks, look_checks, stop_key_checks  # noqa: E402
 import forge  # noqa: E402
 import history_ui  # noqa: E402
+from base_layout import BaseEmuWindow  # noqa: E402
 import hub_link  # noqa: E402
 import i18n  # noqa: E402
 import message_box as messagebox  # noqa: E402
@@ -631,14 +632,19 @@ def emulator_checks(results):
     ok_none = a.ready_window() is False and ERRORS[-1][1] == i18n.t('err_emu_none')
     use_emu(a, FakeEmu(game=False))
     ok_game = a.ready_window() is False and ERRORS[-1][1] == i18n.t('err_emu_no_game', name='BlueStacks')
-    use_emu(a, FakeEmu(size=(2400, 1080)))
-    ok_ratio = a.ready_window() is False and ERRORS[-1][1] == i18n.t('err_emu_ratio', w=2400, h=1080)
+    use_emu(a, FakeEmu(size=(1080, 1920)))
+    ok_portrait = a.ready_window() is False and ERRORS[-1][1] == i18n.t('err_emu_portrait', w=1080, h=1920)
     count = len(ERRORS)
-    use_emu(a, FakeEmu())
-    ok_ready = a.ready_window() is True and len(ERRORS) == count
-    results.append(('Giả lập: Bắt đầu kiểm tra trước (không thấy giả lập / game chưa mở / không 16:9 -> báo lỗi, 1280x720 '
-                    '-> chạy được)', ok_none and ok_game and ok_ratio and ok_ready,
-                    f'{ok_none} {ok_game} {ok_ratio} {ok_ready} {ERRORS[-1:]}'))
+    ready = []
+    for size in ((1080, 1080), (1440, 1080), (2400, 1080), (1280, 720)):
+        use_emu(a, FakeEmu(size=size))
+        ready.append(a.ready_window() is True)
+    ok_ready = all(ready) and len(ERRORS) == count
+    wide_ok = issubclass(a.emu._adb_cls(), BaseEmuWindow)
+    results.append(('Giả lập: Bắt đầu kiểm tra trước (không thấy giả lập / game chưa mở / màn hình dọc -> báo lỗi; mọi cỡ nằm '
+                    'ngang -> chạy được, lớp chụp BaseEmuWindow)',
+                    ok_none and ok_game and ok_portrait and ok_ready and wide_ok,
+                    f'{ok_none} {ok_game} {ok_portrait} {ready} {wide_ok} {ERRORS[-1:]}'))
     app.ForgeBot = FakeBot
     a.start()
     a.root.update()

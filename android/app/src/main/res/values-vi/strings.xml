@@ -111,7 +111,7 @@
     <string name="capture_denied">Chưa cho phép chụp màn hình.</string>
     <string name="game_packages">Gói ứng dụng game (nâng cao)</string>
     <string name="btn_show_top_app">Xem ứng dụng đang mở</string>
-    <string name="btn_share_report">Chia sẻ/Báo lỗi</string>
+    <string name="btn_share_report">Chia sẻ / Báo lỗi</string>
     <string name="btn_delete_diag">Xoá dữ liệu chẩn đoán</string>
 
     <string name="onb_title_overlay">Hiển thị trên ứng dụng khác</string>
@@ -474,7 +474,7 @@
     <string name="battle_tile_runs">Trận %1$s</string>
     <string name="battle_tile_leif">Leif %1$s</string>
     <string name="sec_modes">Chế độ</string>
-    <string name="msg_battle_modes_help">• Lặp một bàn: đánh lại cùng một bàn cho đủ số trận.\n\n• Cốt truyện: tự bỏ qua hội thoại Cốt truyện và tự đánh qua các bàn cho đủ số bàn.\n\n• Số trận cần đánh / Số bàn cần qua: để trống = không giới hạn.\n\n• Luôn bật AUTO: nếu AUTO trong trận đang tắt thì tool tự bật.</string>
+    <string name="msg_battle_modes_help">• Lặp một bàn: đánh lại cùng một bàn cho đủ số trận.\n\n• Cốt truyện: tự bỏ qua hội thoại và cutscene, rồi tự đánh qua các bàn cho đủ số bàn.\n\n• Số trận cần đánh / Số bàn cần qua: để trống = không giới hạn.\n\n• Luôn bật AUTO: nếu AUTO trong trận đang tắt thì tool tự bật.</string>
     <string name="opt_battle_auto_on">Luôn bật AUTO</string>
     <string name="lbl_battle_runs">Số trận cần đánh</string>
     <string name="lbl_battle_stages">Số bàn cần qua</string>
@@ -509,15 +509,20 @@
     <string name="log_battle_story_team_resumed">Đội hình đã sẵn sàng, tiếp tục.</string>
     <string name="log_battle_reconnected">Đã kết nối lại.</string>
     <string name="log_battle_connection_lost">Mất kết nối.</string>
-    <string name="log_battle_connection_unlocked">Đã đóng thông báo kết nối.</string>
+    <string name="log_battle_ok_popup">Thông báo: đã bấm OK.</string>
     <string name="log_battle_story_team_full">Đội hình Cốt truyện đã sẵn sàng.</string>
     <string name="log_battle_skip">Đã bỏ qua hội thoại.</string>
+    <string name="log_battle_cutscene">Cutscene: đã giữ màn hình để bỏ qua.</string>
     <string name="log_battle_skip_tutorial">Hướng dẫn: đã bấm Skip Tutorial.</string>
     <string name="log_battle_quick_menu_close">Menu nhanh: đã đóng.</string>
     <string name="log_battle_friend_cancel">Đã đóng lời mời kết bạn.</string>
+    <string name="log_battle_wanted_poster">Wanted Poster: đã bấm Confirm.</string>
     <string name="log_battle_stop_exploring">Đã kết thúc khám phá.</string>
     <string name="log_battle_clear_portal">Đã vào cổng ra.</string>
     <string name="log_battle_friendly_dir">Hướng đi: %1$s.</string>
+    <string name="log_battle_npc_talk">Friendly Stage: nói chuyện với NPC.</string>
+    <string name="log_battle_talk_next">Hội thoại: đã chạm để đi tiếp.</string>
+    <string name="log_battle_new_ally">Đồng minh mới: đã bấm Confirm.</string>
     <string name="log_battle_next_stage">Đang sang bàn kế tiếp.</string>
     <string name="log_battle_quick_off">Đã tắt Quick Battling.</string>
     <string name="log_battle_won">Số trận thắng: %1$s.</string>

@@ -14,7 +14,8 @@ It only takes pictures of the window: it does not click and does not read the ga
 Set the game language to English. Select **Steam / STOVE** or **Emulator** at the top of Draft Helper.
 - **Steam / STOVE:** Keep the game window at 16:9 or wider and leave it open. Other windows may cover it.
 - **Emulator:** Open Epic Seven in BlueStacks and enable Android Debug Bridge (ADB) in BlueStacks settings.
-  Use a landscape screen. Tested with pictures at 16:9 and with a real draft recorded at 20:9 (2400x1080).
+  Any landscape resolution works; 1920 × 1080 or 1280 × 720 is still a good choice. Tested with pictures at 16:9 and with a
+  real draft recorded at 20:9 (2400 × 1080), not yet with a real draft on a screen narrower than 16:9.
 - **Android phone:** Use the [Android app](../README.md#install). It suggests picks and bans on a floating panel; the *My record*
   tab is only on PC.
 

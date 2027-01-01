@@ -190,7 +190,7 @@ internal class DonateDialog(private val a: Activity) {
             inputType = InputType.TYPE_CLASS_TEXT
             maxLines = 1
         }
-        col.addView(nickField, Ui.matchWrap(Ui.dp(a, 10f)))
+        col.addView(nickField, Ui.matchWrap(Ui.dp(a, 6f)))
 
         val customWrap = FrameLayout(a).apply {
             visibility = View.GONE
@@ -247,8 +247,9 @@ internal class DonateDialog(private val a: Activity) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val chipInsetV = Ui.dp(a, 7f)
-        val chipH = Ui.dp(a, 48f)
+        // Rows are 8 dp apart to the eye; the insets give that space to the buttons for touch.
+        val chipInsetV = Ui.dp(a, 4f)
+        val chipH = Ui.dp(a, 42f)
         val chipGap = Ui.dp(a, 6f)
         val chips = amounts.map { amt ->
             val label = if (amt == 0) a.getString(R.string.donate_amount_custom) else "${amt / 1000}k"
@@ -295,13 +296,14 @@ internal class DonateDialog(private val a: Activity) {
             chipRow.addView(btn, lp)
         }
         paintChips()
-        col.addView(chipRow, Ui.matchWrap(Ui.dp(a, 4f)))
-        col.addView(customWrap, Ui.matchWrap(Ui.dp(a, 4f)))
+        col.addView(chipRow, Ui.matchWrap())
+        col.addView(customWrap, Ui.matchWrap())
 
         val actionRow = LinearLayout(a).apply {
             orientation = LinearLayout.HORIZONTAL
             isBaselineAligned = false
         }
+        val actionSpare = Ui.dp(a, 4f)
         lateinit var memoBtn: com.google.android.material.button.MaterialButton
         memoBtn = Ui.button(a, "", outlined = true) {
             val note = activeIntent?.transferNote ?: return@button
@@ -326,11 +328,10 @@ internal class DonateDialog(private val a: Activity) {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             maxLines = 1
             letterSpacing = 0f
-            minHeight = Ui.dp(a, 48f)
-            insetTop = 0
+            insetTop = actionSpare
             insetBottom = 0
             val hp = Ui.dp(a, 8f)
-            setPaddingRelative(hp, 0, hp, 0)
+            setPaddingRelative(hp, actionSpare, hp, 0)
             setIconResource(R.drawable.ic_copy)
             iconSize = Ui.dp(a, 16f)
             iconPadding = Ui.dp(a, 6f)
@@ -400,16 +401,24 @@ internal class DonateDialog(private val a: Activity) {
             backgroundTintList = ColorStateList.valueOf(Ui.color(a, R.color.arky_accent))
             setTextColor(Ui.color(a, R.color.arky_on_accent))
             typeface = Ui.medium
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            minHeight = Ui.dp(a, 48f)
-            insetTop = 0
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            insetTop = actionSpare
             insetBottom = 0
+            val hp = Ui.dp(a, 8f)
+            setPaddingRelative(hp, actionSpare, hp, 0)
         }
         actionRow.addView(memoBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f).apply {
             marginEnd = Ui.dp(a, 8f)
         })
         actionRow.addView(genBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
-        col.addView(actionRow, Ui.matchWrap(Ui.dp(a, 6f)))
+        col.addView(actionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 44f)))
+
+        val linkRow = LinearLayout(a).apply { orientation = LinearLayout.HORIZONTAL }
+        linkRow.addView(linkButton(R.string.btn_kofi, DonateCore.KOFI_URL), LinearLayout.LayoutParams(0, Ui.dp(a, 42f), 1f).apply {
+            marginEnd = Ui.dp(a, 8f)
+        })
+        linkRow.addView(linkButton(R.string.btn_github_sponsors, DonateCore.SPONSOR_URL), LinearLayout.LayoutParams(0, Ui.dp(a, 42f), 1f))
+        col.addView(linkRow, Ui.matchWrap())
 
         val d = AlertDialog.Builder(a)
             .setTitle(R.string.menu_support)
@@ -431,6 +440,22 @@ internal class DonateDialog(private val a: Activity) {
         }
         d.show()
     }
+
+    private fun linkButton(labelRes: Int, url: String) =
+        Ui.button(a, a.getString(labelRes), outlined = true) { UpdateChecker.openUrl(a, url) }.apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            maxLines = 1
+            letterSpacing = 0f
+            val spare = Ui.dp(a, 8f)
+            insetTop = spare
+            insetBottom = 0
+            val hp = Ui.dp(a, 4f)
+            setPaddingRelative(hp, spare, hp, 0)
+            backgroundTintList = ColorStateList.valueOf(Ui.color(a, R.color.arky_bg))
+            strokeColor = ColorStateList.valueOf(Ui.color(a, R.color.arky_field))
+            strokeWidth = Ui.dp(a, 1f)
+            setTextColor(Ui.color(a, R.color.arky_fg))
+        }
 
     private fun startPolling(client: DonateClient, code: String, statusTxt: TextView) {
         stopTimers()

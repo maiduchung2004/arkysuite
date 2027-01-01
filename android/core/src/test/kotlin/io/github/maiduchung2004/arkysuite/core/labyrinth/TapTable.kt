@@ -46,10 +46,10 @@ class TapTable(private val width: Int, private val settings: LabyrinthSettings) 
             }
             LabyrinthScreen.CAMP_SCENE -> {
                 for ((x, y) in p.heroes) row(HERO, x, y + 45, 6, 6)
-                row(CAMP_BACK, 55 + center, 25, 6, 4)
+                row(CAMP_BACK, 55 + left, 25, 6, 4)
             }
             LabyrinthScreen.CAMP_TOPIC -> {
-                if (p.goodTopic) row(TOPIC, 710 + right, 298, 20, 6)
+                if (p.goodTopic) row(TOPIC, 710 + center, 298, 20, 6)
                 row(TOPIC_BACK, 55 + left, 25, 6, 4)
             }
             LabyrinthScreen.CAMP_DIALOG -> row(DIALOGUE, 480 + center, 470, 30, 10)

@@ -13,8 +13,9 @@ Request rewards. It clicks in the background: other windows may cover the game, 
 ## Use
 
 1. In the event, get the **Auto Forging** upgrade first: the tool does not tap **Strike** or the three skills on the right.
-2. Under **Game**, choose **Steam / STOVE** or **Emulator** (emulator: enable ADB and use a 16:9 landscape resolution; see the
-   [emulator guide](../secret-shop/README.md#emulators)), then open the **Artena's Idle Forge** event screen.
+2. Under **Game**, choose **Steam / STOVE** or **Emulator** (emulator: enable ADB and use any landscape resolution; 1920 × 1080
+   or 1280 × 720 is still a good choice; see the [emulator guide](../secret-shop/README.md#emulators)), then open the
+   **Artena's Idle Forge** event screen.
 3. Under **Tasks**, choose your **Server** (default Global; it sets the daily reset of Requests) and the tasks to run
    (all on by default).
 4. Press **Start**. The tool runs until you press **Stop** or **F9**, or until **Stop after (minutes)** is over.

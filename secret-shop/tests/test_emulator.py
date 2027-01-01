@@ -364,6 +364,20 @@ def adb_layer():
     results.append((f'so định kỳ: ảnh nhanh không khớp screencap {adb_game.FAST_FAILS} lần liền -> bỏ (một lần thì chưa)',
                     kept == [True] * (adb_game.FAST_FAILS - 1) + [False] and g.notes == [('ldopengl', 'screencap')],
                     f'{kept} {g.notes}'))
+    rushing = FastCap('PrintWindow', ref.copy())
+    rushing.needs_window, rushing.repickable, rushing.exact = False, True, False
+    between = np.roll(ref, ref.shape[1] // 3, axis=1)
+    g, restore = started([ref] + [between] * 8, rushing)
+    try:
+        for _ in range(2 * adb_game.FAST_FAILS):
+            g.checked_at -= adb_game.VERIFY_EVERY + 1
+            rushing.queue = [ref.copy(), popup.copy()]
+            g.capture_raw()
+        rushed = (g.grabber is rushing, g.stale, list(g.notes), g._same_picture(ref, between), g._same_picture(popup, between))
+    finally:
+        restore()
+    results.append(('so định kỳ khi cảnh đổi nhanh hơn khoảng cách hai lần chụp -> không kết luận, giữ cách chụp nhanh',
+                    rushed == (True, 0, [], False, False), str(rushed)))
     lag = FastCap('PrintWindow', ref.copy())
     lag.needs_window, lag.repickable, lag.exact = False, True, False
     g, restore = started([ref, popup, popup], lag)
@@ -1173,9 +1187,9 @@ def main():
         return bool(self.devices)
 
     ui_data({'language': 'vi', 'source': 'emulator', 'limits': {'max_refreshes': 10}})
-    app.AdbGame.find = fake_find
-    app.AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 900))
-    app.AdbGame.game_open = lambda self: True
+    AdbGame.find = fake_find
+    AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 900))
+    AdbGame.game_open = lambda self: True
     errors = []
     real_error, real_steam = app.messagebox.showerror, app.GameWindow.find
     app.GameWindow.find = lambda self: False
@@ -1284,10 +1298,14 @@ def main():
         results.append(('Nâng cao (Giả lập): công tắc "Tự mở lại game" chỉ hiện với giả lập chụp qua cửa sổ (MEmu), cùng cài đặt '
                         'với Steam', not hidden_before and shown == 'pack' and not a.emu_restore.winfo_manager(),
                         f'{hidden_before!r} {shown!r} {a.emu_restore.winfo_manager()!r}'))
-        app.AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 1200))
-        results.append(('màn hình 4:3 -> không chạy, báo đổi độ phân giải 16:9', not a.ready_window()
-                        and errors and '1600 × 1200' in errors[-1], errors[-1][:60] if errors else ''))
-        app.AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 900))
+        AdbGame.read_size = lambda self: setattr(self, 'size', (900, 1600))
+        results.append(('màn hình dọc -> không chạy, báo chọn độ phân giải nằm ngang', not a.ready_window()
+                        and errors and '900 × 1600' in errors[-1], errors[-1][:60] if errors else ''))
+        told = len(errors)
+        AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 1200))
+        results.append(('màn hình 4:3 -> chạy được, không báo lỗi', a.ready_window() and len(errors) == told,
+                        str(errors[told:])))
+        AdbGame.read_size = lambda self: setattr(self, 'size', (1600, 900))
 
         state['found'] = False
         a.find_window()
@@ -1343,7 +1361,7 @@ def main():
         def slow_find(self, emulators=None):
             time.sleep(0.4)
             return fake_find(self, emulators)
-        app.AdbGame.find = slow_find
+        AdbGame.find = slow_find
         a.source_var.set('emulator')
         t0 = time.perf_counter()
         a.change_source()
@@ -1369,7 +1387,7 @@ def main():
                         a.window is a.steam_window and a.win_label.cget('text') == '● ' + i18n.t('win_not_found')
                         and unlocked == ('normal', 'normal') and str(a.start_btn.cget('state')) == 'normal',
                         f"{a.win_label.cget('text')} {unlocked}"))
-        app.AdbGame.find = fake_find
+        AdbGame.find = fake_find
         a.lock_settings(True)
         segs = [w for w, _ in a._settings_widgets if w.winfo_class() == 'TRadiobutton']
         results.append(('đang chạy -> nút chuyển bị khoá', len(segs) == 2
@@ -1385,7 +1403,7 @@ def main():
         a.root.destroy()
 
         ui_data({'language': 'vi'})
-        app.AdbGame.find = fake_find
+        AdbGame.find = fake_find
         app.detect_emulators = lambda: [{'name': 'MuMu'}]
         b = app.App()
         pump(b.root)
@@ -1521,8 +1539,8 @@ def scan_window_problems():
             return None if self.bad and self.problem != 'small' else super().capture()
 
     texts = {'minimized': i18n.t('scan_minimized'), 'offscreen': i18n.t('scan_offscreen'),
-             'small': i18n.t('scan_small', width=600, min=shop.MIN_CONTENT_W)}
-    names = {'minimized': 'bị thu nhỏ', 'offscreen': 'tràn màn hình', 'small': 'quá nhỏ (600px)'}
+             'small': i18n.t('scan_small', min=shop.MIN_CONTENT_W, min_h=shop.MIN_CONTENT_H)}
+    names = {'minimized': 'bị thu nhỏ', 'offscreen': 'tràn màn hình', 'small': 'quá nhỏ'}
     top, bottom = i18n.t('scan_top_half'), i18n.t('scan_bottom_half')
     marked = i18n.t('scan_marked', path=os.path.join(shop.LOGS, 'scan_top.png'))
     out = []
@@ -1571,14 +1589,14 @@ def minimized_after_capture():
             self.iconic = self.shots == self.at
             return img
 
-    small = i18n.t('wait_small', width=0, min=shop.MIN_CONTENT_W)
+    small = i18n.t('wait_small', min=shop.MIN_CONTENT_W, min_h=shop.MIN_CONTENT_H)
     out = []
     got = shop.scan_once(Win(1), auto_restore=False)
     out.append(('Quét thử, game Steam bị thu nhỏ ngay sau khung hình đầu (bề rộng đọc ra 0) -> báo bị thu nhỏ, không '
-                'báo quá nhỏ (0px)', got == i18n.t('scan_minimized'), repr(got)))
+                'báo quá nhỏ', got == i18n.t('scan_minimized'), repr(got)))
     got = shop.scan_once(Win(2), auto_restore=False)
     out.append(('Quét thử, game Steam bị thu nhỏ ngay sau khi chụp lúc đọc vàng / Skystone (bề rộng đọc ra 0) -> báo '
-                'bị thu nhỏ, không báo quá nhỏ (0px)', got.splitlines()[-1] == i18n.t('scan_minimized'),
+                'bị thu nhỏ, không báo quá nhỏ', got.splitlines()[-1] == i18n.t('scan_minimized'),
                 repr(got[-90:])))
     for restore in (True, False):
         w, logs, seen = Win(1, user=not restore), [], []
@@ -1588,12 +1606,12 @@ def minimized_after_capture():
         wrong = [m for m in logs if m.endswith(small)]
         if restore:
             out.append(('Bắt đầu, bật Tự mở lại, game Steam bị thu nhỏ ngay sau khi chụp -> tự mở lại (nhật ký ghi '
-                        'một dòng), không báo quá nhỏ (0px)', img is not None and w.restores == 1 and not wrong
+                        'một dòng), không báo quá nhỏ', img is not None and w.restores == 1 and not wrong
                         and len(logs) == 1 and logs[0].endswith(i18n.t('log_restored')),
                         f'{w.restores} lần mở, {logs}'))
         else:
             out.append(('Bắt đầu, tắt Tự mở lại, game Steam bị thu nhỏ ngay sau khi chụp -> "Đang chờ: game bị thu '
-                        'nhỏ", mở lại -> chạy tiếp; không báo quá nhỏ (0px)', img is not None and not wrong
+                        'nhỏ", mở lại -> chạy tiếp; không báo quá nhỏ', img is not None and not wrong
                         and seen == ['wait_minimized', None], f'{seen} {logs}'))
     return out
 

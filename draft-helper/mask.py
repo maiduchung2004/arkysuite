@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 
 from screens import Frame
-from vision import LABEL_BOX
+from vision import LABEL_BOX, game_band
 
 FILL = (24, 8, 24)
 
@@ -83,6 +83,13 @@ def covered(img, windows):
     return out
 
 
+def middle_columns(img):
+    """The VS and pre-ban screens of a wide window are drawn in its middle 16:9 part."""
+    h, w = img.shape[:2]
+    part = round(h * 16 / 9)
+    return img[:, (w - part) // 2:][:, :part]
+
+
 class Masker:
     def __init__(self, vision, reader):
         self.vision, self.reader = vision, reader
@@ -103,10 +110,25 @@ class Masker:
         canon = self.vision.canon(img)
         if canon is None:
             raise Refused('window size not supported')
+        part = game_band(img)
         stage = self.vision.label(canon)[0]
         seen = self.reader.read(canon, stage)
         if seen['screen'] in ('preban', 'vs') and canon.shape[1] / canon.shape[0] > WIDEST_FULL_SCREEN:
-            raise Refused('no sample of this screen in a window this wide')
+            part = middle_columns(part)
+            canon = self.vision.canon(part)
+            stage = self.vision.label(canon)[0]
+            # The boxes may only open where the texts prove that this screen is drawn in the middle.
+            if self.reader.read(canon, stage) != seen or (seen['screen'] == 'vs' and not seen['first_pick']):
+                raise Refused('wide screen not drawn in the middle')
+        masked = self._known_screen(part, canon, stage, seen)
+        if part.shape != img.shape:
+            whole = covered(img, [])
+            y, x = ((a - b) // 2 for a, b in zip(img.shape[:2], part.shape[:2]))
+            whole[y:y + part.shape[0], x:x + part.shape[1]] = masked.image
+            masked = masked._replace(image=whole)
+        return masked
+
+    def _known_screen(self, img, canon, stage, seen):
         if seen['screen'] == 'preban':
             return self._preban(img, canon, seen['first_pick'])
         if seen['screen'] == 'vs':

@@ -22,16 +22,17 @@ class BattleAssets(val t: Map<String, Img>) {
         const val ROOT = "/battle/"
 
         val NAMES = listOf(
-            "ready_title", "start_btn", "start_quest_btn",
-            "inv_title", "inv_buttons", "conn_unlock_title", "conn_unlock_ok", "story_team_badge",
+            "start_btn", "start_quest_btn",
+            "inv_buttons", "popup_ok", "cutscene_hint", "cutscene_ring", "story_team_badge",
+            "npc_bubble", "talk_arrow", "new_ally_confirm", "battle_hud",
             "battle_auto_off",
             "pe_subtitle", "pe_leif", "pe_stone", "pe_buttons",
             "clear_text", "clear_text_top", "result_confirm", "result_details", "try_again", "leave_lobby",
-            "supporter_title", "select_team", "tap_close", "rank_up", "stage_ready", "stage_view_story", "stage_icons", "stage_cleared",
-            "supporter_ready_heart", "quick_btn", "quick_toggle_on", "friend_title", "friend_text", "friend_buttons",
+            "select_team", "tap_close", "rank_up", "stage_ready", "stage_view_story", "stage_icons", "stage_cleared",
+            "supporter_ready_heart", "quick_btn", "quick_toggle_on", "friend_buttons", "wanted_buttons",
             "skip_btn", "skip_tutorial", "skip_text", "skip_buttons",
             "quick_menu_close", "quick_menu_mark",
-            "clear_portal", "clear_portal_title", "clear_portal_buttons", "dir_n", "dir_w", "dir_e", "dir_s",
+            "clear_portal", "clear_portal_buttons", "dir_n", "dir_w", "dir_e", "dir_s",
         )
 
         val shared: BattleAssets by lazy { load() }

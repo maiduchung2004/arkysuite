@@ -1,5 +1,5 @@
-"""Base frame geometry for captures of any size.
-to_base(): ~16:9 -> 960x540; tablets (4:3, 16:10) keep the middle 16:9 band; wide phones keep their ratio at height 540.
+"""Base frame geometry for captures of any landscape size (the game draws by these rules from 1:1 to 32:9).
+to_base(): ~16:9 -> 960x540; narrower keeps the middle 16:9 band; wider keeps its ratio at height 540.
 layout(): horizontal shift of the left / centre / right anchor groups on a to_base() image; shift_reg / shift_pt apply it.
 BaseEmuWindow._to_device() is the inverse of to_base().
 """
@@ -14,14 +14,17 @@ from base_frame import BASE_H, BASE_W, MAX_CONTENT_W
 RATIO_TOL = 0.02
 
 
-def to_base(img):
+def to_base(img, device=None):
+    """`device`: (w, h) of the device screen. A window capture of it is off by a rounded pixel; taking the shape from the
+    device gives every picture and _to_device() the same base width."""
     h, w = img.shape[:2]
-    if w / h < BASE_W / BASE_H - RATIO_TOL:
-        band = round(w * BASE_H / BASE_W)
+    dw, dh = device if device and device[0] else (w, h)
+    if dw / dh < BASE_W / BASE_H - RATIO_TOL:
+        band = round(h * dw * BASE_H / (dh * BASE_W))
         y0 = (h - band) // 2
         img = img[y0:y0 + band]
         h = band
-    size = (round(w * BASE_H / h), BASE_H) if w / h > BASE_W / BASE_H + RATIO_TOL else (BASE_W, BASE_H)
+    size = (round(dw * BASE_H / dh), BASE_H) if dw / dh > BASE_W / BASE_H + RATIO_TOL else (BASE_W, BASE_H)
     if (w, h) == size:
         return img
     return cv2.resize(img, size, interpolation=cv2.INTER_AREA if h > BASE_H else cv2.INTER_LINEAR)
@@ -54,12 +57,8 @@ def load_frame(path):
 
 
 class BaseEmuWindow(AdbGame):
-    def capture(self):
-        img = self.capture_raw()
-        if img is None or img.max() < 10:
-            return None
-        self.frame_width = img.shape[1]
-        return to_base(img)
+    def _scale(self, img):
+        return to_base(img, self.size)
 
     def _to_device(self, bx, by):
         w, h = self.size

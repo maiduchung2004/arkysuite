@@ -4,6 +4,7 @@ import math
 import time
 from contextlib import contextmanager
 
+from base_frame import BASE_H, BASE_W
 from bot_base import FROZEN_WAIT, is_picture_frozen, recover_frozen_capture
 from steam_window import connection_loading
 
@@ -210,7 +211,7 @@ class RunWaits:
                     self.trace(f'picture back after {time.time() - missing_since:.1f} s')
                 if self.win.content_width() < MIN_CONTENT_W:
                     self.trace(lambda: f'game too small: {self._window_text()} limit={MIN_CONTENT_W}')
-                    raise self.failure('err_small', min=MIN_CONTENT_W)
+                    raise self.failure('err_small', min=MIN_CONTENT_W, min_h=round(MIN_CONTENT_W * BASE_H / BASE_W))
                 self._image, self._picture_at = img, at
                 self._diag_buf.remember(img)
                 return img

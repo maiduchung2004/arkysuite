@@ -1200,6 +1200,23 @@ class Emulator(unittest.TestCase):
             self.assertFalse(source.alive())
             source.close()
 
+    def test_watch_reads_every_landscape_ratio(self):
+        plain = cv2.resize(image('16_stage.jpg'), (1920, 1080), interpolation=cv2.INTER_AREA)
+        tall = [cv2.copyMakeBorder(plain, side, side, 0, 0, cv2.BORDER_CONSTANT, value=(60, 40, 20)) for side in (60, 100, 180, 420)]
+        wide = [_common.widened(plain, width, inset) for width, inset in ((2160, 0), (2340, 0), (2520, 76), (3840, 736))]
+        frames = [plain, *tall, *wide, np.zeros((1920, 1080, 3), np.uint8)]
+        reader, reads, statuses = vision.DraftVision(), [], []
+        rec, stop, game = mock.Mock(), mock.Mock(), mock.Mock(**{'waiting.return_value': None}, hwnd=0)
+        rec.feed.side_effect = lambda _, img: reads.append(reader.read(img))
+        stop.is_set.side_effect = lambda: len(reads) == len(frames)
+        game.capture.side_effect = frames
+        with mock.patch.object(gamewin, 'open_source', return_value=game):
+            watch.watch_game(rec, lambda *status: statuses.append(status), stop, 'emulator')
+        self.assertEqual(statuses, [('ok', frame.shape[1::-1]) for frame in frames[:-1]] + [('bad_size', (1080, 1920))])
+        heroes = [read and [read['stage'], *([card['hero'] for card in read[key]] for key in ('me', 'opp'))] for read in reads]
+        self.assertTrue(any(heroes[0][1]) and any(heroes[0][2]))
+        self.assertEqual(heroes, [heroes[0]] * (len(frames) - 1) + [None])
+
     def test_watch_reads_16_9_and_20_9_and_reconnects(self):
         names = ('09_pick.jpg', '16_stage.jpg', '20_banned.jpg')
         frames = [cv2.resize(image(name), (1920, 1080), interpolation=cv2.INTER_AREA) for name in names]
@@ -2816,7 +2833,7 @@ class Interface(unittest.TestCase):
             a.toggle_compact()
             for lang in ('en', 'vi'):
                 a.set_language(lang)
-                for status in (('ok', (1920, 1080)), ('no_game', None), ('emu_wait', None), ('emu_adb_off', None), ('bad_size', (900, 720))):
+                for status in (('ok', (1920, 1080)), ('no_game', None), ('emu_wait', None), ('emu_adb_off', None), ('bad_size', (720, 1280))):
                     a.status = status
                     a.render()
                     a.root.update_idletasks()

@@ -167,7 +167,7 @@ def answers(v, img, pictures):
     a2 = v.area2_label_pin(img)
     pin = None if a2 is None else v.pin_reached(img, (a2[0] + laby.START_PIN_DX, a2[1] + laby.START_PIN_DY),
                                                 laby.START_PIN_MATCH)
-    topics = [laby.point(img, (p, 'R')) for p in laby.CAMP_TOPICS]
+    topics = [laby.point(img, topic) for topic in laby.CAMP_TOPICS]
     return {
         'screen': v.screen(img), 'connection': bool(v.is_connection_error(img)), 'popup': v.popup(img),
         'compass': {d: ints(p) for d, p in v.compass(img).items()}, 'npc_bubble': ints(v.npc_bubble(img)),
@@ -297,7 +297,7 @@ def constant_values():
     return {'regions': regions, 'points': points, 'scalars': {n: getattr(laby, n) for n in SCALARS},
             'spreads': {n: list(getattr(laby, n)) for n in SPREADS},
             'compass': {d: list(p) for d, p in laby.COMPASS.items()},
-            'camp_topics': [list(p) for p in laby.CAMP_TOPICS], 'topic_arrow_x': list(laby.TOPIC_ARROW_X),
+            'camp_topics': [[*p, anchor] for p, anchor in laby.CAMP_TOPICS], 'topic_arrow_x': list(laby.TOPIC_ARROW_X),
             'connection_tap': list(laby.CONNECTION_TAP),
             'layout': {str(w): list(laby.layout(np.empty((1, w), np.uint8))) for w in range(PC_W, 1401)}}
 
@@ -385,13 +385,13 @@ def arrow_cases(v):
             ('green_189', PC_W, ('up',) * 3, ('up',) * 3, (40, 189, 230)), ('green_190', PC_W, ('up',) * 3, ('up',) * 3, (40, 190, 230)),
             ('blue_89', PC_W, ('up',) * 3, ('up',) * 3, (89, 130, 230)), ('blue_90', PC_W, ('up',) * 3, ('up',) * 3, (90, 130, 230))):
         rects = []
-        for (_, ty), shapes in zip(laby.CAMP_TOPICS, (first, second)):
+        for ((_, ty), anchor), shapes in zip(laby.CAMP_TOPICS, (first, second)):
             for x, shape in zip(laby.TOPIC_ARROW_X, shapes):
-                rects += arrow_rects(x + dx_of(w, 'R'), ty + laby.TOPIC_ARROW_DY, shape, colour)
+                rects += arrow_rects(x + dx_of(w, anchor), ty + laby.TOPIC_ARROW_DY, shape, colour)
         recipe = picture(w, PC_H, (60, 50, 45), rects)
         img = paint(recipe)
         cases.append({'name': name, 'picture': recipe, 'md5': md5(img),
-                      'up_arrows': [int(v.up_arrows(img, laby.point(img, (p, 'R')))) for p in laby.CAMP_TOPICS],
+                      'up_arrows': [int(v.up_arrows(img, laby.point(img, topic))) for topic in laby.CAMP_TOPICS],
                       'camp_topic': ints(v.camp_topic(img))})
     return cases
 

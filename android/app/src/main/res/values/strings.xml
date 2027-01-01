@@ -242,6 +242,8 @@
     <string name="label_nickname">Leaderboard nickname (optional)</string>
     <string name="btn_generate_qr">Generate QR</string>
     <string name="btn_leaderboard">Leaderboard</string>
+    <string name="btn_kofi" translatable="false">Ko-fi / PayPal</string>
+    <string name="btn_github_sponsors" translatable="false">GitHub Sponsors</string>
     <string name="btn_copy_memo">Copy memo</string>
     <string name="donate_amount_custom">Custom</string>
     <string name="donate_waiting">Waiting for transfer…</string>
@@ -485,7 +487,7 @@
     <string name="battle_tile_runs">Runs %1$s</string>
     <string name="battle_tile_leif">Leif %1$s</string>
     <string name="sec_modes">Modes</string>
-    <string name="msg_battle_modes_help">• Repeat stage: plays the same stage again until the number of battles is reached.\n\n• Story: skips Story dialogues and plays through the stages until the number of stages is reached.\n\n• Battles to run / Stages to clear: blank = no limit.\n\n• Auto always on: if AUTO is off in a battle, the tool turns it on.</string>
+    <string name="msg_battle_modes_help">• Repeat stage: plays the same stage again until the number of battles is reached.\n\n• Story: skips Story dialogues and cutscenes and plays through the stages until the number of stages is reached.\n\n• Battles to run / Stages to clear: blank = no limit.\n\n• Auto always on: if AUTO is off in a battle, the tool turns it on.</string>
     <string name="opt_battle_auto_on">Auto always on</string>
     <string name="lbl_battle_runs">Battles to run</string>
     <string name="lbl_battle_stages">Stages to clear</string>
@@ -520,15 +522,20 @@
     <string name="log_battle_story_team_resumed">Team ready, continuing.</string>
     <string name="log_battle_reconnected">Reconnected.</string>
     <string name="log_battle_connection_lost">Connection lost.</string>
-    <string name="log_battle_connection_unlocked">Closed the connection notice.</string>
+    <string name="log_battle_ok_popup">Notice: pressed OK.</string>
     <string name="log_battle_story_team_full">Story team ready.</string>
     <string name="log_battle_skip">Skipped dialogue.</string>
+    <string name="log_battle_cutscene">Cutscene: held the screen to skip it.</string>
     <string name="log_battle_skip_tutorial">Tutorial: pressed Skip Tutorial.</string>
     <string name="log_battle_quick_menu_close">Quick Menu: closed.</string>
     <string name="log_battle_friend_cancel">Closed the friend request.</string>
+    <string name="log_battle_wanted_poster">Wanted Poster: pressed Confirm.</string>
     <string name="log_battle_stop_exploring">Finished exploring.</string>
     <string name="log_battle_clear_portal">Entered the exit portal.</string>
     <string name="log_battle_friendly_dir">Direction: %1$s.</string>
+    <string name="log_battle_npc_talk">Friendly Stage: talking to the NPC.</string>
+    <string name="log_battle_talk_next">Dialogue: tapped to continue.</string>
+    <string name="log_battle_new_ally">New ally: pressed Confirm.</string>
     <string name="log_battle_next_stage">Moving to the next stage.</string>
     <string name="log_battle_quick_off">Turned off Quick Battling.</string>
     <string name="log_battle_won">Battles won: %1$s.</string>

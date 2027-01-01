@@ -1,6 +1,6 @@
 # Auto Arena
 
-Auto Arena hỗ trợ chế độ **NPC** (NPC Challenge) và **Người chơi** (Opponents) trên Steam / STOVE và BlueStacks 5. Công cụ đã thử với BlueStacks 5, chưa chạy thật trên Steam / STOVE. Chọn chế độ trong Auto Arena, mở tab tương ứng trong Epic Seven, đặt giới hạn rồi bấm **Bắt đầu**.
+Auto Arena hỗ trợ chế độ **NPC** (NPC Challenge) và **Người chơi** (Opponents) trên Steam / STOVE và BlueStacks 5. Công cụ đã thử với BlueStacks 5, chưa chạy thật trên Steam / STOVE. Chọn chế độ trong Auto Arena, mở tab tương ứng trong Epic Seven, đặt giới hạn rồi bấm **Bắt đầu**. Trên BlueStacks, độ phân giải nằm ngang nào từ 960 × 540 trở lên cũng dùng được; 1920 × 1080 hoặc 1280 × 720 vẫn là lựa chọn tốt.
 
 - **NPC:** chạy ở tab NPC Challenge (luôn đánh ô thứ 3) và tự bật Auto khi vào trận.
 - **Người chơi:** chọn ngẫu nhiên trong các ô còn hợp lệ thuộc các ô đã chọn (đánh số 1 đến 3, từ trên xuống dưới), bỏ qua đối thủ đã thua, tự làm mới khi thắng, hỗ trợ tuỳ chọn lọc tướng đối thủ (Chọn hoặc Né tối đa 4 tướng theo số trận khớp và Giữ chuỗi thắng), và dùng Refresh miễn phí hoặc tuỳ chọn Refresh Gold / thời gian hồi.

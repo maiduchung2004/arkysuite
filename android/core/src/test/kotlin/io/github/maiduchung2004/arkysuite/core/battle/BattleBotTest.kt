@@ -7,6 +7,7 @@ import io.github.maiduchung2004.arkysuite.core.bot.DiagSink
 import io.github.maiduchung2004.arkysuite.core.bot.FakeClock
 import io.github.maiduchung2004.arkysuite.core.bot.ForegroundGate
 import io.github.maiduchung2004.arkysuite.core.bot.FrameSource
+import io.github.maiduchung2004.arkysuite.core.bot.LongPress
 import io.github.maiduchung2004.arkysuite.core.bot.RunWaits
 import io.github.maiduchung2004.arkysuite.core.bot.Sleeper
 import io.github.maiduchung2004.arkysuite.core.bot.spinning
@@ -41,7 +42,20 @@ class BattleBotTest {
     ) {
         val clock = FakeClock()
         val layout = BattleLayout.forWidth(baseW)
+        /** Start was the last known screen, so an unknown picture is the battle. */
+        private var isInBattle = false
         var screen: BattleScreen? = initialScreen
+            set(value) {
+                if (value == null) isInBattle = isInBattle || field == BattleScreen.READY || field == BattleScreen.STORY_TEAM
+                else if (value !in listOf(BattleScreen.COVERED, BattleScreen.CONNECTION)) isInBattle = false
+                field = value
+            }
+        /** Chat and Pause in sight; null: as in the game, only while it fights. */
+        var hud: Boolean? = null
+        var isNpcLit = false
+        /** Height of the "▼" in the next picture; null: none. */
+        var arrow: () -> Int? = { null }
+        var lineOfTalk = 0
         var gameOnTop = true
         var awayPackage = "com.android.launcher"
         var lastTouchMs: Long? = null
@@ -55,6 +69,17 @@ class BattleBotTest {
         var leifSelected = true
         var leifOwned = 0
         var battleStep = 1
+        var asksToSkip = true
+        var hint = 0.0
+        var ring = 0.0
+        var isBlack = false
+        var isFingerDown = false
+        /** The player touches the screen during a hold: the system cancels the press and the touch watch sees nothing. */
+        var isTouched = false
+        /** How long each hold kept the finger down. */
+        val holds = ArrayList<Long>()
+        /** Gets how long the finger has been down. */
+        var onHold: ((Long) -> Unit)? = null
         var stageTitleId = 1
         var stageCanAdvance = true
         var stageClearedScore = 0.9
@@ -109,6 +134,8 @@ class BattleBotTest {
 
             override fun isConnectionError(img: Img): Boolean =
                 this@FakeBattle.screen == BattleScreen.CONNECTION && !isMessageGoneBeforeTap
+            override fun asksToSkip(img: Img): Boolean = asksToSkip
+            override fun cutsceneMarks(img: Img): CutsceneMarks = CutsceneMarks(hint, ring)
             override fun skipPoint(img: Img): Pair<Int, Int>? =
                 if (this@FakeBattle.screen == BattleScreen.SKIP) layout.ptR(Pair(916, 30)) else null
 
@@ -123,6 +150,11 @@ class BattleBotTest {
 
             override fun friendlyDir(img: Img): FriendlyDirHit? =
                 if (this@FakeBattle.screen == BattleScreen.FRIENDLY_DIR) FriendlyDirHit("N", layout.ptC(Pair(95, 189)), true) else null
+
+            override fun npcBubble(img: Img): Pair<Int, Int>? = layout.ptC(NPC).takeIf { isNpcLit }
+            override fun talkArrow(img: Img): Int? = this@FakeBattle.arrow()
+            override fun talkLine(img: Img): BooleanArray = BooleanArray(200) { it / 100 == lineOfTalk % 2 }
+            override fun battleHud(img: Img): Boolean = hud ?: (this@FakeBattle.screen == null && isInBattle)
 
             override fun smallGray(img: Img): ShortArray {
                 screenFrameCounter++
@@ -157,10 +189,11 @@ class BattleBotTest {
                     baseH = BattleLayout.PC_H,
                 )
                 override val panelRect: IntRect? get() = this@FakeBattle.panelRect
-                override fun grab(): Img {
+                override fun grab(): Img? {
                     pictures++
                     clock.t += grabMs
                     onTick?.invoke()
+                    if (isBlack) return null
                     return (lastPicture.takeIf { isFrozen } ?: stubImg()).also { lastPicture = it }
                 }
             },
@@ -174,6 +207,21 @@ class BattleBotTest {
                 }
 
                 override fun drag(x: Float, y0: Float, y1: Float, durationMs: Long): TapResult = TapResult.NOT_SENT
+
+                override fun hold(x: Float, y: Float, durationMs: Long, over: () -> Boolean): TapResult {
+                    assertEquals(layout.ptC(BattleLayout.CUTSCENE_PRESS), Pair(x.toInt(), y.toInt()))
+                    val since = clock.t
+                    try {
+                        return LongPress.run(clock, durationMs, over) { ms, stays ->
+                            clock.t += ms
+                            isFingerDown = stays
+                            if (stays) onHold?.invoke(clock.t - since)
+                            if (isTouched) TapResult.CANCELLED else TapResult.COMPLETED
+                        }.also { isTouched = false }
+                    } finally {
+                        holds.add(clock.t - since)
+                    }
+                }
             },
             gate = object : ForegroundGate {
                 override fun gameOnTop(): Boolean = gameOnTop
@@ -1662,7 +1710,7 @@ class BattleBotTest {
         f.battleStep = 10
         var lostAt = 0L
         var tappedAt = 0L
-        f.onTap = { tappedAt = f.clock.t }
+        f.onTap = { tap -> if (tap.state != null) tappedAt = f.clock.t }
         f.onTick = {
             val since = f.clock.t - tappedAt
             if (f.pictures > 2) {
@@ -2004,6 +2052,492 @@ class BattleBotTest {
         assertEquals(300L, BattleBot.GONE_HOLD_MS[BattleScreen.STORY_SKIP])
     }
 
+    private fun FakeBattle.cutsceneTaps() = taps.count { it.state == null }
+
+    /** A video after Ready on the stage screen: the hint shows after the second touch, the ring while the finger is down. */
+    private fun FakeBattle.playsCutscene(next: BattleScreen) {
+        hint = 0.0
+        ring = 0.0
+        screen = null
+        val before = cutsceneTaps()
+        val onOther = onTap
+        onTap = { tap ->
+            if (tap.state == null) {
+                if (cutsceneTaps() - before == 2) hint = 0.95
+            } else onOther?.invoke(tap)
+        }
+        onHold = { down ->
+            ring = 0.95
+            if (down >= 2_900L) { screen = next; hint = 0.0; ring = 0.0 }
+        }
+    }
+
+    @Test
+    fun cutscene_isSkippedAfterTwoTapsAndOneHold() {
+        for (width in listOf(BattleLayout.PC_W, 1200)) {
+            val f = FakeBattle(BattleScreen.SUPPORTER, width)
+            lateinit var bot: BattleBot
+            var since = 0L
+            f.onTap = { tap ->
+                if (tap.state == BattleScreen.SUPPORTER) { since = f.clock.t; f.playsCutscene(BattleScreen.READY) } else bot.stopNow()
+            }
+            bot = BattleBot(f.io, BattleSettings(runs = 1, tapOffset = true), vision = f.vision, random = Random(3))
+            assertEquals(StopReason.USER, bot.run())
+            val taps = f.taps.filter { it.state == null }
+            assertEquals(2, taps.size)
+            val (x, y) = f.layout.ptC(BattleLayout.CUTSCENE_TAP)
+            assertTrue("$taps", taps.all { abs(it.x - x) <= BattleLayout.CUTSCENE_TAP_SPREAD.first && abs(it.y - y) <= BattleLayout.CUTSCENE_TAP_SPREAD.second })
+            assertEquals(1, f.holds.size)
+            assertTrue("${f.holds}", f.holds[0] in 2_900L until BattleBot.CUTSCENE_HOLD)
+            assertFalse(f.isFingerDown)
+            assertEquals(1, f.logs.count { it.key == "log_battle_cutscene" })
+            assertTrue("${f.clock.t - since}", f.clock.t - since in BattleBot.CUTSCENE_AFTER..12_000L)
+        }
+    }
+
+    @Test
+    fun cutscene_pictureGoneWhileTheRingShowsIsASkip() {
+        val f = FakeBattle(BattleScreen.SUPPORTER)
+        var heldAt = Long.MAX_VALUE
+        f.onTap = { tap -> if (tap.state == BattleScreen.SUPPORTER) f.screen = null else f.hint = 0.95 }
+        f.onHold = { down ->
+            f.ring = 0.95
+            if (down >= 2_900L) { f.isBlack = true; heldAt = f.clock.t }
+        }
+        f.onTick = {
+            if (f.clock.t - heldAt >= 1_500L) { f.isBlack = false; f.hint = 0.0; f.ring = 0.0 }
+            if (f.clock.t - heldAt >= 5_000L) f.screen = BattleScreen.INVENTORY_FULL
+        }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertEquals(1, f.holds.size)
+        assertEquals(1, f.logs.count { it.key == "log_battle_cutscene" })
+    }
+
+    @Test
+    fun cutscene_thatStaysIsHeldThreeTimesAtMost() {
+        val f = FakeBattle(BattleScreen.SUPPORTER)
+        f.onTap = { tap -> if (tap.state == BattleScreen.SUPPORTER) f.screen = null else f.hint = 0.95 }
+        assertEquals(StopReason.BATTLE_UNKNOWN, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertEquals(1, f.cutsceneTaps())
+        assertEquals(RunWaits.TAPS, f.holds.size)
+        assertTrue("${f.holds}", f.holds.all { it in BattleBot.CUTSCENE_HOLD..BattleBot.CUTSCENE_HOLD + LongPress.LIFT_MS })
+        assertEquals(0, f.logs.count { it.key == "log_battle_cutscene" })
+    }
+
+    @Test
+    fun unknownPicture_isTappedOnlyWhileItMoves() {
+        for ((step, taps) in listOf(1 to RunWaits.TAPS, 0 to 0)) {
+            val f = FakeBattle(BattleScreen.SUPPORTER)
+            f.battleStep = step
+            var since = 0L
+            f.onTap = { tap -> if (tap.state == BattleScreen.SUPPORTER) { f.screen = null; since = f.clock.t } }
+            assertEquals(StopReason.BATTLE_UNKNOWN, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertEquals("step $step", taps, f.cutsceneTaps())
+            assertTrue("step $step", f.holds.isEmpty())
+            assertTrue("unknown_screen" in f.diagTags)
+            assertTrue("step $step ${f.clock.t - since}", f.clock.t - since in 59_000L..62_000L)
+        }
+    }
+
+    @Test
+    fun cutscene_isNeverTriedInAFightOrWithoutConnection() {
+        val f = FakeBattle(BattleScreen.READY)
+        var startedAt = Long.MAX_VALUE
+        f.onTap = { tap -> if (tap.state == BattleScreen.READY) { f.screen = null; startedAt = f.clock.t } }
+        f.onTick = { if (f.clock.t - startedAt >= 30_000L) f.screen = BattleScreen.INVENTORY_FULL }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertEquals(0, f.cutsceneTaps())
+
+        val lost = FakeBattle(BattleScreen.SUPPORTER)
+        lost.onTap = { tap ->
+            if (tap.state == BattleScreen.SUPPORTER) lost.screen = BattleScreen.CONNECTION
+            else if (tap.state == BattleScreen.CONNECTION) { lost.screen = null; startedAt = lost.clock.t }
+        }
+        startedAt = Long.MAX_VALUE
+        lost.onTick = { if (lost.clock.t - startedAt >= 12_000L) lost.screen = BattleScreen.INVENTORY_FULL }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(lost.io, BattleSettings(runs = 1), vision = lost.vision).run())
+        assertEquals(0, lost.cutsceneTaps())
+    }
+
+    /** From the last look that shows [from] to the first touch. */
+    private fun firstTouchInBattle(from: String): Pair<FakeBattle, Long> {
+        val f = FakeBattle(BattleScreen.READY)
+        lateinit var bot: BattleBot
+        var bareAt = 0L
+        var touchedAt: Long? = null
+        var fightEnds = Long.MAX_VALUE
+        fun film() {
+            f.playsCutscene(BattleScreen.INVENTORY_FULL)
+            f.hud = false
+            bareAt = f.clock.t
+            val onVideo = f.onTap
+            f.onTap = { tap ->
+                if (tap.state == null && touchedAt == null) touchedAt = f.clock.t
+                onVideo?.invoke(tap)
+            }
+        }
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.READY -> when (from) {
+                    "start" -> film()
+                    "fight" -> { f.screen = null; fightEnds = f.clock.t + 20_000L }
+                    else -> f.screen = BattleScreen.SKIP
+                }
+                BattleScreen.SKIP -> f.screen = BattleScreen.STORY_SKIP
+                BattleScreen.STORY_SKIP -> film()
+                else -> {}
+            }
+        }
+        f.onTick = { if (f.clock.t >= fightEnds) { fightEnds = Long.MAX_VALUE; film() } }
+        bot = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision)
+        assertEquals(from, StopReason.BATTLE_FAILED, bot.run())
+        return f to touchedAt!! - bareAt
+    }
+
+    @Test
+    fun cutscene_inABattleIsSkippedAfterTheWaitOfItsPlace() {
+        for ((from, wait) in listOf("skip" to 4_000L, "fight" to 6_000L, "start" to 15_000L)) {
+            val (f, after) = firstTouchInBattle(from)
+            assertTrue("$from $after", after in wait - BattleBot.BATTLE_SLEEP..wait + 2 * BattleBot.BATTLE_SLEEP)
+            assertEquals(from, 2, f.cutsceneTaps())
+            assertEquals(from, 1, f.holds.size)
+            assertEquals(from, 1, f.logs.count { it.key == "log_battle_cutscene" })
+        }
+    }
+
+    @Test
+    fun cutscene_inABattleStillPictureOrShortSkillIsNotTouched() {
+        for (isStill in listOf(true, false)) {
+            val f = FakeBattle(BattleScreen.READY)
+            var startedAt = Long.MAX_VALUE
+            if (isStill) f.battleStep = 0
+            f.onTap = { tap -> if (tap.state == BattleScreen.READY) { f.screen = null; startedAt = f.clock.t } }
+            f.onTick = {
+                val at = f.clock.t - startedAt
+                f.hud = if (isStill) at < 2_000L else at % 7_000L >= 5_000L
+                if (at >= 40_000L) f.screen = BattleScreen.INVENTORY_FULL
+            }
+            assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertEquals("$isStill", 0, f.cutsceneTaps())
+            assertTrue("$isStill", f.holds.isEmpty())
+        }
+    }
+
+    @Test
+    fun cutscene_theFightComesBack_liftsTheFinger() {
+        val f = FakeBattle(BattleScreen.READY)
+        var startedAt = Long.MAX_VALUE
+        f.onTap = { tap ->
+            if (tap.state == BattleScreen.READY) { f.screen = null; f.hud = false; startedAt = f.clock.t } else f.hint = 0.95
+        }
+        f.onHold = { down -> if (down >= 1_000L) { f.hud = true; f.hint = 0.0 } }
+        f.onTick = { if (f.clock.t - startedAt >= 40_000L) f.screen = BattleScreen.INVENTORY_FULL }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertEquals(1, f.cutsceneTaps())
+        assertEquals(1, f.holds.size)
+        assertTrue("${f.holds}", f.holds[0] in 1_000L..1_000L + LongPress.PIECE_MS)
+        assertFalse(f.isFingerDown)
+    }
+
+    private fun FakeBattle.isNpc(tap: TapRecord) = layout.ptC(NPC).let { (x, y) ->
+        abs(tap.x - x) <= BattleLayout.NPC_SPREAD.first && abs(tap.y - y) <= BattleLayout.NPC_SPREAD.second
+    }
+
+    @Test
+    fun friendly_talksToTheNpcBeforeTakingADirection() {
+        for (width in listOf(BattleLayout.PC_W, 1200)) {
+            val f = FakeBattle(BattleScreen.FRIENDLY_DIR, width)
+            f.isNpcLit = true
+            val since = f.clock.t
+            val at = ArrayList<Long>()
+            f.onTap = { tap ->
+                at.add(f.clock.t)
+                f.screen = when {
+                    tap.state == BattleScreen.RANK_UP -> BattleScreen.FRIENDLY_DIR
+                    f.isNpc(tap) -> { f.isNpcLit = false; BattleScreen.RANK_UP }
+                    else -> BattleScreen.INVENTORY_FULL
+                }
+            }
+            assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1, tapOffset = true), vision = f.vision, random = Random(5)).run())
+            assertEquals("${f.taps}", 3, f.taps.size)
+            assertTrue("${f.taps}", f.isNpc(f.taps[0]) && !f.isNpc(f.taps[2]))
+            assertEquals(listOf("log_battle_npc_talk", "log_battle_rank_up", "log_battle_friendly_dir"),
+                f.logs.filter { it.level == Level.STEP }.map { it.key })
+            assertTrue("$at", at[0] - since >= 1_500L && at[2] - at[1] >= 1_500L)
+        }
+    }
+
+    @Test
+    fun friendly_bubbleThatStaysLitIsTappedOncePerJunction() {
+        val f = FakeBattle(BattleScreen.FRIENDLY_DIR)
+        f.isNpcLit = true
+        f.onTap = { tap ->
+            f.screen = when {
+                f.taps.size >= 6 -> BattleScreen.INVENTORY_FULL
+                tap.state == BattleScreen.RANK_UP -> BattleScreen.FRIENDLY_DIR
+                else -> BattleScreen.RANK_UP
+            }
+        }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        val junction = f.taps.filter { it.state == BattleScreen.FRIENDLY_DIR }.map { f.isNpc(it) }
+        assertEquals(listOf(true, false, true), junction)
+    }
+
+    @Test
+    fun friendly_bubbleThatLightsUpLateHoldsTheDirectionBack() {
+        val f = FakeBattle(BattleScreen.FRIENDLY_DIR)
+        val since = f.clock.t
+        f.onTick = { if (f.clock.t - since >= 800L && f.taps.isEmpty()) f.isNpcLit = true }
+        f.onTap = { tap -> f.isNpcLit = false; f.screen = if (f.isNpc(tap)) BattleScreen.INVENTORY_FULL else BattleScreen.RANK_UP }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertEquals(1, f.taps.size)
+        assertTrue("${f.taps}", f.isNpc(f.taps[0]))
+        assertEquals(0, f.logs.count { it.key == "log_battle_friendly_dir" })
+    }
+
+    /** A line of talk after Rank Up: [onTalk] answers a touch on it. */
+    private fun talkAfterRankUp(width: Int = BattleLayout.PC_W, isStill: Boolean = false, onTalk: (FakeBattle) -> Unit): Pair<FakeBattle, StopReason> {
+        val f = FakeBattle(BattleScreen.TAP_CLOSE, width)
+        f.arrow = { if (f.screen != null) null else if (isStill) 519 else 517 + f.pictures % 4 }
+        f.onTap = { tap ->
+            when (tap.state) {
+                BattleScreen.TAP_CLOSE -> f.screen = BattleScreen.RANK_UP
+                BattleScreen.RANK_UP -> f.screen = null
+                null -> onTalk(f)
+                BattleScreen.NEW_ALLY -> f.screen = BattleScreen.INVENTORY_FULL
+                else -> {}
+            }
+        }
+        f.battleStep = 0
+        return f to BattleBot(f.io, BattleSettings(runs = 1, tapOffset = true), vision = f.vision, random = Random(9)).run()
+    }
+
+    @Test
+    fun talk_twoLinesThenTheNewAllyIsConfirmed() {
+        for (width in listOf(BattleLayout.PC_W, 1200)) {
+            val (f, reason) = talkAfterRankUp(width) { if (++it.lineOfTalk == 2) it.screen = BattleScreen.NEW_ALLY }
+            assertEquals(StopReason.BATTLE_FAILED, reason)
+            assertEquals(listOf(BattleScreen.TAP_CLOSE, BattleScreen.RANK_UP, null, null, BattleScreen.NEW_ALLY), f.taps.map { it.state })
+            val (x, y) = f.layout.ptC(BattleLayout.TALK_TAP)
+            val talk = f.taps.filter { it.state == null }
+            assertTrue("$talk", talk.all { abs(it.x - x) <= BattleLayout.TALK_SPREAD.first && abs(it.y - y) <= BattleLayout.TALK_SPREAD.second })
+            val (allyX, allyY) = f.layout.ptR(BattleLayout.NEW_ALLY_CONFIRM)
+            assertTrue(abs(f.taps.last().x - allyX) <= BattleLayout.TAP_OFFSET.first && abs(f.taps.last().y - allyY) <= BattleLayout.TAP_OFFSET.second)
+            assertEquals(2, f.logs.count { it.key == "log_battle_talk_next" })
+            assertEquals(1, f.logs.count { it.key == "log_battle_new_ally" })
+        }
+    }
+
+    @Test
+    fun talk_markThatDoesNotMoveIsNotTapped() {
+        val (f, reason) = talkAfterRankUp(isStill = true) {}
+        assertEquals(StopReason.BATTLE_UNKNOWN, reason)
+        assertEquals(0, f.cutsceneTaps())
+        assertEquals(0, f.logs.count { it.key == "log_battle_talk_next" })
+    }
+
+    @Test
+    fun talk_withoutAnswerStopsAfterThreeTaps() {
+        val (f, reason) = talkAfterRankUp {}
+        assertEquals(StopReason.BATTLE_FAILED, reason)
+        assertEquals(RunWaits.TAPS, f.cutsceneTaps())
+        assertTrue("${f.diagTags}", "stuck_talk" in f.diagTags)
+    }
+
+    @Test
+    fun newAlly_isAStartScreen() {
+        val f = FakeBattle(BattleScreen.NEW_ALLY)
+        f.onTap = { f.screen = BattleScreen.INVENTORY_FULL }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertEquals(1, f.taps.size)
+        assertEquals(1, f.logs.count { it.key == "log_battle_new_ally" })
+    }
+
+    @Test
+    fun cutscene_theFingerGoesUpAtOnce() {
+        val reasons = listOf<Pair<String, (FakeBattle, BattleBot) -> Unit>>(
+            "stop now" to { _, bot -> bot.stopNow() },
+            "another window" to { f, _ -> f.gameOnTop = false; f.awayPackage = ForegroundGate.NO_SERVICE },
+            "a touch" to { f, bot -> f.isTouched = true; f.onSleep = { bot.stopNow() } },
+            "an error" to { f, _ -> f.onTick = { f.onTick = null; throw BotError(StopReason.CAPTURE_STOPPED) } },
+        )
+        for ((why, happens) in reasons) {
+            val f = FakeBattle(BattleScreen.SUPPORTER)
+            f.onTap = { tap -> if (tap.state == BattleScreen.SUPPORTER) f.screen = null else f.hint = 0.95 }
+            val bot = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision)
+            var isDone = false
+            f.onHold = { down ->
+                f.ring = 0.95
+                if (down >= 1_000L && !isDone) { isDone = true; happens(f, bot) }
+            }
+            val reason = bot.run()
+            assertTrue(why, isDone)
+            assertFalse(why, f.isFingerDown)
+            assertEquals(why, 1, f.holds.size)
+            assertTrue("$why ${f.holds}", f.holds[0] in 1_000L..1_000L + LongPress.PIECE_MS)
+            assertEquals(why, 0, f.logs.count { it.key == "log_battle_cutscene" })
+            val expected = when (why) {
+                "another window" -> StopReason.A11Y_DISCONNECTED
+                "an error" -> StopReason.CAPTURE_STOPPED
+                else -> StopReason.USER
+            }
+            assertEquals(why, expected, reason)
+        }
+    }
+
+    /** After a touch the player may hold the screen as well: a second press would cut that off. */
+    @Test
+    fun cutscene_afterATouchThePlayerCanFinishAHold() {
+        for (playerSkips in listOf(true, false)) {
+            val f = FakeBattle(BattleScreen.SUPPORTER)
+            f.onTap = { tap -> if (tap.state == BattleScreen.SUPPORTER) f.screen = null else f.hint = 0.95 }
+            var touchedAt: Long? = null
+            var againAt: Long? = null
+            f.onHold = { down ->
+                val at = touchedAt
+                when {
+                    at == null -> if (down >= 1_000L) { touchedAt = f.clock.t; f.isTouched = true }
+                    againAt == null -> againAt = f.clock.t
+                    down >= 2_900L -> f.screen = BattleScreen.INVENTORY_FULL
+                }
+            }
+            f.onTick = { touchedAt?.let { if (playerSkips && f.clock.t - it >= 3_700L) f.screen = BattleScreen.INVENTORY_FULL } }
+            assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertEquals("$playerSkips", if (playerSkips) 1 else 2, f.holds.size)
+            againAt?.let { assertTrue("${it - touchedAt!!}", it - touchedAt!! >= BattleBot.CUTSCENE_HOLD + RunWaits.ANSWER_WAIT) }
+            assertEquals("$playerSkips", 1, f.logs.count { it.key == "log_battle_cutscene" })
+        }
+    }
+
+    @Test
+    fun cutscene_waitStartsAtTheFirstUnknownPicture() {
+        val slow = FakeBattle(BattleScreen.STAGE)
+        var unknownAt = 0L
+        slow.onTap = { tap ->
+            if (tap.state == BattleScreen.STAGE && slow.taps.size == 2) { slow.screen = null; unknownAt = slow.clock.t }
+        }
+        val covered = FakeBattle(BattleScreen.SUPPORTER)
+        var coveredAt = Long.MAX_VALUE
+        covered.onTap = { tap ->
+            if (tap.state == BattleScreen.SUPPORTER) { covered.screen = BattleScreen.COVERED; coveredAt = covered.clock.t }
+        }
+        covered.onTick = {
+            if (covered.screen == BattleScreen.COVERED && covered.clock.t - coveredAt >= 10_000L) {
+                covered.screen = null
+                unknownAt = covered.clock.t
+            }
+        }
+        for ((name, f) in listOf("second tap" to slow, "covered" to covered)) {
+            val onOther = f.onTap
+            var firstAfter: Long? = null
+            f.onTap = { tap ->
+                onOther?.invoke(tap)
+                if (tap.state == null && firstAfter == null) firstAfter = f.clock.t - unknownAt
+            }
+            assertEquals(name, StopReason.BATTLE_UNKNOWN, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertEquals(name, RunWaits.TAPS, f.cutsceneTaps())
+            assertTrue("$name $firstAfter", firstAfter!! >= BattleBot.CUTSCENE_AFTER)
+        }
+    }
+
+    @Test
+    fun story_stageThatIsOnlyACutscene_goesOnToTheNextStage() {
+        val f = FakeBattle(BattleScreen.STAGE)
+        var stageTaps = 0
+        fun onOther(tap: TapRecord) {
+            when (tap.state) {
+                BattleScreen.STAGE -> if (++stageTaps == 1) {
+                    f.playsCutscene(BattleScreen.STAGE)
+                    val skip = f.onHold
+                    f.onHold = { down -> skip?.invoke(down); if (f.screen == BattleScreen.STAGE) f.stageTitleId++ }
+                } else f.screen = BattleScreen.READY
+                BattleScreen.READY -> f.screen = BattleScreen.CLEAR
+                BattleScreen.CLEAR -> f.screen = BattleScreen.RESULT
+                BattleScreen.RESULT -> f.screen = BattleScreen.TRY_AGAIN
+                else -> {}
+            }
+        }
+        f.onTap = ::onOther
+        assertEquals(StopReason.BATTLE_DONE, BattleBot(f.io, BattleSettings(runs = 1, story = true), vision = f.vision).run())
+        assertEquals(2, stageTaps)
+        assertEquals(1, f.logs.count { it.key == "log_battle_cutscene" })
+        assertEquals(1, f.logs.count { it.key == "log_battle_next_stage" })
+    }
+
+    @Test
+    fun cancelConfirm_isConfirmedOnlyAsTheAnswerToSkip() {
+        for (first in listOf(BattleScreen.SUPPORTER, BattleScreen.SKIP, BattleScreen.SKIP_TUTORIAL)) {
+            val f = FakeBattle(BattleScreen.SUPPORTER)
+            f.asksToSkip = false
+            f.onTap = { tap ->
+                f.screen = when {
+                    tap.state == BattleScreen.SUPPORTER && first != BattleScreen.SUPPORTER -> first
+                    tap.state == BattleScreen.STORY_SKIP -> BattleScreen.INVENTORY_FULL
+                    else -> BattleScreen.STORY_SKIP
+                }
+            }
+            val reason = BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run()
+            val isAnswer = first != BattleScreen.SUPPORTER
+            assertEquals("$first", if (isAnswer) 1 else 0, f.taps.count { it.state == BattleScreen.STORY_SKIP })
+            assertEquals("$first", if (isAnswer) StopReason.BATTLE_FAILED else StopReason.BATTLE_UNKNOWN, reason)
+            assertTrue("$first", (if (isAnswer) "inventory_full" else "unknown_popup") in f.diagTags)
+        }
+        // A known screen in between, or the answer itself, closes the question.
+        for (between in listOf(BattleScreen.STAGE, BattleScreen.STORY_SKIP)) {
+            val f = FakeBattle(BattleScreen.SUPPORTER)
+            f.asksToSkip = false
+            f.onTap = { tap ->
+                f.screen = when (tap.state) {
+                    BattleScreen.SUPPORTER -> BattleScreen.SKIP
+                    BattleScreen.SKIP -> between
+                    BattleScreen.STORY_SKIP -> BattleScreen.QUICK
+                    else -> BattleScreen.STORY_SKIP
+                }
+            }
+            assertEquals("$between", StopReason.BATTLE_UNKNOWN, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+            assertEquals("$between", if (between == BattleScreen.STORY_SKIP) 1 else 0, f.taps.count { it.state == BattleScreen.STORY_SKIP })
+        }
+    }
+
+    @Test
+    fun okPopup_isClosedAndLogged() {
+        val f = FakeBattle(BattleScreen.OK_POPUP)
+        val since = f.clock.t
+        f.onTap = { tap ->
+            assertTrue("${f.clock.t - since}", f.clock.t - since >= 1_000L)
+            if (tap.state == BattleScreen.OK_POPUP) {
+                assertEquals(BattleLayout.OK_POPUP_BTN, Pair(tap.x.toInt(), tap.y.toInt()))
+                f.screen = BattleScreen.INVENTORY_FULL
+            }
+        }
+        assertEquals(StopReason.BATTLE_FAILED, BattleBot(f.io, BattleSettings(runs = 1), vision = f.vision).run())
+        assertEquals(1, f.taps.size)
+        assertEquals(1, f.logs.count { it.key == "log_battle_ok_popup" })
+    }
+
+    @Test
+    fun wantedPoster_isConfirmedAfterTheResultAndAtStart() {
+        for ((first, width) in listOf(BattleScreen.READY to 960, BattleScreen.WANTED_POSTER to 960, BattleScreen.READY to 1200)) {
+            val f = FakeBattle(first, width)
+            val steps = mapOf(
+                BattleScreen.READY to null,
+                BattleScreen.CLEAR to BattleScreen.RESULT,
+                BattleScreen.RESULT to BattleScreen.WANTED_POSTER,
+                BattleScreen.WANTED_POSTER to BattleScreen.TRY_AGAIN,
+                BattleScreen.TRY_AGAIN to BattleScreen.READY,
+            )
+            var ticks = 0
+            f.onTap = { tap -> if (tap.state in steps) f.screen = steps[tap.state] }
+            f.onTick = { if (f.screen == null && ++ticks % 3 == 0) f.screen = BattleScreen.CLEAR }
+            assertEquals("$first", StopReason.BATTLE_DONE, BattleBot(f.io, BattleSettings(runs = 2), vision = f.vision).run())
+            val confirms = f.taps.filter { it.state == BattleScreen.WANTED_POSTER }
+            assertEquals("$first", if (first == BattleScreen.WANTED_POSTER) 3 else 2, confirms.size)
+            assertTrue("$confirms", confirms.all { Pair(it.x.toInt(), it.y.toInt()) == f.layout.ptC(BattleLayout.WANTED_CONFIRM) })
+            assertEquals("$first", confirms.size, f.logs.count { it.key == "log_battle_wanted_poster" })
+            assertEquals("$first", 2, f.taps.count { it.state == BattleScreen.RESULT })
+        }
+    }
+
     @Test
     fun wideAnchoredLayout_shiftsLeftCenterRightProperly() {
         val wide = BattleLayout.forWidth(1200)
@@ -2106,5 +2640,9 @@ class BattleBotTest {
             assertEquals(start.id, StopReason.BATTLE_UNKNOWN, reason)
             assertEquals(start.id, 0, f.taps.size)
         }
+    }
+
+    private companion object {
+        val NPC = Pair(435, 210)
     }
 }

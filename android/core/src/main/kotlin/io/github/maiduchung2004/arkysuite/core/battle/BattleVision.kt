@@ -29,6 +29,11 @@ data class EnergyPopup(
         get() = layoutOk && leifBorder >= BattleLayout.BORDER_ON && stoneBorder < BattleLayout.BORDER_ON
 }
 
+/** Scores of the line "You may hold down on the screen to skip the video." and of the ring over a finger. */
+data class CutsceneMarks(val hint: Double, val ring: Double) {
+    val isShown: Boolean get() = max(hint, ring) >= BattleLayout.CUTSCENE_THRESHOLD
+}
+
 data class FriendlyDirHit(
     val dir: String,
     val point: Pair<Int, Int>,
@@ -49,11 +54,25 @@ interface BattleVision {
     fun energyPopup(img: Img): EnergyPopup
     fun ownedLeif(img: Img): ShortArray
     fun isConnectionError(img: Img): Boolean
+    fun asksToSkip(img: Img): Boolean
+    fun cutsceneMarks(img: Img): CutsceneMarks
     fun skipPoint(img: Img): Pair<Int, Int>?
     fun skipTutorialPoint(img: Img): Pair<Int, Int>?
     fun quickMenuClosePoint(img: Img): Pair<Int, Int>?
     fun tapClosePoint(img: Img): Pair<Int, Int>?
     fun friendlyDir(img: Img): FriendlyDirHit?
+
+    /** Centre of the "..." over an NPC that was not talked to yet: some keep the way closed until then. */
+    fun npcBubble(img: Img): Pair<Int, Int>?
+
+    /** Height of the "▼" under a line of talk; it moves up and down while the game waits for a touch. */
+    fun talkArrow(img: Img): Int?
+
+    /** The white pixels of the line of talk. */
+    fun talkLine(img: Img): BooleanArray
+
+    /** Chat and Pause of a battle. */
+    fun battleHud(img: Img): Boolean
     fun smallGray(img: Img): ShortArray
     fun stageTitleGray(img: Img): ShortArray
     fun stageClearedScore(img: Img): Double
@@ -67,6 +86,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         private val match =
             Ncc.best(img, template, region, floor = BattleLayout.SCREEN_THRESHOLD, greyFirst = name == "tap_close")
         val score: Double get() = match.score
+        val y: Int get() = match.y
         val bright: Double by lazy {
             if (name == "start_quest_btn") {
                 val x0 = max(0, match.x)
@@ -98,6 +118,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         val marks = ConcurrentHashMap<Pair<String, Rect>, Mark>()
         val screen: BattleScreen? by lazy { judge(img) }
         val friendlyDir: FriendlyDirHit? by lazy { findFriendlyDir(img) }
+        val battleHud: Boolean by lazy { findBattleHud(img) }
     }
 
     @Volatile
@@ -112,6 +133,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         if (n > 0) sumG.toDouble() / n else 1.0
     }
     private val battleAutoIcon by lazy { WhiteIcon(assets["battle_auto_off"]) }
+    private val battleHudShape by lazy { assets["battle_hud"].let { hudWhite(it, Rect(0, 0, it.width, it.height)) } }
 
     private fun tmean(name: String): Double = synchronized(tmplMean) {
         tmplMean.getOrPut(name) { assets[name].mean() }
@@ -131,6 +153,23 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         return m.score >= BattleLayout.SCREEN_THRESHOLD && m.bright > BattleLayout.COVERED_BRIGHT
     }
 
+    /** A popup is known by its buttons alone, whatever its title and text. */
+    private fun popupButtons(img: Img, name: String, region: Rect): Boolean {
+        val m = best(img, name, BattleLayout.forWidth(img.width).shiftC(region))
+        return m.score >= BattleLayout.BUTTON_THRESHOLD && m.bright > BattleLayout.COVERED_BRIGHT
+    }
+
+    override fun asksToSkip(img: Img): Boolean =
+        best(img, "skip_text", BattleLayout.forWidth(img.width).shiftC(BattleLayout.SKIP_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
+
+    override fun cutsceneMarks(img: Img): CutsceneMarks {
+        val l = BattleLayout.forWidth(img.width)
+        return CutsceneMarks(
+            hint = best(img, "cutscene_hint", l.shiftC(BattleLayout.CUTSCENE_HINT_REGION)).score,
+            ring = best(img, "cutscene_ring", l.shiftC(BattleLayout.CUTSCENE_RING_REGION)).score,
+        )
+    }
+
     override fun isConnectionError(img: Img): Boolean {
         val dxC = if (img.width > BattleLayout.PC_W) BattleLayout.forWidth(img.width).dxC else 0
         return ColorChecks.connectionBand(img, ShopLayout.PC, dxC) &&
@@ -139,13 +178,11 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
 
     override fun readyState(img: Img): String? {
         val l = BattleLayout.forWidth(img.width)
-        val title = best(img, "ready_title", l.shiftL(BattleLayout.READY_TITLE_REGION))
-        if (title.score < BattleLayout.SCREEN_THRESHOLD) return null
         val startReg = l.shiftR(BattleLayout.START_REGION)
         val start = best(img, "start_btn", startReg).takeIf { it.score >= BattleLayout.SCREEN_THRESHOLD }
             ?: best(img, "start_quest_btn", startReg)
         if (start.score < BattleLayout.SCREEN_THRESHOLD) return null
-        return if (min(title.bright, start.bright) > BattleLayout.COVERED_BRIGHT) "ready" else "covered"
+        return if (start.bright > BattleLayout.COVERED_BRIGHT) "ready" else "covered"
     }
 
     override fun screen(img: Img): BattleScreen? = looked(img).screen
@@ -154,29 +191,14 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
         val l = BattleLayout.forWidth(img.width)
         if (isConnectionError(img)) return BattleScreen.CONNECTION
         energyPopupState(img)?.let { return it }
-        if (best(img, "inv_title", l.shiftC(BattleLayout.INV_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-            best(img, "inv_buttons", l.shiftC(BattleLayout.INV_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
-            return BattleScreen.INVENTORY_FULL
-        }
-        if (best(img, "conn_unlock_title", l.shiftC(BattleLayout.CONN_UNLOCK_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-            best(img, "conn_unlock_ok", l.shiftC(BattleLayout.CONN_UNLOCK_OK_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
-            return BattleScreen.CONNECTION_UNLOCKED
-        }
-        if (best(img, "skip_text", l.shiftC(BattleLayout.SKIP_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-            best(img, "skip_buttons", l.shiftC(BattleLayout.SKIP_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
-            return BattleScreen.STORY_SKIP
-        }
+        if (popupButtons(img, "inv_buttons", BattleLayout.INV_BUTTONS_REGION)) return BattleScreen.INVENTORY_FULL
+        if (popupButtons(img, "popup_ok", BattleLayout.OK_POPUP_REGION)) return BattleScreen.OK_POPUP
+        if (popupButtons(img, "skip_buttons", BattleLayout.SKIP_BUTTONS_REGION)) return BattleScreen.STORY_SKIP
         if (skipPoint(img) != null) return BattleScreen.SKIP
         if (skipTutorialPoint(img) != null) return BattleScreen.SKIP_TUTORIAL
-        if (best(img, "friend_title", l.shiftC(BattleLayout.FRIEND_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-            best(img, "friend_text", l.shiftC(BattleLayout.FRIEND_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-            best(img, "friend_buttons", l.shiftC(BattleLayout.FRIEND_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
-            return BattleScreen.FRIEND
-        }
-        if (best(img, "clear_portal_title", l.shiftC(BattleLayout.CLEAR_PORTAL_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-            best(img, "clear_portal_buttons", l.shiftC(BattleLayout.CLEAR_PORTAL_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
-            return BattleScreen.CLEAR_PORTAL_POPUP
-        }
+        if (popupButtons(img, "friend_buttons", BattleLayout.FRIEND_BUTTONS_REGION)) return BattleScreen.FRIEND
+        if (popupButtons(img, "wanted_buttons", BattleLayout.WANTED_BUTTONS_REGION)) return BattleScreen.WANTED_POSTER
+        if (popupButtons(img, "clear_portal_buttons", BattleLayout.CLEAR_PORTAL_BUTTONS_REGION)) return BattleScreen.CLEAR_PORTAL_POPUP
         if (tapClosePoint(img) != null) return BattleScreen.TAP_CLOSE
         if (best(img, "rank_up", l.shiftC(BattleLayout.RANK_UP_REGION)).score >= BattleLayout.SCREEN_THRESHOLD) {
             return BattleScreen.RANK_UP
@@ -197,10 +219,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             return if (state == "ready") BattleScreen.READY else BattleScreen.COVERED
         }
         if (brightMatch(img, "select_team", l.shiftR(BattleLayout.SELECT_TEAM_REGION)) &&
-            brightMatch(img, "supporter_title", l.shiftL(BattleLayout.SUPPORTER_TITLE_REGION))) {
-            if (!brightMatch(img, "supporter_ready_heart", l.shiftR(BattleLayout.SUPPORTER_READY_HEART_REGION))) {
-                return null
-            }
+            brightMatch(img, "supporter_ready_heart", l.shiftR(BattleLayout.SUPPORTER_READY_HEART_REGION))) {
             return BattleScreen.SUPPORTER
         }
         val stageReg = l.shiftR(BattleLayout.STAGE_READY_REGION)
@@ -224,30 +243,21 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             return BattleScreen.CLEAR_PORTAL
         }
         if (friendlyDir(img) != null) return BattleScreen.FRIENDLY_DIR
+        if (brightMatch(img, "new_ally_confirm", l.shiftR(BattleLayout.NEW_ALLY_REGION))) return BattleScreen.NEW_ALLY
         return null
     }
 
     private fun matchOnly(img: Img, l: BattleLayout, state: BattleScreen): Boolean = when (state) {
         BattleScreen.CONNECTION -> isConnectionError(img)
         BattleScreen.ENERGY_POPUP -> energyPopupState(img) != null
-        BattleScreen.INVENTORY_FULL ->
-            best(img, "inv_title", l.shiftC(BattleLayout.INV_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-                best(img, "inv_buttons", l.shiftC(BattleLayout.INV_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
-        BattleScreen.CONNECTION_UNLOCKED ->
-            best(img, "conn_unlock_title", l.shiftC(BattleLayout.CONN_UNLOCK_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-                best(img, "conn_unlock_ok", l.shiftC(BattleLayout.CONN_UNLOCK_OK_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
-        BattleScreen.STORY_SKIP ->
-            best(img, "skip_text", l.shiftC(BattleLayout.SKIP_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-                best(img, "skip_buttons", l.shiftC(BattleLayout.SKIP_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
+        BattleScreen.INVENTORY_FULL -> popupButtons(img, "inv_buttons", BattleLayout.INV_BUTTONS_REGION)
+        BattleScreen.OK_POPUP -> popupButtons(img, "popup_ok", BattleLayout.OK_POPUP_REGION)
+        BattleScreen.STORY_SKIP -> popupButtons(img, "skip_buttons", BattleLayout.SKIP_BUTTONS_REGION)
         BattleScreen.SKIP -> skipPoint(img) != null
         BattleScreen.SKIP_TUTORIAL -> skipTutorialPoint(img) != null
-        BattleScreen.FRIEND ->
-            best(img, "friend_title", l.shiftC(BattleLayout.FRIEND_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-                best(img, "friend_text", l.shiftC(BattleLayout.FRIEND_TEXT_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-                best(img, "friend_buttons", l.shiftC(BattleLayout.FRIEND_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
-        BattleScreen.CLEAR_PORTAL_POPUP ->
-            best(img, "clear_portal_title", l.shiftC(BattleLayout.CLEAR_PORTAL_TITLE_REGION)).score >= BattleLayout.SCREEN_THRESHOLD &&
-                best(img, "clear_portal_buttons", l.shiftC(BattleLayout.CLEAR_PORTAL_BUTTONS_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
+        BattleScreen.FRIEND -> popupButtons(img, "friend_buttons", BattleLayout.FRIEND_BUTTONS_REGION)
+        BattleScreen.WANTED_POSTER -> popupButtons(img, "wanted_buttons", BattleLayout.WANTED_BUTTONS_REGION)
+        BattleScreen.CLEAR_PORTAL_POPUP -> popupButtons(img, "clear_portal_buttons", BattleLayout.CLEAR_PORTAL_BUTTONS_REGION)
         BattleScreen.TAP_CLOSE -> tapClosePoint(img) != null
         BattleScreen.RANK_UP ->
             best(img, "rank_up", l.shiftC(BattleLayout.RANK_UP_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
@@ -263,7 +273,6 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             brightMatch(img, "story_team_badge", l.shiftL(BattleLayout.STORY_TEAM_REGION))
         BattleScreen.COVERED -> screen(img) == state
         BattleScreen.SUPPORTER -> brightMatch(img, "select_team", l.shiftR(BattleLayout.SELECT_TEAM_REGION)) &&
-            brightMatch(img, "supporter_title", l.shiftL(BattleLayout.SUPPORTER_TITLE_REGION)) &&
             brightMatch(img, "supporter_ready_heart", l.shiftR(BattleLayout.SUPPORTER_READY_HEART_REGION))
         BattleScreen.STAGE -> {
             val stageReg = l.shiftR(BattleLayout.STAGE_READY_REGION)
@@ -279,6 +288,7 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
                 best(img, "clear_text_top", l.shiftC(BattleLayout.CLEAR_TOP_REGION)).score >= BattleLayout.SCREEN_THRESHOLD
         BattleScreen.CLEAR_PORTAL -> brightMatch(img, "clear_portal", l.shiftC(BattleLayout.CLEAR_PORTAL_REGION))
         BattleScreen.FRIENDLY_DIR -> friendlyDir(img) != null
+        BattleScreen.NEW_ALLY -> brightMatch(img, "new_ally_confirm", l.shiftR(BattleLayout.NEW_ALLY_REGION))
     }
 
     override fun isScreen(img: Img, state: BattleScreen): Boolean {
@@ -336,6 +346,30 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
             hits.add(FriendlyDirHit(k, Pair(cx, cy), redPx >= BattleLayout.FRIENDLY_DIR_RED_PX))
         }
         return hits.firstOrNull { it.isRed } ?: hits.firstOrNull()
+    }
+
+    override fun npcBubble(img: Img): Pair<Int, Int>? {
+        val m = best(img, "npc_bubble", BattleLayout.forWidth(img.width).shiftC(BattleLayout.NPC_BUBBLE_REGION))
+        return if (m.score >= BattleLayout.SCREEN_THRESHOLD && m.bright >= BattleLayout.NPC_LIT) m.point(downPart = 2) else null
+    }
+
+    override fun talkArrow(img: Img): Int? =
+        best(img, "talk_arrow", BattleLayout.forWidth(img.width).shiftC(BattleLayout.TALK_ARROW_REGION))
+            .takeIf { it.score >= BattleLayout.TALK_ARROW_THRESHOLD }?.y
+
+    override fun talkLine(img: Img): BooleanArray {
+        val white = whiteOver(img, BattleLayout.forWidth(img.width).shiftC(BattleLayout.TALK_LINE_REGION), BattleLayout.TALK_LINE_WHITE)
+        return BooleanArray(white.data.size) { white.data[it] != 0.toByte() }
+    }
+
+    override fun battleHud(img: Img): Boolean = looked(img).battleHud
+
+    /** By the white shapes: the scenery behind them changes. */
+    private fun findBattleHud(img: Img): Boolean {
+        val white = hudWhite(img, BattleLayout.forWidth(img.width).shiftR(BattleLayout.BATTLE_HUD_REGION))
+        if (white.width < battleHudShape.width || white.height < battleHudShape.height) return false
+        val (score) = Ncc.argmax(Ncc.matchMap(white, battleHudShape, Rect(0, 0, white.width, white.height)))
+        return score >= BattleLayout.BATTLE_HUD_THRESHOLD
     }
 
     override fun skipPoint(img: Img): Pair<Int, Int>? {
@@ -481,12 +515,27 @@ class RealBattleVision(val assets: BattleAssets) : BattleVision {
     companion object {
         private val SCREEN_ORDER = listOf(
             BattleScreen.CONNECTION, BattleScreen.ENERGY_POPUP, BattleScreen.INVENTORY_FULL,
-            BattleScreen.CONNECTION_UNLOCKED, BattleScreen.STORY_SKIP, BattleScreen.SKIP, BattleScreen.SKIP_TUTORIAL,
-            BattleScreen.FRIEND, BattleScreen.CLEAR_PORTAL_POPUP, BattleScreen.TAP_CLOSE, BattleScreen.RANK_UP,
+            BattleScreen.OK_POPUP, BattleScreen.STORY_SKIP, BattleScreen.SKIP, BattleScreen.SKIP_TUTORIAL,
+            BattleScreen.FRIEND, BattleScreen.WANTED_POSTER, BattleScreen.CLEAR_PORTAL_POPUP, BattleScreen.TAP_CLOSE,
+            BattleScreen.RANK_UP,
             BattleScreen.QUICK_MENU, BattleScreen.QUICK, BattleScreen.READY, BattleScreen.SUPPORTER,
             BattleScreen.STAGE, BattleScreen.RESULT, BattleScreen.TRY_AGAIN,
-            BattleScreen.CLEAR, BattleScreen.CLEAR_PORTAL, BattleScreen.FRIENDLY_DIR,
+            BattleScreen.CLEAR, BattleScreen.CLEAR_PORTAL, BattleScreen.FRIENDLY_DIR, BattleScreen.NEW_ALLY,
         )
+
+        private fun hudWhite(img: Img, r: Rect): Img = whiteOver(img, r, BattleLayout.BATTLE_HUD_WHITE)
+
+        /** 255 where every channel is over [level], else 0. */
+        private fun whiteOver(img: Img, r: Rect, level: Int): Img {
+            val crop = img.crop(r.x0, r.y0, r.x1, r.y1)
+            val d = crop.data
+            return Img(crop.width, crop.height, 1, ByteArray(crop.width * crop.height) {
+                val i = it * crop.channels
+                val darkest = min(d[i].toInt() and 0xFF, min(d[i + 1].toInt() and 0xFF, d[i + 2].toInt() and 0xFF))
+                if (darkest > level) -1 else 0
+            })
+        }
+
         fun isSameNumber(a: ShortArray, b: ShortArray): Boolean =
             a.size == b.size && a.indices.count { abs(a[it] - b[it]) > BattleLayout.OWNED_CHANGED_LEVEL } < BattleLayout.OWNED_CHANGED_PX
 

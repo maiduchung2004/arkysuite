@@ -48,8 +48,8 @@ ADB (Android Debug Bridge), nên cửa sổ khác có thể che giả lập.
    | LDPlayer 9 | Settings → Other settings → ADB debugging → **Open local connection** |
    | MuMu Player 12, MEmu | Thường đã bật sẵn |
 
-2. Trong cài đặt giả lập, chọn độ phân giải 16:9 nằm ngang: **1280 × 720** hoặc **1920 × 1080**. Với MuMu Player 12, tắt thêm
-   *Keep running in the background* (Settings → Other; giao diện tiếng Việt: *Tiếp tục chạy nền*, thẻ *Khác*), nếu không tool
+2. Trong cài đặt giả lập, chọn một độ phân giải nằm ngang. Tỉ lệ nằm ngang nào cũng chạy được; **1920 × 1080** hoặc
+   **1280 × 720** vẫn là lựa chọn tốt. Với MuMu Player 12, tắt thêm *Keep running in the background* (Settings → Other; giao diện tiếng Việt: *Tiếp tục chạy nền*, thẻ *Khác*), nếu không tool
    không thấy được game.
 3. Mở game (tiếng Anh) ở màn của tool (Secret Shop, bàn cần đánh với Auto Repeat Battle, hoặc màn sự kiện Artena's Idle Forge),
    rồi chọn **Giả lập** trong tool. Mục *Game* hiện tên giả lập và độ phân giải màn hình.
@@ -124,7 +124,7 @@ của nó trong bảng: Covenant Bookmarks (0.66%) ở 4.28% số lần refresh 
 | BlueStacks đang tắt ADB | Bấm **Bật ADB giúp tôi** ở mục *Game*, đóng BlueStacks, mở lại vào Secret Shop rồi bấm **Tìm lại** |
 | Chưa kết nối được qua ADB / Giả lập đang chặn lệnh ADB | Bật ADB trong giả lập (xem [Giả lập](#giả-lập)) rồi bấm **Tìm lại** |
 | Epic Seven chưa mở trong giả lập | Mở game ở Secret Shop rồi bấm **Bắt đầu** lại |
-| Màn hình giả lập đang là R × C | Chọn 1280 × 720 hoặc 1920 × 1080 (16:9, nằm ngang) trong cài đặt giả lập |
+| Màn hình giả lập đang là R × C | Chọn một độ phân giải nằm ngang trong cài đặt giả lập, ví dụ 1920 × 1080 |
 | Không cuộn được danh sách / Chuột thật di chuyển trên cửa sổ game liên tục | Không để chuột trên game khi tool chạy, rồi bắt đầu lại |
 | Game mất kết nối với server | Tool chờ tối đa 60 giây để game kết nối lại rồi chạy tiếp từ chỗ đang làm. Nếu tool dừng, xem lại shop rồi bắt đầu lại |
 | Đã bấm Confirm nhưng popup không đóng | Có thể đã mua / refresh được hoặc chưa: xem lại shop, số vàng và Skystone rồi bắt đầu lại |

@@ -66,6 +66,9 @@ class LabyrinthBotTest {
             set()
         }
 
+    /** Shown 4 s after the start; the 60 s count from the last known picture, up to one gap of the Auto check (0.6 s) earlier. */
+    private val UNKNOWN_ENDS = 63_400L..67_000L
+
     private val walking = Scene(LabyrinthScreen.EXPLORE, morale = 40)
     private val battle = Scene(LabyrinthScreen.BATTLE)
     private val unknown = Scene(null)
@@ -351,18 +354,24 @@ class LabyrinthBotTest {
     @Test fun talkGivesUpAfterThreeTries() {
         val f = fake { bubbleStays = true }
         play(f).ends(StopReason.LABY_DONE, "1", "30")
-        assertEquals(3, f.count("log_laby_talk_npc"))
+        assertEquals(1, f.count("log_laby_talk_npc"))
         assertEquals(listOf(listOf("Aither", "3")), f.logs.filter { it.key == "log_laby_npc_no_new_talk" }.map { it.args })
     }
 
-    @Test fun onlyTheFirstTalkTapWaitsForTheSpeechBox() {
+    @Test fun firstTalkTapWaitsNoLongerThanAnyOther() {
         var shown: Long? = null
         val f = fake { bubbleStays = true }
         f.change = { s, _ -> s.also { if (it.bubble != null && shown == null) shown = f.clock.t } }
         play(f).ends(StopReason.LABY_DONE, "1", "30")
-        val talks = f.taps.filter { it.picture.bubble != null }.take(3).map { it.at }
-        assertTrue(talks[0] - shown!! >= LabyrinthBot.SETTLE_NPC)
-        talks.zipWithNext { a, b -> assertTrue(b - a < LabyrinthBot.SETTLE_NPC + 2_500L) }
+        val first = f.taps.first { it.picture.bubble != null }.at - shown!!
+        assertTrue("$first", first < 3_000L)
+    }
+
+    @Test fun bubbleThatBobsIsNotHeldBack() {
+        val f = fake { change = { s, _ -> s.copy(bubble = s.bubble?.let { Pair(it.first, it.second + s.number % 2 * 13) }) } }
+        play(f).ends(StopReason.LABY_DONE, "1", "30")
+        assertEquals(0, f.traces("tap Aither held back"))
+        assertEquals(1, f.taps.count { it.picture.bubble != null && f.compassTap(it) == null })
     }
 
     @Test fun noBubbleGoesStraightOn() {
@@ -372,16 +381,18 @@ class LabyrinthBotTest {
     }
 
     @Test fun bubbleMovingBeforeTheTapUsesNoTry() {
-        val f = fake {
-            change = { s, _ ->
-                val dx = if (traces("tap Aither held back") == 0) s.number % 2 * 12 else 0
-                s.copy(bubble = s.bubble?.let { Pair(it.first + dx, it.second) })
+        for ((dx, dy) in listOf(12 to 0, 0 to 20)) {
+            val f = fake {
+                change = { s, _ ->
+                    val moved = if (traces("tap Aither held back") == 0) s.number % 2 else 0
+                    s.copy(bubble = s.bubble?.let { Pair(it.first + moved * dx, it.second + moved * dy) })
+                }
             }
+            play(f).ends(StopReason.LABY_DONE, "1", "30")
+            assertEquals(1, f.traces("tap Aither held back: moved, gone or covered"))
+            assertEquals(1, f.count("log_laby_talk_npc"))
+            assertEquals(0, f.count("log_laby_npc_no_new_talk"))
         }
-        play(f).ends(StopReason.LABY_DONE, "1", "30")
-        assertEquals(1, f.traces("tap Aither held back: moved, gone or covered"))
-        assertEquals(1, f.count("log_laby_talk_npc"))
-        assertEquals(0, f.count("log_laby_npc_no_new_talk"))
     }
 
     @Test fun firstLossUsesTheFreeRetryThenLeavesThroughThePortal() {
@@ -560,7 +571,8 @@ class LabyrinthBotTest {
 
     @Test fun unknownPopupStopsWithoutATap() {
         val popup = Scene(LabyrinthScreen.POPUP, kind = LabyrinthPopup.OTHER)
-        assertTrue(play(maze(1_000L to walking, 3_000L to popup)).ends(StopReason.LABY_UNKNOWN_POPUP).f.elapsed in 64_000..67_000)
+        val seen = play(maze(1_000L to walking, 3_000L to popup)).ends(StopReason.LABY_UNKNOWN_POPUP).f.elapsed
+        assertTrue("$seen", seen in UNKNOWN_ENDS)
         for ((after, limit) in listOf(popup to 60_000L, unknown to 30_000L)) {
             val f = maze(1_000L to Scene(LabyrinthScreen.TUTORIAL, after = after))
             val tap = play(f).ends(StopReason.LABY_UNKNOWN_POPUP).f.tapsOn(LabyrinthScreen.TUTORIAL).single()
@@ -580,9 +592,9 @@ class LabyrinthBotTest {
 
     @Test fun stillAndMovingUnknownScreensStop() {
         val still = play(maze(1_000L to walking, 3_000L to unknown)).ends(StopReason.LABY_UNKNOWN_SCREEN, "60")
-        assertTrue(still.f.elapsed in 64_000..67_000)
+        assertTrue("${still.f.elapsed}", still.f.elapsed in UNKNOWN_ENDS)
         val moving = play(maze(1_000L to walking, 3_000L to Scene(null, moving = true))).ends(StopReason.LABY_UNKNOWN_SCREEN, "60")
-        assertTrue(moving.f.elapsed in 64_000..67_000)
+        assertTrue("${moving.f.elapsed}", moving.f.elapsed in UNKNOWN_ENDS)
         assertEquals(listOf("unknown_screen", "dump:error"), moving.f.diagTags)
     }
 
@@ -641,11 +653,13 @@ class LabyrinthBotTest {
     }
 
     @Test fun campWithoutAGoodTopicIsLeft() {
-        val f = fake { topicsGood = { false } }
-        play(f, LabyrinthSettings(campMorale = 40)).ends(StopReason.LABY_DONE, "1", "30")
-        assertEquals(4, f.count("log_laby_no_good_topic"))
-        assertEquals(1, f.count("log_laby_camp_leave"))
-        assertEquals(1, f.count("log_laby_camp"))
+        for (width in listOf(960, 1200)) {
+            val f = FakeLabyrinth(baseW = width).apply { topicsGood = { false } }
+            play(f, LabyrinthSettings(campMorale = 40)).ends(StopReason.LABY_DONE, "1", "30")
+            assertEquals(4, f.count("log_laby_no_good_topic"))
+            assertEquals(1, f.count("log_laby_camp_leave"))
+            assertEquals(1, f.count("log_laby_camp"))
+        }
     }
 
     @Test fun campThatDoesNotOpenIsTriedAtThreeJunctions() {
@@ -953,22 +967,62 @@ class LabyrinthBotTest {
         }
     }
 
-    @Test fun autoIsTurnedOnAtOnceAlthoughOnePairOfPicturesDiffers() {
-        for (phase in 0..3) {
-            val f = fake(LabyrinthScreen.TEAM) { iconStill = { (it + phase) / 4 } }
+    @Test fun autoIsTurnedOnOnlyOnceEveryPictureOfItsIconIsTheSame() {
+        for (phase in 0..5) {
+            val f = maze(1_000L to walking) { iconStill = { if (it < 40) (it + phase) / 6 else 9 } }
+            f.entry = f.entry!! + (40_000L to f.junction())
             play(f).ends(StopReason.LABY_DONE, "1", "30")
-            assertEquals(LabyrinthScreen.EXPLORE, f.taps[1].scene.screen)
-            assertTrue(f.inside(f.taps[1], FakeLabyrinth.AUTO_BOX))
+            assertEquals(1, f.count("log_laby_auto_on"))
+            assertTrue(f.taps.first { f.inside(it, FakeLabyrinth.AUTO_BOX) }.picture.number > 40)
+        }
+    }
+
+    /** The turning icon looks the same again about every 0.5 s: seen as off, the tap would turn Auto off. */
+    @Test fun turningAutoIconIsNeverReadAsOffWithSlowCaptures() {
+        fun ring(at: Long, turnMs: Int) = ShortArray(400).also { cells ->
+            val first = (at % turnMs * 100 / turnMs).toInt()
+            for (i in 0 until 15) cells[(first + i) % 100] = 1
+        }
+        for (captureMs in listOf(10, 100, 200, 350, 600)) for (turnMs in listOf(450, 500, 550)) {
+            val what = "capture $captureMs ms, turn $turnMs ms"
+            var on = 0
+            for (seed in 0 until 40) {
+                val f = maze(1_000L to walking) {
+                    auto = true
+                    onGrab = { clock.t += captureMs * (100L + seed % 7 * 3) / 100 }
+                    turningIconAt = { ring(it + seed * 13, turnMs) }
+                }
+                play(f, seed = seed) { bot -> f.onSleep = { if (f.elapsed > 35_000) bot.stop() } }.ends(StopReason.USER)
+                assertEquals("$what, seed $seed", 0, f.traces("stands still: off") + f.count("log_laby_auto_on"))
+                assertTrue("$what, seed $seed", f.auto)
+                if (f.traces("turns: on") > 0) on++
+            }
+            assertTrue("$what: on in $on of 40", on > 36)
         }
     }
 
     @Test fun autoIconThatIsNeitherTurningNorStillIsNotTapped() {
-        val f = maze(1_000L to walking) { iconSteps = { it / 2 } }
+        val f = maze(1_000L to walking) { iconSteps = { it / 6 } }
         f.entry = f.entry!! + (40_000L to f.junction())
         f.auto = true
         play(f).ends(StopReason.LABY_DONE, "1", "30")
         assertTrue(f.auto)
         assertEquals(0, f.count("log_laby_auto_on"))
+        assertTrue(f.traces("Auto button unsure") > 0)
+    }
+
+    /** No neighbouring pictures differ enough, but the last one is far from the first. */
+    @Test fun autoIconThatTurnsTooSlowlyForNeighbouringPicturesIsNotReadAsOff() {
+        for (seed in 0 until 20) {
+            val f = maze(1_000L to walking) {
+                auto = true
+                onGrab = { clock.t += 200 }
+                turningIconAt = { at -> ShortArray(400) { i -> if ((i - at / 200).mod(100L) < 15 && i < 100) 1 else 0 } }
+            }
+            play(f, seed = seed) { bot -> f.onSleep = { if (f.elapsed > 35_000) bot.stop() } }.ends(StopReason.USER)
+            assertEquals("seed $seed", 0, f.traces("stands still: off") + f.traces("turns: on") + f.count("log_laby_auto_on"))
+            assertTrue("seed $seed", f.auto && f.traces("Auto button unsure") > 0)
+        }
     }
 
     @Test fun turningBattleAutoIconIsNeverTapped() {

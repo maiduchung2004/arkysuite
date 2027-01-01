@@ -90,7 +90,7 @@ class AutoLabyrinthIntegrationTest(unittest.TestCase):
 
     def test_spec_contains_runtime_modules_and_resources(self):
         sources = set(ast.literal_eval(assignment(self.spec, 'TOOLS'))[KEY])
-        self.assertLessEqual({'app.py', 'i18n.py', 'laby.py', 'routes.py'}, sources)
+        self.assertLessEqual({'app.py', 'explore_bot.py', 'i18n.py', 'laby.py', 'routes.py'}, sources)
         self.assertFalse({'maze.py', 'navigate.py'} & sources)
         for name in sorted(sources):
             with self.subTest(name=name):

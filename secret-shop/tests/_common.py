@@ -26,7 +26,7 @@ from build_assets import load_frame  # noqa: E402
 
 
 def calib_frame(*path):
-    """calib/ image scaled to BASE_W x BASE_H as the bot captures (INTER_AREA). Never write back into calib/."""
+    """calib/ image as the bot sees it (shop.shop_view). Never write back into calib/."""
     return load_frame(os.path.join(CALIB, *path))
 
 REPO_TESTS = os.path.join(os.path.dirname(ROOT), 'tests')
@@ -125,9 +125,9 @@ def ui_data(settings=None):
         app.App.real_setup_hotkey = app.App.setup_hotkey
     app.App.setup_hotkey = lambda self, *a: True
     app.detect_emulators = lambda: []
-    if not hasattr(app.AdbGame, 'real_find'):
-        app.AdbGame.real_find = app.AdbGame.find
-    app.AdbGame.find = lambda self, emulators=None: False
+    if not hasattr(adb_game.AdbGame, 'real_find'):
+        adb_game.AdbGame.real_find = adb_game.AdbGame.find
+    adb_game.AdbGame.find = lambda self, emulators=None: False
     import report
     report._prompts.clear()
     return data

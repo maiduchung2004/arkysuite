@@ -27,8 +27,8 @@ import report
 import history_ui
 import run_records
 import usage_stats
-from shop import ITEMS, GameWindow, Limits, ShopBot, scan_once
-from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
+from shop import ITEMS, GameWindow, Limits, ShopBot, ShopEmuWindow, scan_once
+from adb_game import detect_emulators, enable_bluestacks_adb
 from emu_source import ADB_DEVICE, EMU_HELP, EmulatorSource, device_text  # noqa: F401
 from hotkey import (MODIFIER_KEYSYMS, TK_KEYS, TK_MODIFIERS, Hotkey, HotkeyTaken, MissedKeyWatch,  # noqa: F401
                     handle_capture_key, hotkey_from_event, hotkey_ok, hotkey_text, parse as parse_hotkey)
@@ -241,7 +241,7 @@ class App:
             settings_widgets=self._settings_widgets, hints=self._hints,
             saved_source=self.settings.get('source'), adb_serial=self.settings.get('adb_serial', ''),
             emulator_choice=self.settings.get('emulator_choice') or (),
-            adb_cls=lambda: AdbGame, detect_fn=lambda: detect_emulators(),
+            adb_cls=lambda: ShopEmuWindow, detect_fn=lambda: detect_emulators(),
             enable_adb_fn=lambda: enable_bluestacks_adb(),
             ask_fn=lambda title, msg: messagebox.askokcancel(title, msg),
             err_fn=lambda title, msg: messagebox.showerror(title, msg))
@@ -761,7 +761,7 @@ class App:
             self.hub.report(theme=self.theme_var.get())
 
     def ensure_game_size(self):
-        """Returns False if the run cannot start. Never changes emulator settings (ready_window checks 16:9)."""
+        """Returns False if the run cannot start. Never changes emulator settings (ready_window refuses portrait)."""
         import win32gui
         if self.emulator_mode():
             return True
@@ -1770,7 +1770,7 @@ def selftest():
         lines.append('emulators: ' + (', '.join(f"{e['name']} (adb {'OK' if e['adb'] else 'missing'})" for e in emus)
                                       or 'none running'))
         if emus:
-            emu = AdbGame(base=(shop.BASE_W, shop.BASE_H))
+            emu = ShopEmuWindow(base=(shop.BASE_W, shop.BASE_H))
             if emu.find(emus):
                 img = emu.capture()
                 lines.append(f'emulator: {emu.emulator} {device_text(emu.serial)} {emu.size[0]}x{emu.size[1]} '

@@ -1,10 +1,13 @@
 package io.github.maiduchung2004.arkysuite.core.labyrinth
 
+import io.github.maiduchung2004.arkysuite.core.image.Img
+import io.github.maiduchung2004.arkysuite.core.vision.Ncc
 import io.github.maiduchung2004.arkysuite.core.vision.Rect
 import io.github.maiduchung2004.arkysuite.core.vision.ShopLayout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 
@@ -69,10 +72,11 @@ class LabyrinthLayoutSafetyTest {
         for ((name, zone) in LabyrinthLayout.ZONES) out[name] = l.region(zone)
         for ((name, zone) in LabyrinthLayout.MARKS) if (name.startsWith("cmp_")) out[name] = l.region(zone)
         for ((i, topic) in LabyrinthLayout.CAMP_TOPICS.withIndex()) {
+            val dx = l.dx(topic.anchor)
             val y = topic.y + LabyrinthLayout.TOPIC_ARROW_DY
             for (x in LabyrinthLayout.TOPIC_ARROW_X) {
-                out["arrow $i $x"] = Rect(x + l.dxR - LabyrinthLayout.TOPIC_ARROW_HALF_W, y - LabyrinthLayout.TOPIC_ARROW_HALF_H,
-                    x + l.dxR + LabyrinthLayout.TOPIC_ARROW_HALF_W, y + LabyrinthLayout.TOPIC_ARROW_HALF_H)
+                out["arrow $i $x"] = Rect(x + dx - LabyrinthLayout.TOPIC_ARROW_HALF_W, y - LabyrinthLayout.TOPIC_ARROW_HALF_H,
+                    x + dx + LabyrinthLayout.TOPIC_ARROW_HALF_W, y + LabyrinthLayout.TOPIC_ARROW_HALF_H)
             }
         }
         val pins = startPins(l)
@@ -167,6 +171,76 @@ class LabyrinthLayoutSafetyTest {
                 assertTrue("${file.name}: $place", place.score >= LabyrinthLayout.SCREEN_THRESHOLD && place.dx in -1..1 && place.dy in -1..1)
             }
         }
+    }
+
+    @Test
+    fun campIsKnownAndItsBackTapIsOnTheButtonOnEveryStoredSize() {
+        LabyrinthCalib.orSkip()
+        val files = LabyrinthCalib.pictures(LabyrinthCalib.native).filter { LabyrinthCalib.state(it) == "camp_heroes_conv2_tirel" }
+        assertEquals(15, files.size)
+        val vision = RealLabyrinthVision(assets)
+        val problems = ArrayList<String>()
+        for (file in files) {
+            val img = LabyrinthCalib.frame(file)
+            val screen = vision.screen(img)
+            if (screen != LabyrinthScreen.CAMP_SCENE) problems.add("${file.name}: screen $screen")
+            // Searched in the whole top strip, so that a wrong anchor cannot hide itself.
+            val text = Ncc.best(img, assets["camp_back"], Rect(0, 0, img.width, 60))
+            val button = Rect(text.x - 36, text.y - 4, text.x + 51, text.y + 31)
+            val tap = box(LabyrinthLayout.forWidth(img.width), LabyrinthLayout.CAMP_BACK)
+            if (text.score < 0.8 || !inside(tap, button)) problems.add("${file.name}: tap $tap, button $button (${text.score})")
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    @Test
+    fun topicTapIsOnItsButtonOnEveryStoredTopicPicture() {
+        LabyrinthCalib.orSkip()
+        val good = mapOf("camp_choose_topic_tirel" to true, "camp_choose_topic_no3up_tirel" to false)
+        val files = LabyrinthCalib.pictures(LabyrinthCalib.native).filter { LabyrinthCalib.state(it) in good }
+        assertEquals(mapOf("camp_choose_topic_tirel" to 15, "camp_choose_topic_no3up_tirel" to 11), files.groupingBy { LabyrinthCalib.state(it) }.eachCount())
+        val vision = RealLabyrinthVision(assets)
+        val problems = ArrayList<String>()
+        for (file in files) {
+            val img = LabyrinthCalib.frame(file)
+            val l = LabyrinthLayout.forWidth(img.width)
+            val screen = vision.screen(img)
+            if (screen != LabyrinthScreen.CAMP_TOPIC) problems.add("${file.name}: screen $screen")
+            val want = if (good.getValue(LabyrinthCalib.state(file))) l.point(LabyrinthLayout.CAMP_TOPICS[0]) else null
+            val seen = vision.campTopic(img)
+            if (seen != want) problems.add("${file.name}: good topic $seen, not $want")
+            for (topic in LabyrinthLayout.CAMP_TOPICS) {
+                val button = topicButton(img, topic.y)
+                val tap = box(l, topic)
+                // The button is so wide that a tap with the wrong anchor can still be on it, but not in its middle.
+                val off = abs(tap.x0 + tap.x1 - button.x0 - button.x1) / 2
+                if (button.width !in 335..350 || !inside(tap, button) || off > 3) problems.add("${file.name}: tap $tap, button $button")
+            }
+        }
+        assertTrue(problems.joinToString("\n"), problems.isEmpty())
+    }
+
+    /** The widest brown stretch of the whole row above the button's text, so that a wrong anchor cannot hide itself. */
+    private fun topicButton(img: Img, centerY: Int): Rect {
+        fun brown(x: Int, y: Int) =
+            abs(img.get(x, y, 0) - 60) < 14 && abs(img.get(x, y, 1) - 92) < 14 && abs(img.get(x, y, 2) - 117) < 14
+        val row = centerY - 18
+        var x0 = 0
+        var x1 = 0
+        var from = 0
+        for (x in 0..img.width) if (x == img.width || !brown(x, row)) {
+            if (x - from > x1 - x0) {
+                x0 = from
+                x1 = x
+            }
+            from = x + 1
+        }
+        if (x1 - x0 < 20) return Rect(x0, row, x1, row)
+        var y0 = row
+        var y1 = row
+        while (brown(x0 + 8, y0 - 1)) y0--
+        while (brown(x0 + 8, y1)) y1++
+        return Rect(x0, y0, x1, y1)
     }
 
     private fun inside(inner: Rect, outer: Rect) =

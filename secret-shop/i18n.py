@@ -27,11 +27,11 @@ STRINGS = {
         'vi': 'Đã chụp lại được màn hình game - tiếp tục.',
         'en': 'Game screen captured again - continuing.'},
     'wait_small': {
-        'vi': 'Cửa sổ game quá nhỏ ({width}px) - kéo rộng ít nhất {min}px để tool tiếp tục...',
-        'en': 'The game window is too small ({width}px) - make it at least {min}px wide to continue...'},
+        'vi': 'Cửa sổ game quá nhỏ - kéo to ít nhất {min} × {min_h} px để tool tiếp tục...',
+        'en': 'The game window is too small - make it at least {min} × {min_h} px to continue...'},
     'err_small': {
-        'vi': 'Cửa sổ game quá nhỏ ({width}px).',
-        'en': 'The game window is too small ({width}px).'},
+        'vi': 'Cửa sổ game quá nhỏ (cần ít nhất {min} × {min_h} px).',
+        'en': 'The game window is too small (needs at least {min} × {min_h} px).'},
     'wait_minimized': {
         'vi': 'Cửa sổ game đang bị thu nhỏ - mở lại để tool tiếp tục...',
         'en': 'The game window is minimized - restore it to continue...'},
@@ -217,8 +217,8 @@ STRINGS = {
         'vi': 'Không chụp được màn hình game (cửa sổ bị thu nhỏ?).',
         'en': 'Could not capture the game screen (is the window minimized?).'},
     'scan_small': {
-        'vi': 'Cửa sổ game quá nhỏ ({width}px) - kéo rộng ít nhất {min}px.',
-        'en': 'The game window is too small ({width}px) - make it at least {min}px wide.'},
+        'vi': 'Cửa sổ game quá nhỏ - kéo to ít nhất {min} × {min_h} px.',
+        'en': 'The game window is too small - make it at least {min} × {min_h} px.'},
     'scan_not_shop': {
         'vi': 'Không thấy màn hình Secret Shop: đóng hết popup rồi quét lại. '
               'Tool chỉ hỗ trợ game để ngôn ngữ English.',

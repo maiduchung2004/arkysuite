@@ -25,7 +25,8 @@ import report
 import history_ui
 import run_records
 import usage_stats
-from adb_game import AdbGame, detect_emulators, enable_bluestacks_adb
+from adb_game import detect_emulators, enable_bluestacks_adb
+from base_layout import BaseEmuWindow
 from emu_source import EmulatorSource, device_text
 from forge import (BASE_H, BASE_W, DATA, SERVERS, LOGS, TAP_DELAY, TAP_HOLD,
                    ForgeBot, GameWindow, Settings, delete_history, jobs_text, read_history, restore_history,
@@ -165,7 +166,7 @@ class App:
             settings_widgets=self._lockable, hints=self._hints,
             saved_source=self.cfg.source, adb_serial=self.cfg.adb_serial or '',
             emulator_choice=self.cfg.emulator_choice or (),
-            adb_cls=lambda: AdbGame, detect_fn=lambda: detect_emulators(),
+            adb_cls=lambda: BaseEmuWindow, detect_fn=lambda: detect_emulators(),
             enable_adb_fn=lambda: enable_bluestacks_adb(),
             ask_fn=lambda title, msg: messagebox.askokcancel(title, msg, parent=self.root),
             err_fn=lambda title, msg: messagebox.showerror(title, msg, parent=self.root))

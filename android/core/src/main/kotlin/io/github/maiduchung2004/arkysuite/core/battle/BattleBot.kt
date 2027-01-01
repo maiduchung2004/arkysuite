@@ -93,12 +93,17 @@ class BattleBot(
     private var stopCause = ""
     private var battleAutoLogged: Boolean? = null
     private val lookTimes = LookTimes()
+    /** Skip was tapped and its question has not been answered. */
+    private var skipTapped = false
+    private var lastTapResult = TapResult.NOT_SENT
 
     private class Finished(val reason: StopReason) : Exception(reason.key)
 
     private class PopupLeft : Exception("popup left")
 
     private class SeenPopup(val at: Pair<Int, Int>, val since: Long, val from: Long, var seen: Long)
+
+    private enum class Cutscene { NOT_SEEN, STAYS, SKIPPED }
 
     private enum class BuyAnswer { PROVEN, STILL_OFFERED, NOT_PROVEN }
 
@@ -162,14 +167,17 @@ class BattleBot(
         spread: Pair<Int, Int> = BattleLayout.TAP_OFFSET,
         attempt: String? = null,
         refusal: () -> String = { RunTrace.NOT_ALLOWED },
-    ): Boolean = clickFound(what, stopBeforeTap, spread, attempt, refusal) { im -> point.takeIf { check(im) } }
+        holdUntil: (() -> Boolean)? = null,
+    ): Boolean = clickFound(what, stopBeforeTap, spread, attempt, refusal, holdUntil) { im -> point.takeIf { check(im) } }
 
+    /** [holdUntil]: the finger stays down for [CUTSCENE_HOLD] or until this is true, instead of a tap. */
     private fun clickFound(
         what: String,
         stopBeforeTap: Boolean = false,
         spread: Pair<Int, Int> = BattleLayout.TAP_OFFSET,
         attempt: String? = null,
         refusal: () -> String = { RunTrace.NOT_ALLOWED },
+        holdUntil: (() -> Boolean)? = null,
         find: (Img) -> Pair<Int, Int>?,
     ): Boolean {
         var notSent = 0
@@ -191,11 +199,16 @@ class BattleBot(
             checkStop()
             if (stopBeforeTap && gracefulFlag) throw StopRequested()
             if (touchBusy()) continue
-            val hold = holdMs()
+            val hold = if (holdUntil == null) holdMs() else CUTSCENE_HOLD
             val (dx, dy) = toDevice(bx, by)
             val start = now()
-            val r = if (!io.gate.gameOnTop()) TapResult.NOT_SENT else io.tapper.tap(dx, dy, hold)
+            val r = when {
+                !io.gate.gameOnTop() -> TapResult.NOT_SENT
+                holdUntil == null -> io.tapper.tap(dx, dy, hold)
+                else -> io.tapper.hold(dx, dy, hold, holdUntil)
+            }
             trace.tap(what, bx, by, Pair(dx, dy), pictureMs, start, hold, r, attempt)
+            lastTapResult = r
             if (r != TapResult.NOT_SENT) {
                 if (what != RECONNECT) noteTap(what)
                 return true
@@ -247,22 +260,23 @@ class BattleBot(
         return since != null
     }
 
+    /** False if no tap was sent. */
     private fun act(
         point: Pair<Int, Int>,
         state: BattleScreen,
         what: String,
         spread: Pair<Int, Int> = BattleLayout.TAP_OFFSET,
         allowed: (Img) -> Boolean = { true },
-    ) {
+    ): Boolean {
         val isState = { im: Img -> isScreen(im, state) && allowed(im) }
         settle(state)
         for (tap in 1..TAPS) {
             if (tap > 1) pauseBefore(0L)
             val startsRun = state in BETWEEN_BATTLE_SCREENS || state == BattleScreen.STORY_TEAM
             if (!click(point, isState, what, stopBeforeTap = startsRun, spread = spread, attempt = "$tap/$TAPS")) {
-                return
+                return tap > 1
             }
-            if (leftState(state)) return
+            if (leftState(state)) return true
             trace.noAnswer(what, ANSWER_WAIT, "$tap/$TAPS")
         }
         throw fail(StopReason.BATTLE_FAILED, "stuck_${state.id}", picture())
@@ -280,6 +294,78 @@ class BattleBot(
             if (isSent) trace.noAnswer("Clear", ANSWER_WAIT, "$tap/$TAPS")
         }
         throw fail(StopReason.BATTLE_FAILED, "clear_stuck", picture())
+    }
+
+    /** A video without any button. The game shows how to skip it only after the first or second touch, so at most [TAPS] short
+     *  taps go to a spot that holds no button; without that answer nothing is held. */
+    private fun skipCutscene(img: Img): Cutscene {
+        val l = BattleLayout.forWidth(img.width)
+        trace { "moving picture without a button: trying the touch that skips a cutscene" }
+        var seen: Img? = null
+        for (tap in 1..TAPS) {
+            pauseBefore(0L)
+            if (!click(l.ptC(BattleLayout.CUTSCENE_TAP), ::hasNoButton, "cutscene", spread = BattleLayout.CUTSCENE_TAP_SPREAD,
+                    attempt = "$tap/$TAPS")) return Cutscene.NOT_SEEN
+            seen = waitFor(CUTSCENE_MARK_WAIT) { vision.cutsceneMarks(it).isShown || !hasNoButton(it) }
+            if (seen != null) break
+            trace.noAnswer("cutscene", CUTSCENE_MARK_WAIT, "$tap/$TAPS")
+        }
+        val marks = seen?.let(vision::cutsceneMarks)?.takeIf { it.isShown } ?: return Cutscene.NOT_SEEN
+        trace {
+            String.format(Locale.US, "cutscene marks hint=%.2f ring=%.2f limit=%.2f", marks.hint, marks.ring, BattleLayout.CUTSCENE_THRESHOLD)
+        }
+        for (nth in 1..TAPS) {
+            if (holdCutscene(l.ptC(BattleLayout.CUTSCENE_PRESS), "$nth/$TAPS")) return Cutscene.SKIPPED
+        }
+        return Cutscene.STAYS
+    }
+
+    private fun hasNoButton(img: Img): Boolean = screen(img) == null && !vision.battleHud(img)
+
+    /** True when the video is gone. While the finger is down nothing may wait, so [picture] is not used. A touch of the player
+     *  cancels the press; the touch watch sees nothing of it. The player may now hold the screen too, and a new press would cut
+     *  that off, so the next one waits as long as a whole hold takes. */
+    private fun holdCutscene(point: Pair<Int, Int>, attempt: String): Boolean {
+        var ring = 0.0
+        var isGone = false
+        var looked: Img? = null
+        fun isOver(): Boolean {
+            if (nowFlag || !io.gate.gameOnTop()) return true
+            val img = io.frames.grab()
+            if (img == null) {
+                isGone = isGone || ring >= BattleLayout.CUTSCENE_THRESHOLD
+                return false
+            }
+            if (img === looked) return false
+            looked = img
+            ring = max(ring, vision.cutsceneMarks(img).ring)
+            return !hasNoButton(img)
+        }
+        if (!click(point, ::hasNoButton, "cutscene hold", spread = Pair(0, 0), attempt = attempt, holdUntil = ::isOver)) return true
+        trace { String.format(Locale.US, "cutscene hold try %s ring=%.2f limit=%.2f", attempt, ring, BattleLayout.CUTSCENE_THRESHOLD) }
+        val playersHold = if (lastTapResult == TapResult.CANCELLED) CUTSCENE_HOLD else 0L
+        return waitFor(playersHold + ANSWER_WAIT) { !hasNoButton(it) } != null || isGone
+    }
+
+    /** Talk without a Skip button: one touch shows the next line or ends it. False if nothing was tapped. */
+    private fun nextLine(): Boolean {
+        val isWaiting = { im: Img -> screen(im) == null && vision.talkArrow(im) != null }
+        var line = BooleanArray(0)
+        val isAnswered = { im: Img ->
+            !isWaiting(im) || vision.talkLine(im).let { now -> now.indices.count { now[it] != line[it] } } >= BattleLayout.TALK_LINE_CHANGED_PX
+        }
+        for (tap in 1..TAPS) {
+            pauseBefore(if (tap == 1) SETTLE_SEEN else 0L)
+            val isSent = clickFound("dialogue", spread = BattleLayout.TALK_SPREAD, attempt = "$tap/$TAPS") { im ->
+                if (!isWaiting(im)) return@clickFound null
+                line = vision.talkLine(im)
+                BattleLayout.forWidth(im.width).ptC(BattleLayout.TALK_TAP)
+            }
+            if (!isSent) return tap > 1
+            if (waitFor(ANSWER_WAIT, cond = isAnswered) != null) return true
+            trace.noAnswer("dialogue", ANSWER_WAIT, "$tap/$TAPS")
+        }
+        throw fail(StopReason.BATTLE_FAILED, "stuck_talk", picture())
     }
 
     private fun popupPoint(img: Img): Pair<Int, Int>? =
@@ -568,6 +654,13 @@ class BattleBot(
         var stillSince = gameTime()
         var coveredSince: Long? = null
         var knownAt = gameTime()
+        var unknownSince: Long? = null
+        var movedAt: Long? = null
+        var cutsceneTried = false
+        var bareSince: Long? = null
+        var bareLimit = CUTSCENE_AFTER_START
+        var talked = false
+        var arrow: Int? = null
         var connLost = false
         var away = awayMs
         var connSince: Long? = null
@@ -584,13 +677,34 @@ class BattleBot(
                 ref = null
             }
             val lookedAt = gameTime()
-            val s = screen(img)
-            if (s != lastScreen) {
+            val shown = screen(img)
+            if (shown != lastScreen) {
                 screenAt = gameTime()
-                trace.screen(idOf(s), "(grab $lastGrabMs ms, look ${screenAt - lookedAt} ms)")
-                lastScreen = s
+                trace.screen(idOf(shown), "(grab $lastGrabMs ms, look ${screenAt - lookedAt} ms)")
+                lastScreen = shown
             }
-            if (s != null && s != BattleScreen.COVERED) knownAt = gameTime()
+            // The same Cancel / Confirm also spends Skystone elsewhere.
+            val isOtherQuestion = shown == BattleScreen.STORY_SKIP && !skipTapped && !vision.asksToSkip(img)
+            val s = if (isOtherQuestion) BattleScreen.COVERED else shown
+            if (s !in SKIP_QUESTION_STAYS) skipTapped = false
+            if (s != null && s != BattleScreen.COVERED) {
+                knownAt = gameTime()
+                cutsceneTried = false
+            }
+            unknownSince = if (s == null && !inBattle) unknownSince ?: gameTime() else null
+            if (!inBattle) {
+                bareSince = null
+                bareLimit = CUTSCENE_AFTER_START
+            } else if (s != null) {
+                bareSince = null
+                if (s == BattleScreen.SKIP || s == BattleScreen.STORY_SKIP) bareLimit = CUTSCENE_AFTER_SKIP
+            } else if (vision.battleHud(img)) {
+                bareSince = null
+                bareLimit = CUTSCENE_AFTER_FIGHT
+                cutsceneTried = false
+            } else {
+                bareSince = bareSince ?: gameTime()
+            }
             if (s == BattleScreen.COVERED || s == null && !inBattle) {
                 coveredSince = coveredSince ?: gameTime()
             } else {
@@ -606,6 +720,8 @@ class BattleBot(
                 ref = null
                 stillSince = gameTime()
             }
+            val lastArrow = arrow
+            arrow = if (s == null && !connLost) vision.talkArrow(img) else null
 
             val l = BattleLayout.forWidth(img.width)
             if (s == BattleScreen.CONNECTION) {
@@ -631,9 +747,9 @@ class BattleBot(
                 }
             } else if (s == BattleScreen.INVENTORY_FULL) {
                 throw fail(StopReason.BATTLE_FAILED, "inventory_full", img)
-            } else if (s == BattleScreen.CONNECTION_UNLOCKED) {
-                log("log_battle_connection_unlocked", level = Level.STEP)
-                act(l.ptC(BattleLayout.CONN_UNLOCK_OK), BattleScreen.CONNECTION_UNLOCKED, "OK")
+            } else if (s == BattleScreen.OK_POPUP) {
+                log("log_battle_ok_popup", level = Level.STEP)
+                act(l.ptC(BattleLayout.OK_POPUP_BTN), BattleScreen.OK_POPUP, "OK")
             } else if (s == BattleScreen.STORY_TEAM) {
                 if (teamStaysFull(img)) {
                     if (done() || timeUp()) throw Finished(StopReason.BATTLE_DONE)
@@ -663,6 +779,7 @@ class BattleBot(
                 log("log_battle_rank_up", level = Level.STEP)
                 act(l.ptC(BattleLayout.RANK_UP_TAP), BattleScreen.RANK_UP, "Rank Up", spread = BattleLayout.RANK_UP_SPREAD)
             } else if (s == BattleScreen.SKIP_TUTORIAL) {
+                skipTapped = true
                 val pt = vision.skipTutorialPoint(img)
                 if (pt != null) {
                     log("log_battle_skip_tutorial", level = Level.STEP)
@@ -675,6 +792,7 @@ class BattleBot(
                     act(pt, BattleScreen.QUICK_MENU, "Quick Menu", spread = BattleLayout.QUICK_MENU_SPREAD)
                 }
             } else if (s == BattleScreen.SKIP) {
+                skipTapped = true
                 val skipPt = vision.skipPoint(img)
                 if (skipPt != null) {
                     log("log_battle_skip", level = Level.STEP)
@@ -682,12 +800,16 @@ class BattleBot(
                 }
             } else if (s == BattleScreen.STORY_SKIP) {
                 act(l.ptC(BattleLayout.SKIP_CONFIRM), BattleScreen.STORY_SKIP, "Confirm")
+                skipTapped = false
                 if (storyMode && stageEntered && !inBattle) {
                     storySkipped = true
                 }
             } else if (s == BattleScreen.FRIEND) {
                 log("log_battle_friend_cancel", level = Level.STEP)
                 act(l.ptC(BattleLayout.FRIEND_CANCEL), BattleScreen.FRIEND, "Cancel")
+            } else if (s == BattleScreen.WANTED_POSTER) {
+                log("log_battle_wanted_poster", level = Level.STEP)
+                act(l.ptC(BattleLayout.WANTED_CONFIRM), BattleScreen.WANTED_POSTER, "Confirm")
             } else if (s == BattleScreen.CLEAR_PORTAL_POPUP) {
                 log("log_battle_stop_exploring", level = Level.STEP)
                 act(l.ptC(BattleLayout.STOP_EXPLORING_BTN), BattleScreen.CLEAR_PORTAL_POPUP, "Stop Exploring")
@@ -695,10 +817,23 @@ class BattleBot(
                 log("log_battle_clear_portal", level = Level.STEP)
                 act(l.ptC(BattleLayout.CLEAR_PORTAL_TAP), BattleScreen.CLEAR_PORTAL, "Clear Portal", spread = BattleLayout.FRIENDLY_DIR_SPREAD)
             } else if (s == BattleScreen.FRIENDLY_DIR) {
+                val bubble = if (talked) null else vision.npcBubble(img)
                 val hit = vision.friendlyDir(img)
-                if (hit != null) {
-                    log("log_battle_friendly_dir", listOf(hit.dir), Level.STEP)
-                    act(hit.point, BattleScreen.FRIENDLY_DIR, "Direction ${hit.dir}", spread = BattleLayout.FRIENDLY_DIR_SPREAD)
+                if (bubble != null) {
+                    talked = act(bubble, BattleScreen.FRIENDLY_DIR, "NPC", spread = BattleLayout.NPC_SPREAD,
+                        allowed = { vision.npcBubble(it) != null })
+                    if (talked) log("log_battle_npc_talk", level = Level.STEP)
+                } else if (hit != null) {
+                    val isPassed = talked
+                    if (act(hit.point, BattleScreen.FRIENDLY_DIR, "Direction ${hit.dir}", spread = BattleLayout.FRIENDLY_DIR_SPREAD,
+                            allowed = { isPassed || vision.npcBubble(it) == null })) {
+                        talked = false
+                        log("log_battle_friendly_dir", listOf(hit.dir), Level.STEP)
+                    }
+                }
+            } else if (s == BattleScreen.NEW_ALLY) {
+                if (act(l.ptR(BattleLayout.NEW_ALLY_CONFIRM), BattleScreen.NEW_ALLY, "Confirm")) {
+                    log("log_battle_new_ally", level = Level.STEP)
                 }
             } else if (s in BETWEEN_BATTLE_SCREENS) {
                 if (s == BattleScreen.TRY_AGAIN && inBattle && !clearSeen) {
@@ -812,6 +947,15 @@ class BattleBot(
                 if (gameTime() - knownAt > UNKNOWN_WAIT) {
                     throw fail(StopReason.BATTLE_UNKNOWN, "unknown_popup", img, "unknown for ${secondsSince(knownAt)} s")
                 }
+            } else if (arrow != null && lastArrow != null && arrow != lastArrow) {
+                if (nextLine()) {
+                    log("log_battle_talk_next", level = Level.STEP)
+                    knownAt = gameTime()
+                    unknownSince = null
+                    cutsceneTried = false
+                    ref = null
+                }
+                arrow = null
             } else {
                 val small = vision.smallGray(img)
                 val moved = ref != null && vision.meanAbsDiff(small, ref) > BattleLayout.STILL_DIFF
@@ -819,6 +963,7 @@ class BattleBot(
                     ref = small
                     stillSince = gameTime()
                 }
+                if (moved) movedAt = gameTime()
                 if (connLost) {
                     if (gameTime() - stillSince > STILL_WAIT) {
                         throw fail(StopReason.BATTLE_CONNECTION, "connection", img, "picture still for ${secondsSince(stillSince)} s")
@@ -829,6 +974,22 @@ class BattleBot(
                     }
                 }
                 if (inBattle) knownAt = stillSince
+                val bareFor = (if (inBattle) bareSince else unknownSince)?.let { gameTime() - it } ?: 0L
+                if (!connLost && !cutsceneTried && bareFor >= (if (inBattle) bareLimit else CUTSCENE_AFTER) &&
+                    movedAt != null && gameTime() - movedAt < CUTSCENE_MOVED) {
+                    cutsceneTried = true
+                    val end = skipCutscene(img)
+                    if (end != Cutscene.NOT_SEEN && storyMode && stageEntered && !inBattle) storySkipped = true
+                    if (end == Cutscene.SKIPPED) {
+                        knownAt = gameTime()
+                        unknownSince = null
+                        bareSince = null
+                        cutsceneTried = false
+                        ref = null
+                        log("log_battle_cutscene", level = Level.STEP)
+                    }
+                    continue
+                }
                 if (gameTime() - knownAt > UNKNOWN_WAIT) {
                     throw fail(StopReason.BATTLE_UNKNOWN, "unknown_screen", img,
                         "unknown for ${secondsSince(knownAt)} s, picture still for ${secondsSince(stillSince)} s")
@@ -913,6 +1074,8 @@ class BattleBot(
         const val SETTLE_BUY = 300L
         val SETTLE_MS: Map<BattleScreen, Long> = mapOf(
             BattleScreen.RESULT to 1_500L,
+            BattleScreen.FRIENDLY_DIR to 1_500L,
+            BattleScreen.OK_POPUP to 1_000L,
             BattleScreen.SKIP to SETTLE_DEFAULT,
             BattleScreen.STORY_SKIP to SETTLE_DEFAULT,
         )
@@ -933,6 +1096,17 @@ class BattleBot(
         const val STAGE_NEXT_WAIT = 1_500L
         const val TITLE_DOUBTS = 3
         const val CLEAR_FIRST = 350L
+        /** Unknown pictures for this long: loading outside a battle takes at most 2.4 s. */
+        const val CUTSCENE_AFTER = 4_000L
+        /** In a battle: time without Chat and Pause, which a skill hides for 1.7 s at most. After Skip, after the fight was seen, and
+         *  while the battle still loads. */
+        const val CUTSCENE_AFTER_SKIP = 4_000L
+        const val CUTSCENE_AFTER_FIGHT = 6_000L
+        const val CUTSCENE_AFTER_START = 15_000L
+        const val CUTSCENE_MOVED = 1_000L
+        const val CUTSCENE_MARK_WAIT = 1_200L
+        /** The ring fills in 2.9 s. */
+        const val CUTSCENE_HOLD = 3_500L
         const val LOOP_SLEEP = 100L
         const val BATTLE_SLEEP = 800L
 
@@ -945,6 +1119,16 @@ class BattleBot(
             BattleScreen.SUPPORTER,
             BattleScreen.STAGE,
             BattleScreen.QUICK,
+        )
+
+        /** The question of a tapped Skip can still come after these. */
+        val SKIP_QUESTION_STAYS: Set<BattleScreen?> = setOf(
+            null,
+            BattleScreen.COVERED,
+            BattleScreen.CONNECTION,
+            BattleScreen.SKIP,
+            BattleScreen.SKIP_TUTORIAL,
+            BattleScreen.STORY_SKIP,
         )
 
         val STORY_TEAM_FAST_LEAVE: Set<BattleScreen?> = setOf(

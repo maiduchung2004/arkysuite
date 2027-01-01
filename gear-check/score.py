@@ -13,7 +13,7 @@ NAMES = {'atk_pct': 'Attack %', 'def_pct': 'Defense %', 'hp_pct': 'Health %', 'e
          'atk': 'Attack', 'def': 'Defense', 'hp': 'Health'}
 PERCENT = ('atk_pct', 'def_pct', 'hp_pct', 'eff', 'res', 'cc', 'cd')
 FLAT = ('atk', 'def', 'hp')
-SUB_WEIGHTS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 2, 'cc': 1.6, 'cd': 8 / 7,
+SUB_WEIGHTS = {'atk_pct': 1, 'def_pct': 1, 'hp_pct': 1, 'eff': 1, 'res': 1, 'spd': 2, 'cc': 1.6, 'cd': 1.1424,
                'atk': 2 / 21, 'def': 0.134, 'hp': 0.02}
 MAIN_WEIGHTS = {'atk_pct': 0.4, 'def_pct': 0.4, 'hp_pct': 0.4, 'eff': 0.4, 'res': 0.4, 'cc': 26 / 60, 'cd': 26 / 70,
                 'def': 26 / 310, 'atk': 0.0498, 'hp': 0.00928, 'spd': 0.586}

@@ -13,7 +13,7 @@ import app  # noqa: E402
 
 
 def show_run(a):
-    a.bot = types.SimpleNamespace(battles=2, morale=None, elapsed=lambda: 30.0, exiting=False, steps=4, result=None,
+    a.bot = types.SimpleNamespace(battles=2, morale=None, elapsed=lambda: 30.0, exiting=False, steps=4, progress=lambda: ('', 0.0), result=None,
                                   waiting=False, pause_requested=False, paused=False, thread=None)
     a.state = 'running'
     a.render()

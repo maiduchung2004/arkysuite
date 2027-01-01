@@ -39,16 +39,22 @@ class BattleLayout private constructor(val baseW: Int) {
 
         val WIDE_ANCHORS: Map<String, Anchor> = mapOf("BATTLE" to Anchor.LEFT)
 
-        val READY_TITLE_REGION = Rect(0, 0, 140, 60)
         val START_REGION = Rect(775, 462, 920, 528)
         val START_BTN = Pair(845, 495)
 
-        val INV_TITLE_REGION = Rect(335, 130, 625, 205)
         val INV_BUTTONS_REGION = Rect(220, 330, 740, 418)
 
-        val CONN_UNLOCK_TITLE_REGION = Rect(335, 110, 625, 185)
-        val CONN_UNLOCK_OK_REGION = Rect(380, 345, 580, 430)
-        val CONN_UNLOCK_OK = Pair(480, 388)
+        val OK_POPUP_REGION = Rect(380, 345, 580, 430)
+        val OK_POPUP_BTN = Pair(480, 388)
+
+        val CUTSCENE_HINT_REGION = Rect(300, 478, 660, 516)
+        val CUTSCENE_RING_REGION = Rect(380, 0, 700, 260)
+        const val CUTSCENE_THRESHOLD = 0.85
+
+        /** Holds no button on any screen of a run: a tap there is the only one on an unknown picture. */
+        val CUTSCENE_TAP = Pair(400, 90)
+        val CUTSCENE_TAP_SPREAD = Pair(30, 4)
+        val CUTSCENE_PRESS = Pair(480, 270)
 
         val STORY_TEAM_REGION = Rect(105, 52, 300, 96)
         val STORY_TEAM_SLOTS_REGION = Rect(130, 180, 500, 410)
@@ -90,7 +96,6 @@ class BattleLayout private constructor(val baseW: Int) {
         val LEAVE_BTN = Pair(81, 495)
         val TRY_AGAIN = Pair(884, 495)
 
-        val SUPPORTER_TITLE_REGION = Rect(139, 39, 416, 115)
         val SELECT_TEAM_REGION = Rect(730, 462, 895, PC_H)
         val SELECT_TEAM = Pair(810, 498)
         val SUPPORTER_READY_HEART_REGION = Rect(565, 137, 665, 230)
@@ -120,10 +125,12 @@ class BattleLayout private constructor(val baseW: Int) {
         val QUICK_TOGGLE = Pair(926, 497)
         val QUICK_SPREAD = Pair(8, 8)
 
-        val FRIEND_TITLE_REGION = Rect(397, 94, 567, 170)
-        val FRIEND_TEXT_REGION = Rect(298, 159, 666, 234)
         val FRIEND_BUTTONS_REGION = Rect(288, 353, 676, 443)
         val FRIEND_CANCEL = Pair(400, 396)
+
+        val WANTED_BUTTONS_REGION = Rect(421, 388, 763, 473)
+        /** Go and the trash button stand beside it and are never tapped. */
+        val WANTED_CONFIRM = Pair(521, 430)
 
         val TAP_CLOSE_REGION = Rect(248, 119, 716, 528)
         val RANK_UP_REGION = Rect(415, 130, 545, 200)
@@ -142,7 +149,6 @@ class BattleLayout private constructor(val baseW: Int) {
 
         val CLEAR_PORTAL_REGION = Rect(400, 140, 560, 270)
         val CLEAR_PORTAL_TAP = Pair(478, 255)
-        val CLEAR_PORTAL_TITLE_REGION = Rect(380, 130, 580, 195)
         val CLEAR_PORTAL_BUTTONS_REGION = Rect(295, 325, 665, 415)
         val STOP_EXPLORING_BTN = Pair(560, 370)
         val FRIENDLY_DIR_REGIONS: Map<String, Rect> = linkedMapOf(
@@ -155,9 +161,35 @@ class BattleLayout private constructor(val baseW: Int) {
         const val FRIENDLY_DIR_RED_PX = 20
         val FRIENDLY_DIR_SPREAD = Pair(12, 12)
 
+        val NPC_BUBBLE_REGION = Rect(400, 180, 560, 230)
+
+        /** The "..." bubble turns half transparent once the NPC was talked to (at most 0.74; before: at least 0.90). */
+        const val NPC_LIT = 0.82
+        val NPC_SPREAD = Pair(6, 3)
+
+        val TALK_ARROW_REGION = Rect(468, 510, 492, 540)
+        const val TALK_ARROW_THRESHOLD = 0.85
+        val TALK_TAP = Pair(480, 522)
+        val TALK_SPREAD = Pair(30, 4)
+        val TALK_LINE_REGION = Rect(150, 432, 810, 508)
+        const val TALK_LINE_WHITE = 200
+        const val TALK_LINE_CHANGED_PX = 60
+
+        val NEW_ALLY_REGION = Rect(762, 468, 940, 526)
+        val NEW_ALLY_CONFIRM = Pair(850, 496)
+
+        val BATTLE_HUD_REGION = Rect(866, 2, 952, 50)
+        const val BATTLE_HUD_WHITE = 170
+
+        /** Other screens: at most 0.62. */
+        const val BATTLE_HUD_THRESHOLD = 0.75
+
         val CONNECTION_TAP = Pair(199, 269)
 
         const val SCREEN_THRESHOLD = 0.75
+
+        /** A popup known by its buttons alone: the words on them must match (Cancel / Buy reads 0.90 as Cancel / Send). */
+        const val BUTTON_THRESHOLD = 0.93
         const val ICON_THRESHOLD = 0.80
         const val COVERED_BRIGHT = 0.7
         const val BORDER_ON = 140.0
@@ -170,11 +202,12 @@ enum class BattleScreen(val id: String) {
     CONNECTION("connection"),
     ENERGY_POPUP("energy_popup"),
     INVENTORY_FULL("inventory_full"),
-    CONNECTION_UNLOCKED("connection_unlocked"),
+    OK_POPUP("ok_popup"),
     STORY_SKIP("story_skip"),
     SKIP("skip"),
     SKIP_TUTORIAL("skip_tutorial"),
     FRIEND("friend"),
+    WANTED_POSTER("wanted_poster"),
     CLEAR_PORTAL_POPUP("clear_portal_popup"),
     TAP_CLOSE("tap_close"),
     RANK_UP("rank_up"),
@@ -189,13 +222,14 @@ enum class BattleScreen(val id: String) {
     TRY_AGAIN("try_again"),
     CLEAR("clear"),
     CLEAR_PORTAL("clear_portal"),
-    FRIENDLY_DIR("friendly_dir");
+    FRIENDLY_DIR("friendly_dir"),
+    NEW_ALLY("new_ally");
 
     companion object {
         val START_SCREENS: Set<BattleScreen> = setOf(
             READY, STORY_TEAM, TRY_AGAIN, SUPPORTER, STAGE, QUICK, ENERGY_POPUP,
-            TAP_CLOSE, FRIEND, CONNECTION_UNLOCKED, RESULT, CLEAR_PORTAL_POPUP,
-            CLEAR_PORTAL, FRIENDLY_DIR,
+            TAP_CLOSE, FRIEND, WANTED_POSTER, OK_POPUP, RESULT, CLEAR_PORTAL_POPUP,
+            CLEAR_PORTAL, FRIENDLY_DIR, NEW_ALLY,
         )
 
         val SURE_SCREENS: Set<BattleScreen> = START_SCREENS + setOf(

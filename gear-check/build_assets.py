@@ -17,6 +17,7 @@ import score
 
 ROOT = Path(__file__).resolve().parent
 CALIB_BS = ROOT / 'calib/epic_seven_1.0.1057'
+MODIFY_SOURCES = ('modify_weapon', 'modify_weapon_90', 'modify_ring_mod')
 
 
 def load(path):
@@ -223,7 +224,8 @@ def build_bulk():
 def build_enhance():
     path_e1 = CALIB_BS / 'enhance_1920x1080.png'
     path_e2 = CALIB_BS / 'enhance_2_1920x1080.png'
-    if not (path_e1.is_file() and path_e2.is_file()):
+    modify = {key: CALIB_BS / f'{key}_1920x1080.png' for key in MODIFY_SOURCES}
+    if not (path_e1.is_file() and path_e2.is_file() and all(path.is_file() for path in modify.values())):
         return
     labels = json.loads((ROOT / 'tests/fixtures/bulk.json').read_text('utf-8'))
     e1 = load(path_e1)
@@ -231,6 +233,7 @@ def build_enhance():
     data = {
         'anchor_score': e1_gray[600:650, 48:310].copy(),
         'anchor_enhance': e1_gray[950:1035, 1005:1245].copy(),
+        'anchor_modify': cv2.cvtColor(load(modify[MODIFY_SOURCES[0]]), cv2.COLOR_BGR2GRAY)[965:1020, 985:1105].copy(),
     }
     seen = set()
     add = _make_adder(data, seen)
@@ -267,7 +270,7 @@ def build_enhance():
 
         # Substat rows.
         for r_idx, ((stat, val), roll_n, gain) in enumerate(zip(item.subs, item.rolls, item.gains)):
-            sy0, sy1 = bulk.ENH_SUB_YS[r_idx]
+            sy0, sy1 = bulk.ENHANCE_PANEL.subs[r_idx]
             name_bgr = img[sy0:sy1, 52:370]
             val_bgr = img[sy0:sy1, 370:555]
             n_crop = bulk.crop_ink(bulk.neutral_mask(name_bgr, min_val=95, max_sat=45), thr=80)
@@ -291,6 +294,18 @@ def build_enhance():
         set_crop = bulk.crop_ink(bulk.bright_neutral_mask(img[660:698, 100:380], min_val=135, max_sat=45), thr=80)
         if set_crop is not None and item.gear_set:
             add('set', item.gear_set, set_crop)
+
+    for key, path in modify.items():
+        img = load(path)
+        item = bulk.EnhanceReading(*labels[key])
+        for i, ((y0, y1), roll_n) in enumerate(zip(bulk.MODIFY_PANEL.subs, item.rolls)):
+            count, mark, ink = bulk.roll_count_ink(img[y0:y1, 52:400])
+            if (mark is None) != (i != item.mod) or (count is None) != (roll_n == 1 or i == item.mod):
+                raise ValueError(path)
+            if mark is not None:
+                data['mod_mark'] = bulk.crop_ink(ink[:, slice(*mark)], thr=130)
+            if count is not None:
+                add('roll_glyph', str(roll_n - 1), bulk.crop_ink(ink[:, slice(*count[1])], thr=130))
 
     # Import cropped & scaled word templates and digit backfills from inventory.npz.
     if inv.MODEL.is_file():
@@ -328,6 +343,7 @@ def build_enhance():
     _backfill_digits(add, data, 'level_glyph', ('score_glyph', 'sub_glyph', 'main_glyph'), '0123456789', 18)
     _backfill_digits(add, data, 'badge_glyph', ('sub_glyph', 'main_glyph', 'score_glyph'), '0123456789', 18, thr=110)
     _backfill_digits(add, data, 'orange_glyph', ('sub_glyph', 'main_glyph', 'score_glyph'), '0123456789%', 20)
+    _backfill_digits(add, data, 'roll_glyph', ('sub_glyph', 'main_glyph', 'score_glyph'), '12345', 24, thr=130)
     _add_set_icons(add, 45)
     np.savez_compressed(bulk.ENHANCE_MODEL, **data)
 

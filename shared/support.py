@@ -5,6 +5,7 @@ import message_box as messagebox
 from flat_menu import FlatMenu, mix_color
 
 REPO_URL = 'https://github.com/maiduchung2004/arkysuite'
+KOFI_URL = 'https://ko-fi.com/arkysuite'
 SPONSOR_URL = 'https://github.com/sponsors/maiduchung2004'
 QR_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'donate_qr.png')
 
@@ -16,6 +17,7 @@ TEXTS = {
     'menu_feedback': {'en': 'Send feedback…', 'vi': 'Góp ý…'},
     'menu_check_report': {'en': 'Check a report…', 'vi': 'Tra cứu báo cáo…'},
     'tip_sponsor': {'en': 'Support Arkysuite', 'vi': 'Ủng hộ Arkysuite'},
+    'menu_kofi': {'en': 'Ko-fi / PayPal', 'vi': 'Ko-fi / PayPal'},
     'menu_sponsors': {'en': 'GitHub Sponsors', 'vi': 'GitHub Sponsors'},
     'menu_qr': {'en': 'Bank transfer QR (Vietnam)', 'vi': 'Chuyển khoản bằng mã QR'},
     'menu_leaderboard': {'en': 'Contributor leaderboard', 'vi': 'Bảng xếp hạng đóng góp'},
@@ -68,6 +70,7 @@ def support_menu(button, colors, lang):
                      command=lambda: show_qr(button, colors, lang), state='normal' if has_qr else 'disabled')
     menu.add_command(label=text('menu_leaderboard', lang),
                      command=lambda: open_leaderboard(button, lang))
+    menu.add_command(label=text('menu_kofi', lang), command=lambda: webbrowser.open(KOFI_URL))
     menu.add_command(label=text('menu_sponsors', lang), command=lambda: webbrowser.open(SPONSOR_URL))
     show_menu(menu, button)
 

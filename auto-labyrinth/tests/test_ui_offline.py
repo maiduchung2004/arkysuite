@@ -16,7 +16,7 @@ CONTRACT_KEYS = ('wip_label', 'route_scope', 'log_set_team', 'log_skip_tutorial'
                  'err_route_unexpected', 'log_leave_paid', 'done_lost_left', 'done_lost_twice', 'err_emu_unsupported')
 
 
-SHIPPED = [*(APP.with_name(name) for name in ('app.py', 'laby.py', 'routes.py', 'build_assets.py')),
+SHIPPED = [*(APP.with_name(name) for name in ('app.py', 'laby.py', 'explore_bot.py', 'routes.py', 'build_assets.py')),
            *(APP.parents[1] / 'shared' / name for name in ('emu_source.py', 'run_waits.py'))]
 
 

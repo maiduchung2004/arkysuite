@@ -40,14 +40,11 @@ LOGS = os.path.join(DATA, 'logs')
 CALIB = os.path.join(DATA, 'calib')
 SETTINGS = os.path.join(DATA, 'settings.json')
 
-READY_TITLE_REGION = (0, 0, 140, 60)
 START_REGION = (775, 462, 920, 528)
 START_BTN = (845, 495)
-INV_TITLE_REGION = (335, 130, 625, 205)
 INV_BUTTONS_REGION = (220, 330, 740, 418)
-CONN_UNLOCK_TITLE_REGION = (335, 110, 625, 185)
-CONN_UNLOCK_OK_REGION = (380, 345, 580, 430)
-CONN_UNLOCK_OK = (480, 388)
+OK_POPUP_REGION = (380, 345, 580, 430)
+OK_POPUP_BTN = (480, 388)
 STORY_TEAM_REGION = (105, 52, 300, 96)
 STORY_TEAM_SLOTS_REGION = (130, 180, 500, 410)
 STORY_TEAM_YELLOW_PX = 500
@@ -72,6 +69,7 @@ PE_STONE_DX = 215
 PE_LEIF_OPTION = (373, 273)
 PE_LEIF_OWNED = (295, 309, 450, 325)
 OWNED_CHANGED_LEVEL = 48
+OWNED_CHANGED_LEVEL_EMU = 24  # emulators scale the picture to their window: there a 5 and a 6 can differ by 1 px at 48, 5 px at 24
 OWNED_CHANGED_PX = 3
 PE_CANCEL = (400, 413)
 PE_BUY = (560, 413)
@@ -85,7 +83,6 @@ TRY_AGAIN_REGION = (824, 462, BASE_W, 533)
 LEAVE_LOBBY_REGION = (0, 452, 289, BASE_H)
 LEAVE_BTN = (81, 495)
 TRY_AGAIN = (884, 495)
-SUPPORTER_TITLE_REGION = (139, 39, 416, 115)
 SELECT_TEAM_REGION = (730, 462, 895, BASE_H)
 SELECT_TEAM = (810, 498)
 SUPPORTER_READY_HEART_REGION = (565, 137, 665, 230)
@@ -114,10 +111,10 @@ LOOK_AGAIN = 0.25
 QUICK_REGION = (775, 452, BASE_W, BASE_H)
 QUICK_TOGGLE = (926, 497)
 QUICK_SPREAD = (8, 8)
-FRIEND_TITLE_REGION = (397, 94, 567, 170)
-FRIEND_TEXT_REGION = (298, 159, 666, 234)
 FRIEND_BUTTONS_REGION = (288, 353, 676, 443)
 FRIEND_CANCEL = (400, 396)
+WANTED_BUTTONS_REGION = (421, 388, 763, 473)
+WANTED_CONFIRM = (521, 430)
 TAP_CLOSE_REGION = (248, 119, 716, 528)
 RANK_UP_REGION = (415, 130, 545, 200)
 RANK_UP_TAP = (478, 520)
@@ -133,7 +130,6 @@ SKIP_BUTTONS_REGION = (298, 303, 666, 388)
 SKIP_CONFIRM = (560, 345)
 CLEAR_PORTAL_REGION = (400, 140, 560, 270)
 CLEAR_PORTAL_TAP = (478, 255)
-CLEAR_PORTAL_TITLE_REGION = (380, 130, 580, 195)
 CLEAR_PORTAL_BUTTONS_REGION = (295, 325, 665, 415)
 STOP_EXPLORING_BTN = (560, 370)
 FRIENDLY_DIR_REGIONS = {
@@ -145,19 +141,47 @@ FRIENDLY_DIR_REGIONS = {
 FRIENDLY_DIR_THRESHOLD = 0.72
 FRIENDLY_DIR_RED_PX = 20
 FRIENDLY_DIR_SPREAD = (12, 12)
+NPC_BUBBLE_REGION = (400, 180, 560, 230)
+NPC_LIT = 0.82  # the "..." bubble turns half transparent once the NPC was talked to (at most 0.74; before: at least 0.90)
+NPC_SPREAD = (6, 3)
+TALK_ARROW_REGION = (468, 510, 492, 540)
+TALK_ARROW_THRESHOLD = 0.85
+TALK_TAP = (480, 522)
+TALK_SPREAD = (30, 4)
+TALK_LINE_REGION = (150, 432, 810, 508)
+TALK_LINE_WHITE = 200
+TALK_LINE_CHANGED_PX = 60
+NEW_ALLY_REGION = (762, 468, 940, 526)
+NEW_ALLY_CONFIRM = (850, 496)
+BATTLE_HUD_REGION = (866, 2, 952, 50)
+BATTLE_HUD_WHITE = 170
+BATTLE_HUD_THRESHOLD = 0.75  # other screens: at most 0.62
+CUTSCENE_HINT_REGION = (300, 478, 660, 516)
+CUTSCENE_RING_REGION = (380, 0, 700, 260)
+CUTSCENE_THRESHOLD = 0.85
+CUTSCENE_TAP = (400, 90)  # holds no button on any screen of a run: a tap there is the only one on an unknown picture
+CUTSCENE_TAP_SPREAD = (30, 4)
+CUTSCENE_PRESS = (480, 270)
 
 SCREEN_THRESHOLD = 0.75
+BUTTON_THRESHOLD = 0.93  # a popup known by its buttons alone: the words on them must match (Cancel / Buy reads 0.90 as Cancel / Send)
 ICON_THRESHOLD = 0.80
 COVERED_BRIGHT = 0.7
 BORDER_ON = 140
 # Seconds before the first tap on a screen: the game shows a screen before it takes taps. Skip takes them at once.
-SETTLE = {'result': 1.5, 'skip': 0.1, 'story_skip': 0.1}
+SETTLE = {'result': 1.5, 'friendly_dir': 1.5, 'ok_popup': 1.0, 'skip': 0.1, 'story_skip': 0.1}
 SETTLE_POPUP = 0.6
 SETTLE_DEFAULT = 0.3
 GONE_HOLD = 0.6
 GONE_HOLD_STATE = {'ready': 1.0, 'story_team': 1.5, 'result': 0.8, 'skip': 0.3, 'story_skip': 0.3}
 STORY_TEAM_LEFT_HOLD = 2.0
 CLEAR_FIRST = 0.35
+CUTSCENE_AFTER = 4.0    # no known screen for this long: loading outside a battle takes at most 2.4 s
+# In a battle: seconds without Chat and Pause. A skill hides them for 1.7 s at most; the first value counts after Skip, the
+# second after the fight was seen, the third while the battle still loads.
+CUTSCENE_BATTLE_AFTER = (4.0, 6.0, 15.0)
+CUTSCENE_MARK_WAIT = 1.2
+CUTSCENE_HOLD = 3.5     # the ring fills in 2.9 s
 POPUP_MOVED = 6
 LOOP_SLEEP = 0.1
 BATTLE_SLEEP = 0.8
@@ -245,28 +269,30 @@ class EnergyPopup:
 class Vision(VisionMixin):
     SCREEN_THRESHOLD = SCREEN_THRESHOLD
     COVERED_BRIGHT = COVERED_BRIGHT
-    NAMES = ('ready_title', 'start_btn', 'start_quest_btn',
-             'inv_title', 'inv_buttons', 'conn_unlock_title', 'conn_unlock_ok', 'story_team_badge',
+    NAMES = ('start_btn', 'start_quest_btn',
+             'inv_buttons', 'popup_ok', 'cutscene_hint', 'cutscene_ring', 'story_team_badge',
+             'npc_bubble', 'talk_arrow', 'new_ally_confirm', 'battle_hud',
              'battle_auto_off',
              'pe_subtitle', 'pe_leif', 'pe_stone', 'pe_buttons',
-             'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby', 'supporter_title',
+             'clear_text', 'clear_text_top', 'result_confirm', 'result_details', 'try_again', 'leave_lobby',
              'select_team', 'tap_close', 'rank_up', 'stage_ready', 'stage_view_story', 'stage_icons', 'stage_cleared', 'supporter_ready_heart',
-             'quick_btn', 'quick_toggle_on', 'friend_title', 'friend_text', 'friend_buttons',
+             'quick_btn', 'quick_toggle_on', 'friend_buttons', 'wanted_buttons',
              'skip_btn', 'skip_tutorial', 'skip_text', 'skip_buttons',
              'quick_menu_close', 'quick_menu_mark',
-             'clear_portal', 'clear_portal_title', 'clear_portal_buttons', 'dir_n', 'dir_w', 'dir_e', 'dir_s')
-    LEFT_MARKS = (('ready_title', READY_TITLE_REGION), ('story_team_badge', STORY_TEAM_REGION),
-                  ('leave_lobby', LEAVE_LOBBY_REGION), ('supporter_title', SUPPORTER_TITLE_REGION))
-    CENTRE_MARKS = (('inv_title', INV_TITLE_REGION), ('inv_buttons', INV_BUTTONS_REGION),
-                    ('conn_unlock_title', CONN_UNLOCK_TITLE_REGION), ('conn_unlock_ok', CONN_UNLOCK_OK_REGION),
+             'clear_portal', 'clear_portal_buttons', 'dir_n', 'dir_w', 'dir_e', 'dir_s')
+    LEFT_MARKS = (('story_team_badge', STORY_TEAM_REGION), ('leave_lobby', LEAVE_LOBBY_REGION))
+    CENTRE_MARKS = (('inv_buttons', INV_BUTTONS_REGION),
+                    ('popup_ok', OK_POPUP_REGION), ('cutscene_hint', CUTSCENE_HINT_REGION), ('cutscene_ring', CUTSCENE_RING_REGION),
+                    ('npc_bubble', NPC_BUBBLE_REGION), ('talk_arrow', TALK_ARROW_REGION),
                     ('pe_subtitle', PE_SUBTITLE_REGION), ('pe_buttons', PE_BUTTONS_REGION),
                     ('clear_text', CLEAR_REGION), ('clear_text_top', CLEAR_TOP_REGION), ('tap_close', TAP_CLOSE_REGION),
                     ('rank_up', RANK_UP_REGION),
-                    ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
-                    ('friend_buttons', FRIEND_BUTTONS_REGION), ('skip_text', SKIP_TEXT_REGION),
+                    ('friend_buttons', FRIEND_BUTTONS_REGION), ('wanted_buttons', WANTED_BUTTONS_REGION),
+                    ('skip_text', SKIP_TEXT_REGION),
                     ('skip_buttons', SKIP_BUTTONS_REGION), ('clear_portal', CLEAR_PORTAL_REGION),
-                    ('clear_portal_title', CLEAR_PORTAL_TITLE_REGION), ('clear_portal_buttons', CLEAR_PORTAL_BUTTONS_REGION))
-    RIGHT_MARKS = (('start_btn', START_REGION), ('start_quest_btn', START_REGION), ('result_confirm', RESULT_CONFIRM_REGION),
+                    ('clear_portal_buttons', CLEAR_PORTAL_BUTTONS_REGION))
+    RIGHT_MARKS = (('new_ally_confirm', NEW_ALLY_REGION), ('battle_hud', BATTLE_HUD_REGION),
+                   ('start_btn', START_REGION), ('start_quest_btn', START_REGION), ('result_confirm', RESULT_CONFIRM_REGION),
                    ('result_details', RESULT_DETAILS_REGION), ('try_again', TRY_AGAIN_REGION),
                    ('select_team', SELECT_TEAM_REGION), ('supporter_ready_heart', SUPPORTER_READY_HEART_REGION),
                    ('stage_ready', STAGE_READY_REGION), ('stage_view_story', STAGE_READY_REGION),
@@ -298,26 +324,16 @@ class Vision(VisionMixin):
         return score, bright, (x, y, tw, th)
 
     def ready_state(self, img):
-        """'ready': Ready screen uncovered; 'covered': Ready dimmed by a popup or wait spinner; None: another screen."""
-        dx_l, _, dx_r = layout(img)
-        bw = img.shape[1]
-        s1, b1 = self._mark(img, 'ready_title', shift_reg(READY_TITLE_REGION, dx_l, bw))
-        if s1 < SCREEN_THRESHOLD:
+        """'ready': Start uncovered; 'covered': Start dimmed by a popup or wait spinner; None: another screen."""
+        start_reg = shift_reg(START_REGION, layout(img)[2], img.shape[1])
+        score, bright = self._mark(img, 'start_btn', start_reg)
+        if score < SCREEN_THRESHOLD:
+            score, bright = self._mark(img, 'start_quest_btn', start_reg)
+        if score < SCREEN_THRESHOLD:
             return None
-        start_reg = shift_reg(START_REGION, dx_r, bw)
-        s2, b2 = self._mark(img, 'start_btn', start_reg)
-        if s2 < SCREEN_THRESHOLD:
-            s2, b2 = self._mark(img, 'start_quest_btn', start_reg)
-        if s2 < SCREEN_THRESHOLD:
-            return None
-        return 'ready' if min(b1, b2) > COVERED_BRIGHT else 'covered'
+        return 'ready' if bright > COVERED_BRIGHT else 'covered'
 
-    @staticmethod
-    def is_connection_error(img):
-        if img.shape[1] > BASE_W:
-            dx_c = layout(img)[1]
-            img = img[:, dx_c:dx_c + BASE_W]
-        return steam_window.connection_error(img)
+    is_connection_error = staticmethod(steam_window.connection_error)
 
     def diagnose(self, img):
         """'mark=score/brightness' of the 5 best marks and of every other one that comes near the limit: a screen needs
@@ -337,25 +353,21 @@ class Vision(VisionMixin):
         popup = self.energy_popup_state(img)
         if popup:
             return popup
-        if self.best(img, self.t['inv_title'], shift_reg(INV_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
-                self.best(img, self.t['inv_buttons'], shift_reg(INV_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
+        if self.popup_buttons(img, 'inv_buttons', INV_BUTTONS_REGION):
             return 'inventory_full'
-        if self.best(img, self.t['conn_unlock_title'], shift_reg(CONN_UNLOCK_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
-                self.best(img, self.t['conn_unlock_ok'], shift_reg(CONN_UNLOCK_OK_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
-            return 'connection_unlocked'
-        if self.best(img, self.t['skip_text'], shift_reg(SKIP_TEXT_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
-                self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
+        if self.popup_buttons(img, 'popup_ok', OK_POPUP_REGION):
+            return 'ok_popup'
+        if self.popup_buttons(img, 'skip_buttons', SKIP_BUTTONS_REGION):
             return 'story_skip'
         if self.skip_point(img):
             return 'skip'
         if self.skip_tutorial_point(img):
             return 'skip_tutorial'
-        if all(self.best(img, self.t[name], shift_reg(region, dx_c, bw))[0] >= SCREEN_THRESHOLD for name, region in (
-                ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
-                ('friend_buttons', FRIEND_BUTTONS_REGION))):
+        if self.popup_buttons(img, 'friend_buttons', FRIEND_BUTTONS_REGION):
             return 'friend'
-        if self.best(img, self.t['clear_portal_title'], shift_reg(CLEAR_PORTAL_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD and \
-                self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD:
+        if self.popup_buttons(img, 'wanted_buttons', WANTED_BUTTONS_REGION):
+            return 'wanted_poster'
+        if self.popup_buttons(img, 'clear_portal_buttons', CLEAR_PORTAL_BUTTONS_REGION):
             return 'clear_portal_popup'
         if self.tap_close_point(img):
             return 'tap_close'
@@ -374,7 +386,6 @@ class Vision(VisionMixin):
                 return 'story_team'
             return state
         if self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw)) and \
-                self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw)) and \
                 self._bright_match(img, 'supporter_ready_heart', shift_reg(SUPPORTER_READY_HEART_REGION, dx_r, bw)):
             return 'supporter'
         stage_reg = shift_reg(STAGE_READY_REGION, dx_r, bw)
@@ -395,11 +406,14 @@ class Vision(VisionMixin):
             return 'clear_portal'
         if self.friendly_dir(img) is not None:
             return 'friendly_dir'
+        if self._bright_match(img, 'new_ally_confirm', shift_reg(NEW_ALLY_REGION, dx_r, bw)):
+            return 'new_ally'
         return None
 
-    _SCREEN_ORDER = ('connection', 'energy_popup', 'inventory_full', 'connection_unlocked', 'story_skip', 'skip',
-                     'skip_tutorial', 'friend', 'clear_portal_popup', 'tap_close', 'rank_up', 'quick_menu', 'quick',
-                     'ready_group', 'supporter', 'stage', 'result', 'try_again', 'clear', 'clear_portal', 'friendly_dir')
+    _SCREEN_ORDER = ('connection', 'energy_popup', 'inventory_full', 'ok_popup', 'story_skip', 'skip',
+                     'skip_tutorial', 'friend', 'wanted_poster', 'clear_portal_popup', 'tap_close', 'rank_up', 'quick_menu', 'quick',
+                     'ready_group', 'supporter', 'stage', 'result', 'try_again', 'clear', 'clear_portal', 'friendly_dir',
+                     'new_ally')
     _SCREEN_RANK = {name: i for i, name in enumerate(_SCREEN_ORDER)}
 
     def _match_only(self, img, state, dx_l, dx_c, dx_r, bw):
@@ -408,25 +422,21 @@ class Vision(VisionMixin):
         if state == 'energy_popup':
             return bool(self.energy_popup_state(img))
         if state == 'inventory_full':
-            return (self.best(img, self.t['inv_title'], shift_reg(INV_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['inv_buttons'], shift_reg(INV_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
-        if state == 'connection_unlocked':
-            return (self.best(img, self.t['conn_unlock_title'], shift_reg(CONN_UNLOCK_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['conn_unlock_ok'], shift_reg(CONN_UNLOCK_OK_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+            return self.popup_buttons(img, 'inv_buttons', INV_BUTTONS_REGION)
+        if state == 'ok_popup':
+            return self.popup_buttons(img, 'popup_ok', OK_POPUP_REGION)
         if state == 'story_skip':
-            return (self.best(img, self.t['skip_text'], shift_reg(SKIP_TEXT_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['skip_buttons'], shift_reg(SKIP_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+            return self.popup_buttons(img, 'skip_buttons', SKIP_BUTTONS_REGION)
         if state == 'skip':
             return self.skip_point(img) is not None
         if state == 'skip_tutorial':
             return self.skip_tutorial_point(img) is not None
         if state == 'friend':
-            return all(self.best(img, self.t[n], shift_reg(r, dx_c, bw))[0] >= SCREEN_THRESHOLD for n, r in (
-                ('friend_title', FRIEND_TITLE_REGION), ('friend_text', FRIEND_TEXT_REGION),
-                ('friend_buttons', FRIEND_BUTTONS_REGION)))
+            return self.popup_buttons(img, 'friend_buttons', FRIEND_BUTTONS_REGION)
+        if state == 'wanted_poster':
+            return self.popup_buttons(img, 'wanted_buttons', WANTED_BUTTONS_REGION)
         if state == 'clear_portal_popup':
-            return (self.best(img, self.t['clear_portal_title'], shift_reg(CLEAR_PORTAL_TITLE_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD
-                    and self.best(img, self.t['clear_portal_buttons'], shift_reg(CLEAR_PORTAL_BUTTONS_REGION, dx_c, bw))[0] >= SCREEN_THRESHOLD)
+            return self.popup_buttons(img, 'clear_portal_buttons', CLEAR_PORTAL_BUTTONS_REGION)
         if state == 'tap_close':
             return self.tap_close_point(img) is not None
         if state == 'rank_up':
@@ -442,7 +452,6 @@ class Vision(VisionMixin):
             return bool(self.ready_state(img))
         if state == 'supporter':
             return (self._bright_match(img, 'select_team', shift_reg(SELECT_TEAM_REGION, dx_r, bw))
-                    and self._bright_match(img, 'supporter_title', shift_reg(SUPPORTER_TITLE_REGION, dx_l, bw))
                     and self._bright_match(img, 'supporter_ready_heart', shift_reg(SUPPORTER_READY_HEART_REGION, dx_r, bw)))
         if state == 'stage':
             stage_reg = shift_reg(STAGE_READY_REGION, dx_r, bw)
@@ -462,6 +471,8 @@ class Vision(VisionMixin):
             return self._bright_match(img, 'clear_portal', shift_reg(CLEAR_PORTAL_REGION, dx_c, bw))
         if state == 'friendly_dir':
             return self.friendly_dir(img) is not None
+        if state == 'new_ally':
+            return self._bright_match(img, 'new_ally_confirm', shift_reg(NEW_ALLY_REGION, dx_r, bw))
         return False
 
     def is_screen(self, img, state):
@@ -491,6 +502,51 @@ class Vision(VisionMixin):
             if self._match_only(img, higher, dx_l, dx_c, dx_r, bw):
                 return False
         return True
+
+    def popup_buttons(self, img, name, region):
+        """A popup is known by its buttons alone, whatever its title and text."""
+        score, bright = self._mark(img, name, shift_reg(region, layout(img)[1], img.shape[1]))
+        return score >= BUTTON_THRESHOLD and bright > COVERED_BRIGHT
+
+    def asks_to_skip(self, img):
+        return self.best(img, self.t['skip_text'],
+                         shift_reg(SKIP_TEXT_REGION, layout(img)[1], img.shape[1]))[0] >= SCREEN_THRESHOLD
+
+    def cutscene_marks(self, img):
+        """Scores of the line "You may hold down on the screen to skip the video." and of the ring over a finger."""
+        dx_c, bw = layout(img)[1], img.shape[1]
+        return (float(self.best(img, self.t['cutscene_hint'], shift_reg(CUTSCENE_HINT_REGION, dx_c, bw))[0]),
+                float(self.best(img, self.t['cutscene_ring'], shift_reg(CUTSCENE_RING_REGION, dx_c, bw))[0]))
+
+    def battle_hud(self, img):
+        """Chat and Pause of a battle, by their white shapes: the scenery behind them changes."""
+        white = lambda im: (im.min(axis=2) > BATTLE_HUD_WHITE).astype(np.float32)
+        x0, y0, x1, y1 = shift_reg(BATTLE_HUD_REGION, layout(img)[2], img.shape[1])
+        found = cv2.matchTemplate(white(img[y0:y1, x0:x1]), white(self.t['battle_hud']), cv2.TM_CCOEFF_NORMED)
+        return float(np.nan_to_num(found, posinf=0, neginf=0).max()) >= BATTLE_HUD_THRESHOLD
+
+    def no_button(self, img):
+        return self.screen(img) is None and not self.battle_hud(img)
+
+    def is_cutscene(self, img):
+        return max(self.cutscene_marks(img)) >= CUTSCENE_THRESHOLD
+
+    def npc_bubble(self, img):
+        """Centre of the "..." over an NPC that was not talked to yet: some keep the way closed until then."""
+        score, bright, (x, y, tw, th) = self._locate(
+            img, 'npc_bubble', shift_reg(NPC_BUBBLE_REGION, layout(img)[1], img.shape[1]))
+        return (x + tw // 2, y + th // 2) if score >= SCREEN_THRESHOLD and bright >= NPC_LIT else None
+
+    def talk_arrow(self, img):
+        """Height of the "▼" under a line of talk; it moves up and down while the game waits for a touch."""
+        score, _, (_, y, _, _) = self._locate(
+            img, 'talk_arrow', shift_reg(TALK_ARROW_REGION, layout(img)[1], img.shape[1]))
+        return y if score >= TALK_ARROW_THRESHOLD else None
+
+    @staticmethod
+    def talk_line(img):
+        x0, y0, x1, y1 = shift_reg(TALK_LINE_REGION, layout(img)[1], img.shape[1])
+        return img[y0:y1, x0:x1].min(axis=2) > TALK_LINE_WHITE
 
     def friendly_dir(self, img):
         """Red button text marks the way to Clear Portal, so that direction is preferred."""
@@ -591,12 +647,12 @@ class Vision(VisionMixin):
         return cv2.cvtColor(img[y0:y1, x0:x1], cv2.COLOR_BGR2GRAY)
 
     @staticmethod
-    def changed_px(a, b):
-        return np.count_nonzero(cv2.absdiff(a, b) > OWNED_CHANGED_LEVEL)
+    def changed_px(a, b, level=OWNED_CHANGED_LEVEL):
+        return np.count_nonzero(cv2.absdiff(a, b) > level)
 
     @staticmethod
-    def same_number(a, b):
-        return Vision.changed_px(a, b) < OWNED_CHANGED_PX
+    def same_number(a, b, level=OWNED_CHANGED_LEVEL):
+        return Vision.changed_px(a, b, level) < OWNED_CHANGED_PX
 
     @staticmethod
     def border(img, box):
@@ -717,6 +773,7 @@ class RepeatBot(RunWaits, RunLog):
     t, BotError, StopRequested = staticmethod(t), BotError, StopRequested
     _seen, _seen_at, _unknown_since = 'start', 0.0, None
     _tapped, _tap_at, _held = None, 0.0, ('', 0.0)
+    _skip_tapped = False    # Skip was tapped and its question has not been answered
 
     def __init__(self, window: GameWindow, settings: Settings, on_log=None, on_update=None, vision=None,
                  on_activity=None, on_crash=None):
@@ -1005,14 +1062,16 @@ class RepeatBot(RunWaits, RunLog):
                 self.reconnect(img)
             self.nap(LOOP_SLEEP)
 
-    def buy_until_proven(self, point, is_offered):
+    def buy_until_proven(self, point, is_offered, still_offered):
+        """`still_offered` is the stricter check for a repeated tap; `is_offered` runs on every picture of the wait."""
         def purchase_open():
             self._purchase_unproven = True
 
         recovered = False
         for tap in range(TAPS):
             self.pause(0)
-            if not self.click(point, is_offered, 'Buy', nth=tap + 1, on_send=purchase_open) and not tap:
+            check = still_offered if tap else is_offered
+            if not self.click(point, check, 'Buy', nth=tap + 1, on_send=purchase_open) and not tap:
                 raise self._popup_click_refused(self.vision.energy_popup_state(self._last_check), 'Buy')
             answer = self.wait_for_purchase(is_offered)
             if answer is BuyAnswer.STILL_OFFERED:
@@ -1033,7 +1092,8 @@ class RepeatBot(RunWaits, RunLog):
 
     def handle_energy_popup(self, img):
         v = self.vision
-        owned = None
+        owned = {}
+        level = OWNED_CHANGED_LEVEL_EMU if self.adb else OWNED_CHANGED_LEVEL
         cancel_pt = self._pt(PE_CANCEL, 'C', img)
         leif_pt = self._pt(PE_LEIF_OPTION, 'C', img)
         buy_pt = self._pt(PE_BUY, 'C', img)
@@ -1042,13 +1102,33 @@ class RepeatBot(RunWaits, RunLog):
         is_selected = lambda im: is_popup(im) and v.energy_popup(im).leif_selected
         cancel = lambda: self.click_in_popup(cancel_pt, is_popup, 'Cancel', lambda im: v.energy_popup_state(im) is None)
 
-        def is_offered(im):
-            nonlocal owned
+        def source(raw=None):
+            return (self.win.last_raw if raw is None else raw).shape[:2] if self.adb else None
+
+        def is_offered(im, raw=None):
+            """Compares only pictures of one source(): an emulator window and a screencap can show the same number with a
+            larger difference than a 5 and a 6. The number to compare with is never taken after a Buy tap: it could be the
+            new one, and Buy would be tapped again."""
             if not is_selected(im):
                 return False
-            now = v.owned_leif(im)
-            owned = now if owned is None else owned
-            return v.same_number(now, owned)
+            now, size = v.owned_leif(im), source(raw)
+            if not self._purchase_unproven and (self.adb or not owned):
+                owned[size] = now
+            return size in owned and v.same_number(now, owned[size], level)
+
+        def screencap_offers():
+            raw = self.win.capture_native()
+            return raw is not None and is_offered(to_base(raw, self.win.size), raw)
+
+        def still_offered(im):
+            """An emulator window can freeze on the old number after a Buy that worked, so a new screencap must show that
+            number too. MEmu (_needs_window) has no usable screencap: there the window alone decides."""
+            if not is_offered(im):
+                return False
+            if not self.adb or self.win._needs_window() or screencap_offers():
+                return True
+            self.trace('Buy not repeated: no screencap shows the Leif number from before the first tap')
+            return False
 
         allowed = self.cfg.buy_energy_with_leif and not self.leif_limit_reached()
         if not allowed:
@@ -1067,10 +1147,14 @@ class RepeatBot(RunWaits, RunLog):
             self.trace(lambda: f'[diag] leif_select before Cancel: {v.energy_popup(self._last_check)}')
             raise BotError(t('err_leif_select'), 'err_leif_select')
         self.pause(SETTLE_DEFAULT)
-        if not self.buy_until_proven(buy_pt, is_offered):
+        if self.adb:  # learn the number from both sources before the first tap
+            is_offered(self.grab())
+            screencap_offers()
+        if not self.buy_until_proven(buy_pt, is_offered, still_offered):
             after = self.grab()
             self.trace(lambda: f'Buy not proven: {v.energy_popup(after)} leif_number_changed='
-                               f'{v.changed_px(v.owned_leif(after), owned)} px limit={OWNED_CHANGED_PX}')
+                               f'{v.changed_px(v.owned_leif(after), owned[source()], level) if source() in owned else "?"} px '
+                               f'limit={OWNED_CHANGED_PX}')
             raise BotError(t('err_after_buy') + t('image', path=self.save_debug(after, 'after_buy')), 'err_after_buy')
         self.leif_used += 1
         self.trace(f'Leif used {self.leif_used - 1} -> {self.leif_used} max={self.cfg.max_leif or "no limit"} proof: screen {self._seen}')
@@ -1147,6 +1231,78 @@ class RepeatBot(RunWaits, RunLog):
                 if not is_clear(img):
                     return
         raise BotError(t('err_clear_stuck') + t('image', path=self.save_debug(self.grab(), 'clear_stuck')), 'err_clear_stuck')
+
+    def skip_cutscene(self, img):
+        """A video without any button. The game shows how to skip it only after the first or second touch, so at most TAPS
+        short taps go to a spot that holds no button; without that answer nothing is held.
+        Returns (it is a video, it was skipped)."""
+        v = self.vision
+        unknown = v.no_button
+        answered = lambda im: v.is_cutscene(im) or not unknown(im)
+        self.trace('moving picture without a button: trying the touch that skips a cutscene')
+        seen = None
+        for tap in range(1, TAPS + 1):
+            self.pause(0)
+            if not self.click(self._pt(CUTSCENE_TAP, 'C', img), unknown, 'cutscene', spread=CUTSCENE_TAP_SPREAD, nth=tap):
+                return False, False
+            seen = self.wait_for(answered, CUTSCENE_MARK_WAIT)
+            if seen is not None:
+                break
+            self._no_answer('cutscene', tap)
+        if seen is None or not v.is_cutscene(seen):
+            return False, False
+        self._answered(lambda: 'cutscene marks hint={:.2f} ring={:.2f} limit={}'.format(*v.cutscene_marks(seen), CUTSCENE_THRESHOLD))
+        for nth in range(1, TAPS + 1):
+            if not unknown(self.grab()) or self._hold_cutscene(self._pt(CUTSCENE_PRESS, 'C', img), nth):
+                return True, True
+        return True, False
+
+    def _hold_cutscene(self, point, nth):
+        """Lifts the finger as soon as Stop is pressed or another screen shows. True when the video is gone."""
+        started, gone_since, ring = time.time(), None, 0.0
+
+        def over():
+            nonlocal gone_since, ring
+            if self._stop.is_set():
+                return True
+            im = self.win.capture()
+            if im is None:
+                gone_since = gone_since or time.time()
+                return False
+            ring = max(ring, self.vision.cutscene_marks(im)[1])
+            return not self.vision.no_button(im)
+
+        self.wait_pointer()
+        self.win.press(*point, CUTSCENE_HOLD, over, before_down=self.check_stop)
+        self.trace(f'hold cutscene ({point[0]:.0f}, {point[1]:.0f}) try {nth}/{TAPS} {time.time() - started:.1f} s '
+                   f'ring={ring:.2f} limit={CUTSCENE_THRESHOLD}')
+        self.check_stop()
+        return self.wait_for(lambda im: not self.vision.no_button(im), ANSWER_WAIT) is not None or (
+            ring >= CUTSCENE_THRESHOLD and gone_since is not None)
+
+    def next_line(self, img):
+        """Talk without a Skip button: one touch shows the next line or ends it. Returns False if nothing was tapped."""
+        v = self.vision
+        waiting = lambda im: v.screen(im) is None and v.talk_arrow(im) is not None
+        line = None
+
+        def place(im):
+            nonlocal line
+            line = v.talk_line(im)
+            return self._pt(TALK_TAP, 'C', im)
+
+        def answered(im):
+            return not waiting(im) or int((v.talk_line(im) != line).sum()) >= TALK_LINE_CHANGED_PX
+
+        for tap in range(1, TAPS + 1):
+            self.pause(SETTLE_DEFAULT if tap == 1 else 0)
+            if not self.click(place, waiting, 'dialogue', spread=TALK_SPREAD, nth=tap):
+                return tap > 1
+            if self.wait_for(answered, ANSWER_WAIT) is not None:
+                return True
+            self._no_answer('dialogue', tap)
+        raise BotError(t('err_stuck', what='▼', n=TAPS)
+                       + t('image', path=self.save_debug(self.grab(), 'stuck')), 'err_stuck')
 
     def popup_point(self, img):
         return self.vision.tap_close_point(img) if self._look(img) == 'tap_close' else None
@@ -1234,7 +1390,7 @@ class RepeatBot(RunWaits, RunLog):
         if first == 'inventory_full':
             raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')), 'err_inventory_full')
         if first not in ('ready', 'story_team', 'try_again', 'supporter', 'stage', 'quick', 'energy_popup', 'tap_close', 'friend',
-                         'connection_unlocked', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir'):
+                         'wanted_poster', 'ok_popup', 'result', 'clear_portal_popup', 'clear_portal', 'friendly_dir', 'new_ally'):
             raise BotError(t('err_not_ready') + t('image', path=self.save_debug(img, 'not_ready')), 'err_not_ready')
         story_mode = self.cfg.mode == 'story'
         need_next = False
@@ -1249,7 +1405,9 @@ class RepeatBot(RunWaits, RunLog):
         battle_auto_at, battle_auto_streak, battle_auto_off = 0.0, 0, None
         clock, away = self.game_time, self.paused_secs
         ref, raw_ref, still_since, covered_since = None, None, clock(), None
-        known_at = clock()
+        known_at, unknown_since, cutscene_tried = clock(), None, False
+        talked, arrow = False, None
+        bare_since, bare_limit = None, CUTSCENE_BATTLE_AFTER[2]
         conn_lost, conn_since, conn_seen_at, message_since = False, None, None, None
         while True:
             self.loss_since = conn_since if conn_lost or conn_since and clock() - conn_seen_at < SAME_LOSS else None
@@ -1260,8 +1418,12 @@ class RepeatBot(RunWaits, RunLog):
                 away, ref = self.paused_secs, None
             s = v.screen(img)
             self._note_screen(s, in_battle and not clear_seen)
+            if s == 'story_skip' and not self._skip_tapped and not v.asks_to_skip(img):
+                s = 'covered'   # the same Cancel / Confirm also spends Skystone elsewhere
+            elif s not in (None, 'covered', 'connection', 'skip', 'skip_tutorial', 'story_skip'):
+                self._skip_tapped = False
             if s not in (None, 'covered'):
-                known_at = clock()
+                known_at, cutscene_tried = clock(), False
             if s == 'covered' or s is None and not in_battle:
                 covered_since = covered_since or clock()
             else:
@@ -1275,6 +1437,18 @@ class RepeatBot(RunWaits, RunLog):
                 self.log(t('log_reconnected'))
             if s is not None:
                 ref, still_since = None, clock()
+            unknown_since = (unknown_since or clock()) if s is None and not in_battle else None
+            if not in_battle:
+                bare_since, bare_limit = None, CUTSCENE_BATTLE_AFTER[2]
+            elif s is not None:
+                bare_since = None
+                if s in ('skip', 'story_skip'):
+                    bare_limit = CUTSCENE_BATTLE_AFTER[0]
+            elif v.battle_hud(img):
+                bare_since, bare_limit, cutscene_tried = None, CUTSCENE_BATTLE_AFTER[1], False
+            else:
+                bare_since = bare_since or clock()
+            last_arrow, arrow = arrow, v.talk_arrow(img) if s is None and not conn_lost else None
             if s == 'connection':
                 seen_at = clock()
                 if conn_since and not conn_lost and seen_at - conn_seen_at >= SAME_LOSS:
@@ -1294,9 +1468,9 @@ class RepeatBot(RunWaits, RunLog):
                     pass
             elif s == 'inventory_full':
                 raise BotError(t('err_inventory_full') + t('image', path=self.save_debug(img, 'inventory_full')), 'err_inventory_full')
-            elif s == 'connection_unlocked':
-                if self.act(self._pt(CONN_UNLOCK_OK, 'C', img), 'connection_unlocked', 'OK'):
-                    self.log(t('log_connection_unlocked'))
+            elif s == 'ok_popup':
+                if self.act(self._pt(OK_POPUP_BTN, 'C', img), 'ok_popup', 'OK'):
+                    self.log(t('log_ok_popup'))
             elif s == 'story_team':
                 if self._story_team_ready(img):
                     self._end_if_done()
@@ -1321,21 +1495,27 @@ class RepeatBot(RunWaits, RunLog):
                 if self.act(self._pt(RANK_UP_TAP, 'C', img), 'rank_up', 'Rank Up', spread=RANK_UP_SPREAD):
                     self.step(t('log_rank_up'))
             elif s == 'skip_tutorial':
+                self._skip_tapped = True
                 if self.act(v.skip_tutorial_point(img), 'skip_tutorial', 'Skip Tutorial', spread=STORY_SPREAD):
                     self.step(t('log_skip_tutorial'))
             elif s == 'quick_menu':
                 if self.act(v.quick_menu_close_point(img), 'quick_menu', 'Quick Menu', spread=QUICK_MENU_SPREAD):
                     self.step(t('log_quick_menu_close'))
             elif s == 'skip':
+                self._skip_tapped = True
                 if self.act(v.skip_point(img), 'skip', 'Skip', spread=STORY_SPREAD):
                     self.step(t('log_skip_button'))
             elif s == 'story_skip':
                 self.act(self._pt(SKIP_CONFIRM, 'C', img), 'story_skip', 'Confirm')
+                self._skip_tapped = False
                 if story_mode and stage_entered and not in_battle:
                     story_skipped = True
             elif s == 'friend':
                 if self.act(self._pt(FRIEND_CANCEL, 'C', img), 'friend', 'Cancel'):
                     self.step(t('log_friend_cancel'))
+            elif s == 'wanted_poster':
+                if self.act(self._pt(WANTED_CONFIRM, 'C', img), 'wanted_poster', 'Confirm'):
+                    self.step(t('log_wanted_poster'))
             elif s == 'clear_portal_popup':
                 if self.act(self._pt(STOP_EXPLORING_BTN, 'C', img), 'clear_portal_popup', 'Stop Exploring'):
                     self.step(t('log_stop_exploring'))
@@ -1343,11 +1523,21 @@ class RepeatBot(RunWaits, RunLog):
                 if self.act(self._pt(CLEAR_PORTAL_TAP, 'C', img), 'clear_portal', 'Clear Portal', spread=FRIENDLY_DIR_SPREAD):
                     self.step(t('log_clear_portal'))
             elif s == 'friendly_dir':
-                hit = v.friendly_dir(img)
-                if hit:
+                bubble, hit = None if talked else v.npc_bubble(img), v.friendly_dir(img)
+                if bubble:
+                    talked = self.act(bubble, 'friendly_dir', 'NPC', spread=NPC_SPREAD,
+                                      check=lambda im: v.is_screen(im, 'friendly_dir') and v.npc_bubble(im) is not None)
+                    if talked:
+                        self.step(t('log_npc_talk'))
+                elif hit:
                     d, pt, _ = hit
-                    if self.act(pt, 'friendly_dir', f'Direction {d}', spread=FRIENDLY_DIR_SPREAD):
+                    if self.act(pt, 'friendly_dir', f'Direction {d}', spread=FRIENDLY_DIR_SPREAD,
+                                check=lambda im: v.is_screen(im, 'friendly_dir') and (talked or v.npc_bubble(im) is None)):
+                        talked = False
                         self.step(t('log_friendly_dir', dir=d))
+            elif s == 'new_ally':
+                if self.act(self._pt(NEW_ALLY_CONFIRM, 'R', img), 'new_ally', 'Confirm'):
+                    self.step(t('log_new_ally'))
             elif s in ('ready', 'try_again', 'supporter', 'stage', 'quick'):
                 if s == 'try_again' and in_battle and not clear_seen:
                     raise BotError(t('err_defeat', n=self.runs_done + 1, total=self.total_text())
@@ -1438,6 +1628,11 @@ class RepeatBot(RunWaits, RunLog):
             elif s == 'covered':
                 if clock() - known_at > UNKNOWN_WAIT:
                     raise self.failure('err_unknown_popup', img, 'unknown_popup', secs=f'{UNKNOWN_WAIT:.0f}')
+            elif arrow is not None and last_arrow is not None and arrow != last_arrow:
+                if self.next_line(img):
+                    self.step(t('log_talk_next'))
+                    known_at, unknown_since, cutscene_tried, ref = clock(), None, False, None
+                arrow = None
             else:
                 small = small_gray(img)
                 moved = ref is not None and np.abs(small - ref).mean() > STILL_DIFF
@@ -1458,6 +1653,17 @@ class RepeatBot(RunWaits, RunLog):
                         self.log(t('log_reconnected'))
                 if in_battle:
                     known_at = still_since
+                if moved and not conn_lost and not cutscene_tried and (
+                        bare_since is not None and clock() - bare_since >= bare_limit if in_battle
+                        else clock() - unknown_since >= CUTSCENE_AFTER):
+                    cutscene_tried = True
+                    found, skipped = self.skip_cutscene(img)
+                    if found and story_mode and stage_entered and not in_battle:
+                        story_skipped = True
+                    if skipped:
+                        known_at, unknown_since, bare_since, cutscene_tried, ref = clock(), None, None, False, None
+                        self.step(t('log_cutscene'))
+                    continue
                 if clock() - known_at > UNKNOWN_WAIT:
                     raise self.failure('err_static' if in_battle else 'err_unknown_screen', img, 'unknown_screen',
                                        secs=f'{UNKNOWN_WAIT:.0f}')
@@ -1607,7 +1813,8 @@ class Recorder:
                 down = bool(win32api.GetAsyncKeyState(0x01) & 0x8000)
                 if down and not was_down and last is not None:
                     pos = self.win.cursor_on_game()
-                    base = self.win.to_base(*pos) if pos else None
+                    # Only the Steam window can tell where on the picture a click landed.
+                    base = self.win.to_base(*pos) if pos and hasattr(self.win, 'to_base') else None
                     if base:
                         name = self._save(last, f'click_{base[0]}_{base[1]}')
                         w.writerow([f'{time.time() - started:.2f}', base[0], base[1], name])
@@ -1751,7 +1958,7 @@ def selftest():
     for fname in ('inv_full_hero_960x540.png', 'inv_full_artifact_960x540.png'):
         checks[f'{fname[:-12]}: inventory_full'] = v.screen(load('epic_seven_1.0.1057', fname)) == 'inventory_full'
     checks['connection unlocked'] = v.screen(
-        load('epic_seven_1.0.1057', 'connection_unlocked_960x540.png')) == 'connection_unlocked'
+        load('epic_seven_1.0.1057', 'connection_unlocked_960x540.png')) == 'ok_popup'
     st_im = load('epic_seven_1.0.1057', 'ready_story_team_960x540.png')
     checks['story team'] = v.screen(st_im) == 'story_team' and v.story_team_has_empty(st_im)
     checks['battle auto off'] = v.battle_auto_off_point(load(common, 'battle_auto_off_960x540.png')) is not None

@@ -2003,6 +2003,7 @@ class App:
                 self._auto_thumb[0] = None
                 return pair
             first, second = pair
+            bulk_small = inventory.content_width(first.shape[1], first.shape[0]) < bulk.BULK_MIN_W
             if self.reader is None:
                 self.reader = inventory.Reader()
             if self.bulk_reader is None:
@@ -2011,7 +2012,7 @@ class App:
                 self.enhance_reader = bulk.EnhanceReader()
 
             def try_bulk():
-                if not self.bulk_reader.ready or first.shape[1] < bulk.BULK_MIN_W:
+                if not self.bulk_reader.ready or bulk_small:
                     return None
                 got = self.bulk_reader.read(first, allowed_levels=None)
                 if got is not None and got.valid() and got == self.bulk_reader.read(second, allowed_levels=None):
@@ -2032,7 +2033,7 @@ class App:
                 result = try_bulk() or try_single()
                 if result is not None:
                     return result
-                if first.shape[1] < bulk.BULK_MIN_W:
+                if bulk_small:
                     return 'read_bulk_small'
                 return 'read_bulk_need_calib' if not self.bulk_reader.ready else 'read_failed'
             result = try_single() or try_bulk()

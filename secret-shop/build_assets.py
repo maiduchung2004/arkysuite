@@ -1,10 +1,10 @@
 """calib/epic_seven_1.0.1057 holds raw client captures; older images are saved at the old 966x543 base.
-All are scaled to BASE_W x BASE_H (INTER_AREA) before cropping, as the bot does. Rerun after changing calib."""
+All become a BASE_W x BASE_H shop_view() before cropping, as the bot does. Rerun after changing calib."""
 import os
 import cv2
 import numpy as np
 
-from shop import BASE_H, BASE_W, find_resource_boxes
+from shop import BASE_H, BASE_W, find_resource_boxes, shop_view
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 CALIB = os.path.join(ROOT, 'calib')
@@ -30,14 +30,6 @@ NATIVE_HELD_OUT = '1440x810'
 NATIVE_TRAIN = {n: v for n, v in NATIVE_TRUTH.items() if not n.endswith(f'_{NATIVE_HELD_OUT}.png')}
 
 
-def to_base(img):
-    h, w = img.shape[:2]
-    if (w, h) == (BASE_W, BASE_H):
-        return img
-    size = (round(w * BASE_H / h), BASE_H) if w / h > BASE_W / BASE_H + 0.01 else (BASE_W, BASE_H)
-    return cv2.resize(img, size, interpolation=cv2.INTER_AREA)
-
-
 def simulate_window(src, W):
     """Mimics a window W px wide (16:9) captured by the bot: like steam_window, shrink with INTER_AREA and
     enlarge with INTER_LINEAR."""
@@ -47,7 +39,7 @@ def simulate_window(src, W):
 
 def load_frame(path):
     img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_COLOR)
-    return None if img is None else to_base(img)
+    return None if img is None else shop_view(img)
 
 
 def load(name):

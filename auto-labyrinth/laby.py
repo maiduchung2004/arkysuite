@@ -1,6 +1,6 @@
 """Rules of the run (specs/pc/AUTO_LABYRINTH.md):
-- Only Tirel Castle in Chaos, Area 1, along routes.py. The maze and Area names are read first; a wrong name stops
-  the run before any tap. Auto Assign popup: tap nothing, the player assigns the team.
+- Only Tirel Castle in Chaos, Area 1, along routes.py, or all of it (explore_bot.py). The maze and Area names are read
+  first; a wrong name stops the run before any tap. Auto Assign popup: tap nothing, the player assigns the team.
 - Auto walks the corridors; the tool taps only at junctions, after matching the direction buttons with the next route
   step. An unknown set of buttons stops the run.
 - Retry only when it says "Free", at most once, and Confirm only while the popup still says "Free". A Retry with a
@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import PureWindowsPath
 import random
+import re
 import subprocess
 import sys
 import threading
@@ -40,7 +41,7 @@ SHARED = os.path.join(os.path.dirname(ROOT), 'shared')
 if SHARED not in sys.path:
     sys.path.append(SHARED)
 
-from adb_game import restore_emulator                                    # noqa: E402
+from adb_game import TouchNotSent, restore_emulator                                    # noqa: E402
 import history_ui                                                        # noqa: E402
 from base_frame import BASE_H, BASE_W                                     # noqa: E402
 from base_layout import BaseEmuWindow, layout, shift_pt, shift_reg        # noqa: E402
@@ -74,6 +75,7 @@ LABYRINTH_CHOICES = {
 RELEASE_LABYRINTH = 'tirel'
 RELEASE_AREA = 1
 AREA_NAME = 'Hall of Silence'
+MODES = ('route', 'explore')
 
 ANCHORS = {'L': 0, 'C': 1, 'R': 2}
 LABYRINTH_TITLE_REGIONS = {'area_select': ((740, 62, 900, 86), 'R'), 'team': ((690, 58, 850, 82), 'R')}
@@ -122,6 +124,7 @@ MAP_LABEL_MATCH = 0.70
 AREA2_PIN_DX, AREA2_PIN_DY = -70, -34
 START_PIN_DX, START_PIN_DY = 190, 149
 START_PIN_MATCH = 0.70
+EXPLORE_RATE_REGION = ((12, 488, 168, 528), 'L')
 PIN_SEARCH = 6
 PIN_MATCH = 0.8
 PIN_BRIGHT = 0.75
@@ -134,6 +137,8 @@ TOPBAR_WHITE = 185
 AUTO_BTN = ((845, 25), 'R')
 AUTO_ICON = ((825, 5, 865, 45), 'R')
 AUTO_SPIN = 0.03
+AUTO_GAP = (0.1, 0.6)
+AUTO_GAPS = 6
 ENTRY_TOPBAR_WAIT = 6.0
 AUTO_CHECK_EVERY = 20.0
 BATTLE_AUTO_REGION = ((815, 0, 875, 55), 'R')
@@ -148,14 +153,14 @@ BATTLE_AUTO_SLOW_LOOK = 0.45
 BATTLE_AUTO_SLOW_GAP = (0.05, 0.40)
 BATTLE_AUTO_TAPS = 6
 BATTLE_AUTO_SPREAD = (6, 6)
-CAMP_BACK_REGION = ((0, 0, 130, 60), 'C')
-CAMP_BACK = ((55, 25), 'C')
+CAMP_BACK_REGION = ((0, 0, 130, 60), 'L')
+CAMP_BACK = ((55, 25), 'L')
 CAMP_TOPIC_BACK = ((55, 25), 'L')
 CAMP_LEFT_REGION = ((380, 475, 580, 520), 'C')
 CAMP_BUBBLE_REGION = ((150, 150, 820, 440), 'C')
 CAMP_BUBBLE_DY = 45
-CAMP_TOPIC_REGION = ((610, 100, 810, 150), 'R')
-CAMP_TOPICS = ((710, 192), (710, 298))
+CAMP_TOPIC_REGION = ((610, 100, 810, 150), 'C')
+CAMP_TOPICS = (((710, 192), 'C'), ((710, 298), 'C'))
 TOPIC_ARROW_DY = 49
 TOPIC_ARROW_X = (706, 774, 841)
 TOPIC_ARROW_MIN = 15
@@ -198,7 +203,8 @@ TEAM_ENTRY_SCREENS = ('explore', 'battle', 'story_skip', 'skip', 'tutorial', 'ta
 SETTLE = {'mvp': 1.5}
 SETTLE_DEFAULT = 0.3
 SETTLE_POPUP = 0.6
-NPC_TALK_SETTLE = 3.0  # the NPC's own speech box takes no tap for about 3 s after the bubble shows
+NPC_WAKE_WAIT = 0.6  # the NPC ignores the first tap, however long it was in sight (9 of 9 at 0.4-21 s): tap again soon
+NPC_BOB = 16         # px: the "…" bubble moves up and down by 13
 GONE_HOLD = 0.75
 FADE_WAIT = 1.5
 CLEAR_FIRST = 2.1
@@ -212,6 +218,9 @@ JUNCTION_WAIT = 4.0
 MOVE_HOLD = 0.4
 CLICK_MOVE_DELAY = 0.05
 CLICK_HOLD = 0.10
+DRAG_STEPS, DRAG_STEP_SECS = 12, 0.02
+DRAG_HOLD = 0.2         # the pointer rests before it lets go, so the map does not glide on
+DRAG_MS = 800           # the emulator swipe cannot rest at its end, so it is slow
 MIN_SHARP_W = 960
 TAP_DELAY = (tap_random.TOOL_DELAY[0], tap_random.TOOL_DELAY[1])
 TAP_HOLD = (tap_random.TOOL_HOLD[0], tap_random.TOOL_HOLD[1])
@@ -540,10 +549,34 @@ class GameWindow:
         finally:
             self.release()
 
+    def drag(self, x0, y0, x1, y1, before_down=None):
+        """Moves the big map. `before_down()` as in click()."""
+        rect = self._content_rect()
+        if rect is None:
+            raise stop_error('err_no_rect')
+        ox, oy, w, h, _, _ = rect
+
+        def at(x, y):
+            return win32api.MAKELONG(int(ox + x * w / BASE_W), int(oy + y * h / BASE_H))
+        self._post(win32con.WM_MOUSEMOVE, 0, at(x0, y0))
+        time.sleep(CLICK_MOVE_DELAY)
+        if before_down:
+            before_down()
+        self._held = at(x0, y0)
+        self._post(win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, self._held)
+        try:
+            time.sleep(CLICK_MOVE_DELAY)
+            for k in range(1, DRAG_STEPS + 1):
+                self._held = at(x0 + (x1 - x0) * k / DRAG_STEPS, y0 + (y1 - y0) * k / DRAG_STEPS)
+                self._post(win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, self._held)
+                time.sleep(DRAG_STEP_SECS)
+            time.sleep(DRAG_HOLD)
+        finally:
+            self.release()
+
 
 class EmuWindow(BaseEmuWindow):
-    """The Tirel route only needs taps: hold, drag and double tap do not exist on the ADB path and raise at once
-    (safe stop)."""
+    """Hold and double tap do not exist on the ADB path and raise at once (safe stop)."""
 
     def release(self):
         """No-op: ADB only taps, so there is no hold to release."""
@@ -551,8 +584,22 @@ class EmuWindow(BaseEmuWindow):
     def press(self, *_args, **_kw):
         raise stop_error('err_emu_unsupported')
 
-    def drag(self, *_args, **_kw):
-        raise stop_error('err_emu_unsupported')
+    def drag(self, x0, y0, x1, y1, before_down=None):
+        """Moves the big map. Sent once: after an error the swipe may have reached the game, the next picture tells."""
+        (x0, y0), (x1, y1) = self._to_device(x0, y0), self._to_device(x1, y1)
+        self._start_touch()
+        if before_down:
+            before_down()
+        if self.touch is not None:
+            try:
+                self.touch.swipe(x0, y0, x1, y1, DRAG_MS)
+                return
+            except TouchNotSent as e:
+                self._drop_touch(reason=f'TouchNotSent: {e}')
+            except Exception as e:
+                self._drop_touch(reason=f'{type(e).__name__}: {e}')
+                return
+        self._input(f'swipe {x0} {y0} {x1} {y1} {DRAG_MS}', before_send=before_down)
 
     def double_click(self, *_args, **_kw):
         raise stop_error('err_emu_unsupported')
@@ -756,7 +803,7 @@ class Vision:
 
     @staticmethod
     def is_connection_error(img):
-        return connection_error(img, img.shape[1])
+        return connection_error(img)
 
     def popup(self, img):
         """Returns 'camping', 'waypoint', 'portal', 'other' (has a Cancel button, unknown title) or None."""
@@ -801,6 +848,17 @@ class Vision:
             self.names_read = {**self.names_read, 'area': (text, _ocr_problem)}
             self._area_cache = screen, key, _title_text_key(text) == _title_text_key(AREA_NAME)
         return self._area_cache[2]
+
+    def forget_names(self):
+        """Read both names anew: the maze was left."""
+        self._title_cache = self._area_cache = None
+
+    def explore_rate(self, img):
+        """Explore Rate on the big map in percent, None when it was not read."""
+        crop = _crop(img, EXPLORE_RATE_REGION)
+        # Windows OCR often takes the percent sign for "96": no rate has a 96 after its digits.
+        found = re.search(r'rate\W*(\d{1,3}?)\s*(?:%|96\b)', (crop is not None and _read_labyrinth_title(crop) or '').casefold())
+        return int(found[1]) if found and int(found[1]) <= 100 else None
 
     def npc_name(self, img):
         """OCR result is for the log only."""
@@ -885,7 +943,7 @@ class Vision:
 
     @staticmethod
     def auto_icon(img):
-        """White strokes of the Auto icon: compare two frames 0.3 s apart; a change means it spins (Auto is on)."""
+        """White strokes of the Auto icon; it turns while Auto is on."""
         x0, y0, x1, y1 = region(img, AUTO_ICON)
         return (img[y0:y1, x0:x1].min(axis=2) > TOPBAR_WHITE).astype(np.float32)
 
@@ -956,7 +1014,7 @@ class Vision:
     @staticmethod
     def up_arrows(img, topic):
         """`topic` is the button centre on the base frame, already shifted by its anchor."""
-        dx = layout(img)[ANCHORS['R']]
+        dx = layout(img)[ANCHORS['C']]
         y = topic[1] + TOPIC_ARROW_DY
         count = 0
         for x in TOPIC_ARROW_X:
@@ -975,7 +1033,7 @@ class Vision:
     def camp_topic(self, img):
         self.topic_arrows = []
         for topic in CAMP_TOPICS:
-            at = point(img, (topic, 'R'))
+            at = point(img, topic)
             self.topic_arrows.append(self.up_arrows(img, at))
             if self.topic_arrows[-1] == 3:
                 return at
@@ -1025,6 +1083,7 @@ class Settings:
     language: str = 'en'
     labyrinth_id: str = RELEASE_LABYRINTH
     follow_guide: bool = True
+    mode: str = MODES[0]
     auto_restore: bool = False
     source: str = ''
     adb_serial: str = ''
@@ -1033,6 +1092,8 @@ class Settings:
     def __post_init__(self):
         self.labyrinth_id = RELEASE_LABYRINTH
         self.follow_guide = True
+        if self.mode not in MODES:
+            self.mode = MODES[0]
 
     @classmethod
     def load(cls):
@@ -1138,28 +1199,12 @@ class LabyrinthBot(RunWaits, RunLog):
         self.losses = 0
         self.morale = None
         self.steps = 0
-        self.camped = False
-        self.exiting = False
-        self.leaving = False
-        self.retry_tapped = False
-        self.confirm_taps = 0
-        self.confirm_tapped_at = 0.0
-        self.question_gone_since = None
-        self.retried = False
-        self.defeat_since = None
-        self.portal_taps, self.portal_tapped_at, self.portal_stood = 0, 0.0, False
-        self.way_taps, self.way_tapped_at = 0, 0.0
-        self.way_before, self.way_resumed, self.way_unsure = None, False, False
-        self.team_selected = False
-        self.map_looks = 0
-        self.loading = None
         self.stand = Stand(None, 0.0)
         self.in_battle, self.battle_started = False, 0.0
         self.battle_auto_at, self.battle_auto_streak, self.battle_auto_taps = 0.0, 0, 0
-        self.assign_since = None
         self.watching = self.disconnected = False
         self.loss = self.message_since = None
-        self.pending_move = False
+        self.reset_entry()
         self.route = routes.RouteTracker(routes.ROUTES[(RELEASE_LABYRINTH, RELEASE_AREA)])
         self.result = None
         self.outcome = None
@@ -1170,6 +1215,21 @@ class LabyrinthBot(RunWaits, RunLog):
         os.makedirs(LOGS, exist_ok=True)
         self.run_id = f'{datetime.now():%Y%m%d_%H%M%S}'
         self.logfile = os.path.join(LOGS, f'run_{self.run_id}.log')
+
+    def reset_entry(self):
+        """Everything that holds for one entry into the maze: the free Retry, the camp, taps counted so far."""
+        self.camped = self.exiting = self.leaving = self.retried = False
+        self.retry_tapped, self.confirm_taps, self.confirm_tapped_at = False, 0, 0.0
+        self.question_gone_since = self.defeat_since = self.assign_since = None
+        self.portal_taps, self.portal_tapped_at, self.portal_stood = 0, 0.0, False
+        self.way_taps, self.way_tapped_at = 0, 0.0
+        self.way_before, self.way_resumed, self.way_unsure, self.pending_move = None, False, False, False
+        self.team_selected = self.entered = self.left_labyrinth = self.pin_tapped = False
+        self.loading, self.entry_check, self.auto_checked = None, True, 0.0
+        self.map_looks = 0
+        self.tent_fails, self.tent_at = 0, None
+        self.camp_skipped, self.camp_hero_x = [], None
+        self.npc_checked, self.talk_warned, self.talk_sent = None, False, False
 
     def see(self, img):
         """vision.screen(img), with a log line when the screen changed. Only for the newest picture."""
@@ -1238,10 +1298,21 @@ class LabyrinthBot(RunWaits, RunLog):
                 v.compass(img)
                 best += v.scores.items()
             return (f'[diag] {code} frame={img.shape[1]}x{img.shape[0]} screen={self._screen_name(s, img)} '
-                    f'route={self.route.index}/{self.route.total}'
+                    f'{self.place_text()}'
                     + ''.join(f' {n}={score:.2f}' + ('' if bright is None else f'*{bright:.2f}')
                               for n, (score, bright) in best))
         self.trace(text)
+
+    def place(self):
+        """How far the run is, for the log."""
+        return {'route': f'{self.route.index}/{self.route.total}'}
+
+    def progress(self):
+        """(line, share of the bar) for the window; called on its thread."""
+        return (t('exiting'), 1.0) if self.exiting else (t('exploring', steps=self.steps), 0.0)
+
+    def place_text(self):
+        return ' '.join(f'{name}={value}' for name, value in self.place().items())
 
     def stop(self):
         self._stop.set()
@@ -1342,6 +1413,18 @@ class LabyrinthBot(RunWaits, RunLog):
             self.tapped_button(name)
         return True
 
+    def drag(self, start, end, check, what):
+        """Like click(): only if `check(frame)` passes on a frame captured right before, never once Stop was pressed."""
+        img = self.picture_for_tap(what, check)
+        if not check(img):
+            self._held_back(what, lambda: f'check failed, screen={self._seen or "unknown"}')
+            return False
+        age = time.time() - self._picture_at
+        self.win.drag(*start, *end, before_down=self.check_stop)
+        self._tapped(what, *start, age, 0, 0)
+        self.tapped_button(what)
+        return True
+
     def pause(self, base):
         wait = tap_random.delay_s(self.cfg.tap_delay, shop=False, base=base)
         if wait > 0:
@@ -1354,7 +1437,7 @@ class LabyrinthBot(RunWaits, RunLog):
         s = None if self.covered_by_window(img) else self.see(img)
         return None if s == 'connection' else s
 
-    def wait_answer(self, offered, answered, overdue=None, unanswered=None, started=None):
+    def wait_answer(self, offered, answered, overdue=None, unanswered=None, started=None, wait=ANSWER_WAIT):
         started = started or self.game_time()
         shown, elsewhere, recovered = Shown(), Shown(), False
         while True:
@@ -1363,7 +1446,7 @@ class LabyrinthBot(RunWaits, RunLog):
                 return img
             now = self.game_time()
             here = offered(img)
-            if shown.look(now, here) and self.waited(shown.since) >= ANSWER_WAIT:
+            if shown.look(now, here) and self.waited(shown.since) >= wait:
                 if self._last_tap:
                     name, tapped_at, nth, most = self._last_tap
                     self.no_answer(name, time.time() - tapped_at, nth, most)
@@ -1529,11 +1612,11 @@ class LabyrinthBot(RunWaits, RunLog):
         if kind == 'camping' and self.cfg.camp and not self.camped and not self.exiting:
             if self.act(POPUP_CONFIRM, still, 'Confirm', on_tap=lambda: self.log(t('log_camp'))):
                 self.camped = True
-        elif kind == 'waypoint' and self.exiting and self.pin_tapped and self.vision.waypoint_confirm(img):
+        elif kind == 'waypoint' and self.pin_tapped and self.vision.waypoint_confirm(img):
             if self.act(POPUP_CONFIRM, still, 'Confirm', check=lambda im: still(im) and self.vision.waypoint_confirm(im),
-                        on_tap=lambda: self.log(t('log_waypoint'))):
+                        on_tap=self.teleporting):
                 self.pin_tapped = False
-        elif kind == 'portal' and (self.exiting or self.route.done):
+        elif kind == 'portal' and self.may_leave():
             self.portal_taps = 0
             if self.act(POPUP_CONFIRM, still, 'Stop Exploring', on_tap=lambda: self.log(t('log_portal'))):
                 self.left_labyrinth = True
@@ -1541,6 +1624,12 @@ class LabyrinthBot(RunWaits, RunLog):
             if self.wait_for(lambda im: not still(im), FADE_WAIT) is not None:
                 return
             self.act(POPUP_CANCEL, still, 'Cancel', on_tap=lambda: self.step(t('log_popup_cancel', kind=kind)))
+
+    def teleporting(self):
+        self.log(t('log_waypoint'))
+
+    def may_leave(self):
+        return self.exiting or self.route.done
 
     def unknown_popup(self, img):
         raise self.failure('err_unknown_popup', img, 'unknown_popup')
@@ -1571,8 +1660,8 @@ class LabyrinthBot(RunWaits, RunLog):
     def route_unexpected(self, img, ways, expected):
         raise self.failure('err_route_unexpected', img, 'route_unexpected', dirs=routes.dirs_text(ways), expected=expected)
 
-    def at_junction(self, img, options):
-        v, route = self.vision, self.route
+    def settled(self, options):
+        """(frame, buttons) once they stand still, or None; stops the run after UNKNOWN_WAIT s of changes."""
         img, options, stable = self.stable_compass(options)
         if not options or not stable:
             if not self.unsettled_since:
@@ -1581,36 +1670,33 @@ class LabyrinthBot(RunWaits, RunLog):
             self.unsettled_since = self.unsettled_since or self.game_time()
             if self.game_time() - self.unsettled_since > UNKNOWN_WAIT:
                 self.junction_unsettled(img)
-            return
+            return None
         self.unsettled_since = None
-        if self.pending_move and not route.done:
-            ways = frozenset(options)
-            nxt = route.steps[route.index + 1].ways if route.index + 1 < route.total else None
-            if ways != route.step.ways and (ways == nxt or (nxt is None and v.portal_label(img) is not None)):
-                self.trace(f'route step {route.index + 1}: move confirmed at the next junction')
-                self.advance_route()
-            elif ways == route.step.ways:
-                if self.way_resumed and self.resumed_move(options) is not False:
-                    return
-                self.pending_move = False
-        if route.done:
-            self.portal_room(img, options)
-            return
-        try:
-            step = route.check(options)
-        except routes.RouteUnexpected as e:
-            self.route_unexpected(img, e.ways, routes.dirs_text(e.expected or ()))
-        if step.npc and self.npc_checked != route.index:
-            self.npc_checked = route.index
-            name = v.npc_name(img)
-            if name != _title_text_key(step.npc):
-                self.trace(f'route step {route.index + 1}: expected NPC {step.npc}, read {name!r}'
-                           + (f' ({_ocr_problem})' if _ocr_problem else ''))
-        morale = self.read_morale()
+        return img, options
+
+    def camps(self, morale):
+        """Taps the camp button when it is time; True when this look is used up."""
         if (self.cfg.camp and not self.camped and morale is not None and morale <= self.cfg.camp_morale
                 and self.tent_fails < TAPS and self.tent_at != self.steps):
             self.trace(f'camping: Morale={morale} limit={self.cfg.camp_morale}')
             self.tap_tent()
+            return True
+        return False
+
+    def at_junction(self, img, options):
+        v, route = self.vision, self.route
+        stop = self.settled(options)
+        if stop is None:
+            return
+        img, options = stop
+        if not self.confirm_move(img, options):
+            return
+        if route.done:
+            self.portal_room(img, options)
+            return
+        step = self.choose(img, options)
+        morale = self.read_morale()
+        if self.camps(morale):
             return
         if step.talk:
             bubble = v.npc_bubble(img)
@@ -1625,7 +1711,38 @@ class LabyrinthBot(RunWaits, RunLog):
                     self.log(t('log_npc_no_new_talk', what=step.npc, n=routes.TALK_TRIES))
                 else:
                     self.trace(f'{step.npc}: bubble never held still for a tap, going on')
-        self.go(step, options, morale)
+        self.log(t('log_route_step', n=route.index + 1, total=route.total, dir=step.go))
+        self.go(step.go, options, morale)
+
+    def confirm_move(self, img, options):
+        """Settles whether the direction tapped last moved the team. False: that took another look, start over."""
+        route = self.route
+        if not self.pending_move or route.done:
+            return True
+        moved_on = route.moved_on(options, lambda: self.vision.portal_label(img) is not None)
+        if moved_on:
+            self.trace(f'route step {route.index + 1}: move confirmed at the next junction')
+            self.advance_route()
+        elif moved_on is False:
+            if self.way_resumed and self.resumed_move(options) is not False:
+                return False
+            self.pending_move = False
+        return True
+
+    def choose(self, img, options):
+        """The step to take at this stop. Taps nothing; stops the run when the buttons do not fit the route."""
+        route = self.route
+        try:
+            step = route.check(options)
+        except routes.RouteUnexpected as e:
+            self.route_unexpected(img, e.ways, routes.dirs_text(e.expected or ()))
+        if step.npc and self.npc_checked != route.index:
+            self.npc_checked = route.index
+            name = self.vision.npc_name(img)
+            if name != _title_text_key(step.npc):
+                self.trace(f'route step {route.index + 1}: expected NPC {step.npc}, read {name!r}'
+                           + (f' ({_ocr_problem})' if _ocr_problem else ''))
+        return step
 
     def tap_tent(self):
         """One camp button tap per junction; with no popup, try again at a later junction, at most TAPS taps per run."""
@@ -1647,31 +1764,37 @@ class LabyrinthBot(RunWaits, RunLog):
 
     def talk(self, bubble):
         v, route = self.vision, self.route
-        x, y = bubble
+        name = route.step.npc or 'NPC'
         why = []
 
         def same_bubble(live):
             if self.see(live) != 'explore' or v.popup(live) is not None:
                 why[:] = ['screen changed']
                 return False
-            now = v.npc_bubble(live)
+            now, (x, y) = v.npc_bubble(live), bubble
             why[:] = ['bubble gone' if now is None else f'bubble moved ({now[0] - x:+.0f}, {now[1] - y:+.0f})']
-            return now is not None and abs(now[0] - x) <= 8 and abs(now[1] - y) <= 8
+            return now is not None and abs(now[0] - x) <= 8 and abs(now[1] - y) <= NPC_BOB
 
-        waited = route.talk_tries or self.skip_since and self.skip_since[0] == (route.step.npc or 'NPC')
-        self.pause(SETTLE_DEFAULT if waited else NPC_TALK_SETTLE)
-        if not self.click((x + NPC_TAP_DX, min(BASE_H - 30, y + NPC_TAP_DY)), same_bubble, route.step.npc or 'NPC',
-                          strict=False, spread=(6, 6), nth=route.talk_tries + 1, most=routes.TALK_TRIES,
-                          why=lambda: why[0]):
-            if self.skipped_tap(route.step.npc or 'NPC'):
-                self.skip_since = None
-                route.talked()
-            return
-        self.skip_since = None
-        self.talk_sent = True
-        route.talked()
-        self.log(t('log_talk_npc'))
-        self.wait_answer(same_bubble, lambda im: self.known_screen(im) is not None and not same_bubble(im))
+        while bubble is not None:
+            first = not route.talk_tries
+            self.pause(SETTLE_DEFAULT)
+            if not self.click((bubble[0] + NPC_TAP_DX, min(BASE_H - 30, bubble[1] + NPC_TAP_DY)), same_bubble, name,
+                              strict=False, spread=(6, 6), nth=route.talk_tries + 1, most=routes.TALK_TRIES,
+                              why=lambda: why[0]):
+                if self.skipped_tap(name):
+                    self.skip_since = None
+                    route.talked()
+                return
+            self.skip_since = None
+            self.talk_sent = True
+            route.talked()
+            if first:
+                self.log(t('log_talk_npc'))
+            answer = self.wait_answer(same_bubble, lambda im: self.known_screen(im) is not None and not same_bubble(im),
+                                      wait=NPC_WAKE_WAIT if first else ANSWER_WAIT)
+            if answer is not None or not first:
+                return
+            bubble = v.npc_bubble(self.grab())
 
     def resumed_move(self, options):
         self.way_resumed, self.way_tapped_at = False, self.game_time()
@@ -1683,12 +1806,10 @@ class LabyrinthBot(RunWaits, RunLog):
         self.trace(f'direction tapped before the connection was lost: moved {moved}')
         return moved
 
-    def go(self, step, options, before):
-        """The route step advances only when the team really moved (compass gone, morale changed or a battle).
+    def go(self, d, options, before):
+        """The run goes on only when the team really moved (compass gone, morale changed or a battle).
         `before`: morale just read at this junction. The tap count carries over re-entries until the team moves."""
-        v, route = self.vision, self.route
-        d = step.go
-        self.log(t('log_route_step', n=route.index + 1, total=route.total, dir=d))
+        v = self.vision
 
         def same(im):
             return self.see(im) == 'explore' and set(v.compass(im)) == set(options)
@@ -1719,15 +1840,32 @@ class LabyrinthBot(RunWaits, RunLog):
             if state == 'resumed':
                 continue
             if self.way_taps >= TAPS:
-                raise self.failure('err_stuck', self.grab(), 'stuck', what=d, n=TAPS)
+                self.way_shut(d)
+                return
+
+    def way_shut(self, d):
+        raise self.failure('err_stuck', self.grab(), 'stuck', what=d, n=TAPS)
 
     def advance_route(self):
         self.route.advance()
+        self.left_stop()
+
+    def left_stop(self):
         self.pending_move = self.way_unsure = False
         self.skip_since = None
         self.way_taps = 0
         self.steps += 1
         self.on_update(self)
+
+    def battle_joined(self):
+        if self.pending_move and not self.way_unsure and not self.route.done:
+            self.trace(f'route step {self.route.index + 1}: move confirmed by a battle')
+            self.advance_route()
+
+    def watch_last_leg(self, img):
+        if self.pending_move and self.route.last_leg and self.vision.portal_label(img) is not None:
+            self.trace('route: last move confirmed by the Clear Portal label')
+            self.advance_route()
 
     def moved(self, options, before):
         """True: moved (compass gone for MOVE_HOLD s, or morale changed); 'battle'; False: compass still shown after
@@ -1967,22 +2105,30 @@ class LabyrinthBot(RunWaits, RunLog):
             self._stop.wait(random.uniform(*(BATTLE_AUTO_SLOW_GAP if slow else BATTLE_AUTO_STILL_GAP)))
         return True
 
-    def auto_spinning(self):
-        a = self.vision.auto_icon(self.grab())
-        self._stop.wait(0.3)
-        b = self.vision.auto_icon(self.grab())
-        changes = [key_diff(a, b) or 0.0]
-        if changes[0] >= AUTO_SPIN:
-            self._stop.wait(0.3)
-            changes.append(key_diff(b, self.vision.auto_icon(self.grab())) or 0.0)
-        spins = min(changes) >= AUTO_SPIN
-        self.trace_new('auto', spins, lambda: f'Auto {"on" if spins else "off"}: icon change='
+    def auto_spinning(self, ok):
+        """None when the pictures do not agree. The turning icon looks the same again about every 0.5 s, so the gaps are
+        random and a still icon must match every earlier picture. Ends at once when the button is not in sight."""
+        icons, changes, most = [self.vision.auto_icon(self.grab())], [], 0.0
+        for _ in range(AUTO_GAPS):
+            self._stop.wait(random.uniform(*AUTO_GAP))
+            img = self.grab()
+            if not ok(img):
+                return None
+            icon = self.vision.auto_icon(img)
+            apart = [key_diff(icon, old) or 0.0 for old in icons]
+            icons.append(icon)
+            changes.append(apart[-1])
+            most = max(most, *apart)
+            if sum(change >= AUTO_SPIN for change in changes) == 2:
+                break
+        spins = True if sum(change >= AUTO_SPIN for change in changes) == 2 else False if most < AUTO_SPIN else None
+        self.trace_new('auto', spins, lambda: f'Auto {({True: "on", False: "off"}).get(spins, "unsure")}: icon change='
                                               f'{", ".join(f"{change:.3f}" for change in changes)} limit={AUTO_SPIN}')
         return spins
 
     def set_auto(self, on):
         ok = lambda im: self.see(im) == 'explore' and self.vision.topbar_ok(im)
-        if not ok(self.grab()) or self.auto_spinning() == on or not ok(self.grab()):
+        if not ok(self.grab()) or self.auto_spinning(ok) is not (not on) or not ok(self.grab()):
             return False
         self.pause(0)
         tapped = self.click(AUTO_BTN, ok, 'Auto', strict=False, spread=(3, 3))
@@ -2101,13 +2247,16 @@ class LabyrinthBot(RunWaits, RunLog):
                 and same_key(self.vision.area_key(live, screen), offer[1]))
 
     def _may_enter(self, live, screen, offer):
+        """The names on the picture right before the tap must be the ones just read. The same names can look different (an
+        ADB picture among smaller window pictures, rewards glowing behind them): read that picture again, and any other
+        name stops the run."""
         if self.see(live) != screen:
             raise stop_error('err_entry_screen_changed')
         if not self._same_names(live, screen, offer):
-            self.trace(lambda: f'names changed before the tap: limit={TITLE_KEY_DIFF} '
+            self.trace(lambda: f'names look different before the tap, reading again: limit={TITLE_KEY_DIFF} '
                                f'title={key_diff(offer[0], self.vision.labyrinth_title_key(live, screen))} '
                                f'area={key_diff(offer[1], self.vision.area_key(live, screen))}')
-            raise stop_error('err_labyrinth_unverified', expected=t('route_scope'))
+            self._require_labyrinth(live, screen)
         self.check_stop()
         return True
 
@@ -2183,8 +2332,8 @@ class LabyrinthBot(RunWaits, RunLog):
             pass
 
     def _finish(self):
-        """The outcome follows Retry / Leave, not the loss count: one loss can count twice when the team walks straight
-        back into the old fight."""
+        """Back on the Area list. The outcome follows Retry / Leave, not the loss count: one loss can count twice when the
+        team walks straight back into the old fight."""
         if self.leaving:
             if self.retried:
                 raise Finished('done_lost_twice', 'failed')
@@ -2223,13 +2372,6 @@ class LabyrinthBot(RunWaits, RunLog):
                 if first not in ('area_select', 'team'):
                     raise self.failure('err_not_ready', img, 'not_ready')
         self.log(t('route_scope'))
-        self.tent_fails, self.tent_at = 0, None
-        self.camp_skipped, self.camp_hero_x = [], None
-        self.npc_checked, self.talk_warned, self.talk_sent = None, False, False
-        self.pin_tapped = False
-        self.entry_check = True
-        self.auto_checked = 0.0
-        self.left_labyrinth, self.entered = False, False
         self.watching = True
         while True:
             self.start_afresh()
@@ -2365,9 +2507,7 @@ class LabyrinthBot(RunWaits, RunLog):
                     self.in_battle, self.battle_started = True, clock()
                     self.battle_auto_at, self.battle_auto_streak, self.battle_auto_taps = 0.0, 0, 0
                     self.log(t('log_battle', n=self.battles + 1))
-                    if self.pending_move and not self.way_unsure and not self.route.done:
-                        self.trace(f'route step {self.route.index + 1}: move confirmed by a battle')
-                        self.advance_route()
+                    self.battle_joined()
                 auto_wait = BATTLE_AUTO_AGAIN if self.battle_auto_streak else BATTLE_AUTO_EVERY
                 if self.battle_auto_taps < BATTLE_AUTO_TAPS and clock() - self.battle_auto_at >= auto_wait:
                     self.battle_auto_at = clock()
@@ -2398,17 +2538,14 @@ class LabyrinthBot(RunWaits, RunLog):
                     self.auto_checked = clock()
                     self.set_auto(True)
                     continue
-                if (self.pending_move and self.route.index == self.route.total - 1
-                        and v.portal_label(img) is not None):
-                    self.trace('route: last move confirmed by the Clear Portal label')
-                    self.advance_route()
+                self.watch_last_leg(img)
                 options = v.compass(img)
                 if options:
                     explore_since = None
                     if self.pause_point():
                         continue
                     self.at_junction(img, options)
-                elif self.route.done and v.portal_label(img) is not None:
+                elif self.may_leave() and v.portal_label(img) is not None:
                     self.tap_portal(img)
                 else:
                     explore_since = explore_since or clock()
@@ -2427,6 +2564,8 @@ class LabyrinthBot(RunWaits, RunLog):
             elif s == 'area_select':
                 if self.left_labyrinth or self.entered:
                     self._finish()
+                    if self.pause_point():
+                        continue
                 self._select_team(img)
             elif s == 'team':
                 if self.left_labyrinth:
@@ -2500,7 +2639,7 @@ class LabyrinthBot(RunWaits, RunLog):
             keep_awake(False)
             self.write_history()
             self.trace_end(self.outcome or 'failed', code, self.elapsed(), battles=self.battles, lost=self.losses,
-                           route=f'{self.route.index}/{self.route.total}', morale=self.morale)
+                           **self.place(), morale=self.morale)
             self.on_update(self)
 
     def write_history(self):
